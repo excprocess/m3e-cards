@@ -1442,7 +1442,7 @@ export class M3ERemoteCard extends LitElement {
       /* Source Sheet Dialog (inherits universal desktop modal + mobile bottom sheet) */
       dialog.source-dialog {
         --m3e-dialog-max-width: 400px;
-        --m3e-dialog-mobile-max-height: 75dvh;
+        --m3e-dialog-mobile-max-height: 100dvh;
       }
 
       .source-dialog-surface {
@@ -1453,6 +1453,10 @@ export class M3ERemoteCard extends LitElement {
       @media (max-width: 600px) {
         .source-dialog-surface {
           padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.source-dialog.is-fullscreen-sheet .source-dialog-surface {
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
 

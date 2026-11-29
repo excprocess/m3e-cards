@@ -4214,6 +4214,7 @@ export class M3EStatusCard extends LitElement {
         margin: auto;
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
         overflow: visible;
         max-width: min(440px, calc(100vw - 24px));
@@ -4230,6 +4231,7 @@ export class M3EStatusCard extends LitElement {
 
       .dialog-surface {
         position: relative;
+        isolation: isolate;
         overflow-y: auto;
         overflow-x: hidden;
         overscroll-behavior: contain;
@@ -4241,6 +4243,7 @@ export class M3EStatusCard extends LitElement {
         background: var(--md-sys-color-surface, #131316);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         padding: 20px 20px 24px;
         display: flex;
         flex-direction: column;
@@ -4250,18 +4253,27 @@ export class M3EStatusCard extends LitElement {
 
       @media (max-width: 600px) {
         dialog.status-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           margin: auto 0 0 0;
           max-width: 100vw;
-          max-height: 94dvh;
-          border-radius: 28px 28px 0 0;
-          overflow: hidden;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
-          max-height: 94dvh;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
           box-shadow: none;
           padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.status-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
 

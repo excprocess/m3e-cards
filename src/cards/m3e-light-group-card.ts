@@ -881,12 +881,15 @@ export class M3ELightGroupCard extends LitElement {
       dialog.group-dialog {
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
         max-width: 100vw;
-        max-height: 100dvh;
+        max-height: calc(100dvh - 24px);
         width: min(440px, calc(100vw - 24px));
         margin: auto;
         overflow: visible;
+        overscroll-behavior: contain;
+        touch-action: none;
         color: var(--md-sys-color-on-surface, #e3e2e6);
       }
 
@@ -895,14 +898,19 @@ export class M3ELightGroupCard extends LitElement {
       }
 
       .dialog-surface {
+        position: relative;
+        isolation: isolate;
         background: var(--md-sys-color-surface, #131316);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         padding: 20px 20px 24px;
         box-shadow: 0 24px 48px rgba(0, 0, 0, 0.36);
-        max-height: 86dvh;
+        max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        overflow-x: hidden;
         overscroll-behavior: contain;
+        touch-action: pan-y;
         -webkit-overflow-scrolling: touch;
       }
 
@@ -1024,16 +1032,28 @@ export class M3ELightGroupCard extends LitElement {
 
       @media (max-width: 600px) {
         dialog.group-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           width: 100vw;
+          max-width: 100vw;
+          max-height: 100dvh;
           margin: auto 0 0 0;
-          border-radius: 28px 28px 0 0;
-          overflow: hidden;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
           box-shadow: none;
           padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.group-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
     `,

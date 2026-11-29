@@ -1617,7 +1617,9 @@ St.styles = [
         margin: auto;
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
+        overflow: visible;
         max-width: min(410px, calc(100vw - 24px));
         max-height: calc(100dvh - 24px);
         width: 100%;
@@ -1631,15 +1633,19 @@ St.styles = [
       }
 
       .dialog-surface {
+        position: relative;
+        isolation: isolate;
         background: var(--md-sys-color-surface, #faf8ff);
         color: var(--md-sys-color-on-surface, #1b1b1f);
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         padding: 18px 20px 24px;
         display: flex;
         flex-direction: column;
         gap: 14px;
         max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        overflow-x: hidden;
         overscroll-behavior: contain;
         touch-action: pan-y;
         box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
@@ -1696,14 +1702,27 @@ St.styles = [
 
       @media (max-width: 600px) {
         dialog.mode-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           margin: auto 0 0 0;
           max-width: 100vw;
-          max-height: 88dvh;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
           padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.mode-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(12px + env(safe-area-inset-top, 0px));
         }
 
         .sheet-handle {
@@ -6413,6 +6432,7 @@ J.styles = [
         margin: auto;
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
         max-width: min(440px, calc(100vw - 24px));
         max-height: calc(100dvh - 24px);
@@ -6429,14 +6449,17 @@ J.styles = [
 
       .dialog-surface {
         position: relative;
+        isolation: isolate;
         background: var(--md-sys-color-surface, #131316);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        overflow-x: hidden;
         overscroll-behavior: contain;
         touch-action: pan-y;
         padding: 20px 20px 24px;
@@ -6448,15 +6471,27 @@ J.styles = [
 
       @media (max-width: 600px) {
         dialog.light-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           margin: auto 0 0 0;
           max-width: 100vw;
-          max-height: 94dvh;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
-          max-height: 94dvh;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
           padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.light-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
 
@@ -7948,12 +7983,15 @@ lt.styles = [
       dialog.group-dialog {
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
         max-width: 100vw;
-        max-height: 100dvh;
+        max-height: calc(100dvh - 24px);
         width: min(440px, calc(100vw - 24px));
         margin: auto;
         overflow: visible;
+        overscroll-behavior: contain;
+        touch-action: none;
         color: var(--md-sys-color-on-surface, #e3e2e6);
       }
 
@@ -7962,14 +8000,19 @@ lt.styles = [
       }
 
       .dialog-surface {
+        position: relative;
+        isolation: isolate;
         background: var(--md-sys-color-surface, #131316);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         padding: 20px 20px 24px;
         box-shadow: 0 24px 48px rgba(0, 0, 0, 0.36);
-        max-height: 86dvh;
+        max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        overflow-x: hidden;
         overscroll-behavior: contain;
+        touch-action: pan-y;
         -webkit-overflow-scrolling: touch;
       }
 
@@ -8091,16 +8134,28 @@ lt.styles = [
 
       @media (max-width: 600px) {
         dialog.group-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           width: 100vw;
+          max-width: 100vw;
+          max-height: 100dvh;
           margin: auto 0 0 0;
-          border-radius: 28px 28px 0 0;
-          overflow: hidden;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
           box-shadow: none;
           padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.group-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
     `
@@ -16804,7 +16859,7 @@ dt.styles = [
       /* Source Sheet Dialog (inherits universal desktop modal + mobile bottom sheet) */
       dialog.source-dialog {
         --m3e-dialog-max-width: 400px;
-        --m3e-dialog-mobile-max-height: 75dvh;
+        --m3e-dialog-mobile-max-height: 100dvh;
       }
 
       .source-dialog-surface {
@@ -16815,6 +16870,10 @@ dt.styles = [
       @media (max-width: 600px) {
         .source-dialog-surface {
           padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.source-dialog.is-fullscreen-sheet .source-dialog-surface {
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
 
@@ -22504,6 +22563,7 @@ V.styles = [
         margin: auto;
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
         overflow: visible;
         max-width: min(440px, calc(100vw - 24px));
@@ -22520,6 +22580,7 @@ V.styles = [
 
       .dialog-surface {
         position: relative;
+        isolation: isolate;
         overflow-y: auto;
         overflow-x: hidden;
         overscroll-behavior: contain;
@@ -22531,6 +22592,7 @@ V.styles = [
         background: var(--md-sys-color-surface, #131316);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         padding: 20px 20px 24px;
         display: flex;
         flex-direction: column;
@@ -22540,18 +22602,27 @@ V.styles = [
 
       @media (max-width: 600px) {
         dialog.status-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           margin: auto 0 0 0;
           max-width: 100vw;
-          max-height: 94dvh;
-          border-radius: 28px 28px 0 0;
-          overflow: hidden;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
-          max-height: 94dvh;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
           box-shadow: none;
           padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.status-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
 
@@ -26913,7 +26984,9 @@ vt.styles = [
         margin: auto;
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
+        overflow: visible;
         max-width: min(420px, calc(100vw - 24px));
         max-height: calc(100dvh - 24px);
         width: 100%;
@@ -26927,6 +27000,8 @@ vt.styles = [
       }
 
       .dialog-surface {
+        position: relative;
+        isolation: isolate;
         background: var(--md-sys-color-surface, #131316);
         overscroll-behavior: contain;
         touch-action: pan-y;
@@ -26935,8 +27010,10 @@ vt.styles = [
         -webkit-user-select: none;
         -webkit-touch-callout: none;
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        overflow-x: hidden;
         padding: 20px 20px 32px;
         display: flex;
         flex-direction: column;
@@ -26946,15 +27023,27 @@ vt.styles = [
 
       @media (max-width: 600px) {
         dialog.toggle-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           margin: auto 0 0 0;
           max-width: 100vw;
-          max-height: 94dvh;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
-          max-height: 94dvh;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
           padding: 18px 16px calc(28px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.toggle-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
       }
 

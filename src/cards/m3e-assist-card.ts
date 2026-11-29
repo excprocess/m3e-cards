@@ -492,7 +492,9 @@ export class M3EAssistCard extends LitElement {
         margin: auto;
         padding: 0;
         border: 0;
+        border-radius: 0;
         background: transparent;
+        overflow: visible;
         max-width: min(410px, calc(100vw - 24px));
         max-height: calc(100dvh - 24px);
         width: 100%;
@@ -506,15 +508,19 @@ export class M3EAssistCard extends LitElement {
       }
 
       .dialog-surface {
+        position: relative;
+        isolation: isolate;
         background: var(--md-sys-color-surface, #faf8ff);
         color: var(--md-sys-color-on-surface, #1b1b1f);
         border-radius: 32px;
+        clip-path: inset(0 round 32px);
         padding: 18px 20px 24px;
         display: flex;
         flex-direction: column;
         gap: 14px;
         max-height: calc(100dvh - 24px);
         overflow-y: auto;
+        overflow-x: hidden;
         overscroll-behavior: contain;
         touch-action: pan-y;
         box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
@@ -571,14 +577,27 @@ export class M3EAssistCard extends LitElement {
 
       @media (max-width: 600px) {
         dialog.mode-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
           margin: auto 0 0 0;
           max-width: 100vw;
-          max-height: 88dvh;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
         }
 
         .dialog-surface {
           border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
           padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.mode-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(12px + env(safe-area-inset-top, 0px));
         }
 
         .sheet-handle {
