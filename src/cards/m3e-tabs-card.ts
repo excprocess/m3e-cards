@@ -195,6 +195,7 @@ export class M3ETabsCard extends LitElement {
       columns: 12,
       min_columns: 6,
       rows: 'auto' as const,
+      min_rows: 2,
     };
   }
 

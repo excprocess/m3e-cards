@@ -146,7 +146,7 @@ export class M3ELightGroupCard extends LitElement {
 
   public getGridOptions() {
     const isCompact = Boolean(this._config?.compact);
-    return { rows: 'auto', columns: isCompact ? 6 : 12, min_columns: 6 };
+    return { rows: 'auto' as const, min_rows: 1, columns: isCompact ? 6 : 12, min_columns: 6 };
   }
 
   private get _groupEntity(): HassEntity | undefined {

@@ -34,12 +34,13 @@ export class M3EThermostatCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 2;
+    return 4;
   }
 
   public getGridOptions() {
     return {
       rows: 'auto' as const,
+      min_rows: 3,
       columns: 12,
       min_columns: 6,
     };
@@ -446,11 +447,13 @@ export class M3EThermostatCard extends LitElement {
       }
 
       .thermostat-card {
+        min-height: 180px;
         padding: 18px 20px 20px;
         cursor: pointer;
         outline: none;
         display: flex;
         flex-direction: column;
+        justify-content: space-between;
         transition:
           background-color var(--m3e-spring-effects-default),
           color var(--m3e-spring-effects-default),

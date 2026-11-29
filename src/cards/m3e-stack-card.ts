@@ -27,12 +27,13 @@ export class M3EStackCard extends LitElement {
 
   public getCardSize(): number {
     const count = this._config?.items?.length ?? 2;
-    return Math.max(2, Math.ceil((count + 1) / 2));
+    return Math.max(3, 1 + Math.ceil(count / 2) * 2);
   }
 
   public getGridOptions() {
     return {
       rows: 'auto' as const,
+      min_rows: 2,
       columns: 12,
       min_columns: 6,
     };

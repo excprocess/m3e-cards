@@ -19,6 +19,8 @@ interface ActiveDialogEntry {
   originPath: string;
   pushedHistory: boolean;
   historyPopped: boolean;
+  isFullscreenSheet: boolean;
+  resizeObserver?: ResizeObserver;
   onRequestClose: () => void;
   onForceReset: () => void;
   closeListener: () => void;
@@ -29,6 +31,107 @@ let dialogSeq = 0;
 let ignoreNextPopState = 0;
 let ignorePopResetTimer: number | null = null;
 let listenersInstalled = false;
+
+let statusBarTinted = false;
+let appliedStatusBarHex: string | null = null;
+let savedMetaThemeColor: string | null = null;
+let savedAppHeaderBg: string | null = null;
+
+function cssColorToHex(color: string): string | null {
+  const trimmed = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  const m = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!m) return null;
+  const toHex = (n: string) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
+  return `#${toHex(m[1])}${toHex(m[2])}${toHex(m[3])}`;
+}
+
+function notifyExternalThemeUpdate(): void {
+  try {
+    const w = window as unknown as {
+      externalApp?: { externalBus?: (msg: string) => void };
+      webkit?: { messageHandlers?: { externalBus?: { postMessage?: (msg: unknown) => void } } };
+    };
+    if (typeof w.externalApp?.externalBus === 'function') {
+      w.externalApp.externalBus(JSON.stringify({ type: 'theme-update' }));
+    } else if (typeof w.webkit?.messageHandlers?.externalBus?.postMessage === 'function') {
+      w.webkit.messageHandlers.externalBus.postMessage({ type: 'theme-update' });
+    }
+  } catch {
+    // ignore external bus errors outside Companion App
+  }
+}
+
+function syncStatusBarTheme(): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+
+  let targetHex: string | null = null;
+  for (let i = activeDialogs.length - 1; i >= 0; i--) {
+    const entry = activeDialogs[i];
+    if (entry.isFullscreenSheet && entry.surface && entry.dialog.open) {
+      try {
+        targetHex = cssColorToHex(getComputedStyle(entry.surface).backgroundColor);
+      } catch {
+        targetHex = null;
+      }
+      if (targetHex) break;
+    }
+  }
+
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+
+  if (targetHex) {
+    if (!statusBarTinted) {
+      savedMetaThemeColor = meta?.getAttribute('content') ?? null;
+      savedAppHeaderBg = document.documentElement.style.getPropertyValue(
+        '--app-header-background-color',
+      );
+      statusBarTinted = true;
+    }
+    if (appliedStatusBarHex === targetHex) return;
+    appliedStatusBarHex = targetHex;
+    if (meta) meta.setAttribute('content', targetHex);
+    document.documentElement.style.setProperty('--app-header-background-color', targetHex);
+    notifyExternalThemeUpdate();
+  } else if (statusBarTinted) {
+    statusBarTinted = false;
+    appliedStatusBarHex = null;
+    if (meta && savedMetaThemeColor !== null) {
+      meta.setAttribute('content', savedMetaThemeColor);
+    }
+    if (savedAppHeaderBg) {
+      document.documentElement.style.setProperty('--app-header-background-color', savedAppHeaderBg);
+    } else {
+      document.documentElement.style.removeProperty('--app-header-background-color');
+    }
+    savedMetaThemeColor = null;
+    savedAppHeaderBg = null;
+    notifyExternalThemeUpdate();
+  }
+}
+
+function updateEntryFullscreenState(entry: ActiveDialogEntry): void {
+  if (typeof window === 'undefined' || !entry.surface) return;
+  const isMobile = window.matchMedia('(max-width: 600px)').matches;
+  let isFull = false;
+  if (isMobile && entry.dialog.open && entry.dialog.isConnected) {
+    const rect = entry.surface.getBoundingClientRect();
+    const vh = Math.min(
+      window.innerHeight,
+      document.documentElement.clientHeight || window.innerHeight,
+    );
+    isFull = rect.height >= vh - 2 && vh > 0;
+  }
+  if (entry.isFullscreenSheet !== isFull) {
+    entry.isFullscreenSheet = isFull;
+    entry.dialog.classList.toggle('is-fullscreen-sheet', isFull);
+    syncStatusBarTheme();
+  }
+}
 
 function scheduleIgnorePopReset(): void {
   if (ignorePopResetTimer !== null) {
@@ -75,6 +178,10 @@ function popEntryByDialog(dialog: HTMLDialogElement): ActiveDialogEntry | undefi
   if (idx === -1) return undefined;
   const [entry] = activeDialogs.splice(idx, 1);
   dialog.removeEventListener('close', entry.closeListener);
+  entry.resizeObserver?.disconnect();
+  entry.resizeObserver = undefined;
+  dialog.classList.remove('is-fullscreen-sheet');
+  syncStatusBarTheme();
   return entry;
 }
 
@@ -341,6 +448,7 @@ export function openModalDialog(
     originPath: window.location.pathname + window.location.search,
     pushedHistory,
     historyPopped: false,
+    isFullscreenSheet: false,
     onRequestClose: options.onRequestClose,
     onForceReset: options.onForceReset,
     closeListener,
@@ -349,6 +457,15 @@ export function openModalDialog(
   activeDialogs.push(entry);
   dialog.addEventListener('close', closeListener);
   animateDialogOpen(surface, options.originRect);
+
+  if (surface && typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      updateEntryFullscreenState(entry);
+    });
+    ro.observe(surface);
+    entry.resizeObserver = ro;
+  }
+  window.requestAnimationFrame(() => updateEntryFullscreenState(entry));
 }
 
 /**

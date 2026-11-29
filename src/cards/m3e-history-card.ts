@@ -288,12 +288,13 @@ export class M3EHistoryCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return this._config?.compact ? 4 : 6;
+    return this._config?.compact ? 5 : 6;
   }
 
   public getGridOptions() {
     return {
       rows: 'auto' as const,
+      min_rows: this._config?.compact ? 4 : 5,
       columns: 12,
       min_columns: 6,
     };

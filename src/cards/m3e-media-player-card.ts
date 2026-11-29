@@ -80,12 +80,13 @@ export class M3EMediaPlayerCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 3;
+    return 4;
   }
 
   public getGridOptions() {
     return {
       rows: 'auto' as const,
+      min_rows: 3,
       columns: 12,
       min_columns: 6,
     };

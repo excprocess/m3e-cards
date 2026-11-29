@@ -225,7 +225,7 @@ export class M3ELightCard extends LitElement {
   }
 
   public getGridOptions() {
-    return { rows: 'auto', columns: 6, min_columns: 3 };
+    return { rows: 'auto' as const, min_rows: 1, columns: 6, min_columns: 3 };
   }
 
   public disconnectedCallback(): void {

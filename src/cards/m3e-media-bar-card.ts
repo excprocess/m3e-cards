@@ -41,12 +41,13 @@ export class M3EMediaBarCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 1;
+    return 2;
   }
 
   public getGridOptions() {
     return {
       rows: 'auto' as const,
+      min_rows: 1,
       columns: 12,
       min_columns: 6,
     };

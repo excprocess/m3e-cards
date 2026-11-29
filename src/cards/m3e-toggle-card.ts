@@ -85,11 +85,11 @@ export class M3EToggleCard extends LitElement {
     const isInline = this._config?.features_position === 'inline';
     if (featuresCount > 0) {
       if (isInline) {
-        return { rows: 'auto', columns: 12, min_columns: 6 };
+        return { rows: 'auto' as const, min_rows: 1, columns: 12, min_columns: 6 };
       }
-      return { rows: 1 + featuresCount, columns: 6, min_columns: 3 };
+      return { rows: 'auto' as const, min_rows: 1 + featuresCount, columns: 6, min_columns: 3 };
     }
-    return { rows: 'auto', columns: 6, min_columns: 3 };
+    return { rows: 'auto' as const, min_rows: 1, columns: 6, min_columns: 3 };
   }
 
   public disconnectedCallback(): void {

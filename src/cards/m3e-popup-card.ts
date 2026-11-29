@@ -1080,7 +1080,7 @@ export class M3EPopupCard extends LitElement {
 
       dialog.m3e-popup-dialog {
         --m3e-dialog-max-width: 460px;
-        --m3e-dialog-mobile-max-height: 92dvh;
+        --m3e-dialog-mobile-max-height: 100dvh;
       }
 
       .dialog-header {

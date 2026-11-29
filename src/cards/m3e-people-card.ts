@@ -37,14 +37,16 @@ export class M3EPeopleCard extends LitElement {
 
   public getCardSize(): number {
     if (this._config?.layout === 'list') {
-      return Math.max(1, Math.min(4, this._config.items?.length ?? 1));
+      const count = this._config.items?.length ?? 1;
+      return Math.max(2, Math.ceil((count * 64 + 16) / 50));
     }
-    return 1;
+    return 2;
   }
 
   public getGridOptions() {
     return {
       rows: 'auto' as const,
+      min_rows: 2,
       columns: 12,
       min_columns: 6,
     };

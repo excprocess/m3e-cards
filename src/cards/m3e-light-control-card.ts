@@ -60,11 +60,11 @@ export class M3ELightControlCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 1;
+    return 2;
   }
 
   public getGridOptions() {
-    return { rows: 'auto', columns: 12, min_columns: 6 };
+    return { rows: 'auto' as const, min_rows: 1, columns: 12, min_columns: 6 };
   }
 
   public disconnectedCallback(): void {
