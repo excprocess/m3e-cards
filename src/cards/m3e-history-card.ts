@@ -123,6 +123,28 @@ function formatYTick(val: number, isDuration: boolean, unit: string, hass?: Home
   return numStr;
 }
 
+function formatDateSpanLabel(
+  startDate: Date,
+  endDate: Date,
+  locale: string,
+  it: boolean,
+): string {
+  const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  if (
+    startDate.getFullYear() === endDate.getFullYear() &&
+    startDate.getMonth() === endDate.getMonth()
+  ) {
+    const mShort = cap(
+      new Intl.DateTimeFormat(locale, { month: 'short' }).format(startDate).replace(/\.$/, ''),
+    );
+    return it
+      ? `${startDate.getDate()}–${endDate.getDate()} ${mShort}`
+      : `${mShort} ${startDate.getDate()}–${endDate.getDate()}`;
+  }
+  const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
+  return `${fmt.format(startDate)}–${fmt.format(endDate)}`;
+}
+
 function buildBarWindowSpec(
   range: BarHistoryRange,
   offset: number,
@@ -134,78 +156,63 @@ function buildBarWindowSpec(
   const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
   if (range === 'W') {
-    const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
-    const monday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - dayOfWeek + offset * 7,
-    );
+    // Rolling 7-day window ending on today (when offset === 0)
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset * 7);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - 6);
     const bucketStarts: number[] = [];
     const bucketEnds: number[] = [];
     const xLabels: Array<{ index: number; text: string }> = [];
-    const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+    const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short' });
 
     for (let d = 0; d < 7; d++) {
-      const ds = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + d);
-      const de = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + d + 1);
+      const ds = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d);
+      const de = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d + 1);
       bucketStarts.push(ds.getTime());
       bucketEnds.push(de.getTime());
-      xLabels.push({ index: d, text: weekdayFmt.format(ds).toUpperCase() });
+      const rawDay = weekdayFmt.format(ds).replace(/\.$/, '');
+      xLabels.push({ index: d, text: cap(rawDay.slice(0, 3)) });
     }
 
     const start = bucketStarts[0];
     const end = bucketEnds[6];
-    let periodLabel: string;
-    if (offset === 0) {
-      periodLabel = it ? 'Questa settimana' : 'This week';
-    } else {
-      const sun = new Date(bucketStarts[6]);
-      if (monday.getMonth() === sun.getMonth()) {
-        const mShort = cap(
-          new Intl.DateTimeFormat(locale, { month: 'short' }).format(monday).replace(/\.$/, ''),
-        );
-        periodLabel = it
-          ? `${monday.getDate()}–${sun.getDate()} ${mShort}`
-          : `${mShort} ${monday.getDate()}–${sun.getDate()}`;
-      } else {
-        const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
-        periodLabel = `${fmt.format(monday)}–${fmt.format(sun)}`;
-      }
-    }
+    const periodLabel =
+      offset === 0
+        ? it
+          ? 'Ultimi 7 giorni'
+          : 'Last 7 days'
+        : formatDateSpanLabel(startDay, endDay, locale, it);
 
     return { range, offset, start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
   }
 
-  // Range 'M': Full calendar month
-  const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-  const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  // Range 'M': Rolling 30-day window ending on today (when offset === 0)
+  const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset * 30);
+  const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - 29);
   const bucketStarts: number[] = [];
   const bucketEnds: number[] = [];
-  for (let d = 1; d <= daysInMonth; d++) {
-    bucketStarts.push(new Date(first.getFullYear(), first.getMonth(), d).getTime());
-    bucketEnds.push(new Date(first.getFullYear(), first.getMonth(), d + 1).getTime());
-  }
-
-  const start = bucketStarts[0];
-  const end = bucketEnds[daysInMonth - 1];
-  let periodLabel: string;
-  if (offset === 0) {
-    periodLabel = it ? 'Questo mese' : 'This month';
-  } else if (first.getFullYear() === now.getFullYear()) {
-    periodLabel = cap(new Intl.DateTimeFormat(locale, { month: 'long' }).format(first));
-  } else {
-    periodLabel = cap(
-      new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(first),
+  for (let d = 0; d < 30; d++) {
+    bucketStarts.push(
+      new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d).getTime(),
+    );
+    bucketEnds.push(
+      new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d + 1).getTime(),
     );
   }
 
-  const keyDays = [1, 5, 10, 15, 20, 25];
-  if (!keyDays.includes(daysInMonth)) {
-    keyDays.push(daysInMonth);
-  }
-  const xLabels = keyDays
-    .filter((d) => d <= daysInMonth)
-    .map((d) => ({ index: d - 1, text: String(d) }));
+  const start = bucketStarts[0];
+  const end = bucketEnds[29];
+  const periodLabel =
+    offset === 0
+      ? it
+        ? 'Ultimi 30 giorni'
+        : 'Last 30 days'
+      : formatDateSpanLabel(startDay, endDay, locale, it);
+
+  const keyIndices = [0, 5, 10, 15, 20, 25, 29];
+  const xLabels = keyIndices.map((idx) => ({
+    index: idx,
+    text: String(new Date(bucketStarts[idx]).getDate()),
+  }));
 
   return { range, offset, start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
 }
@@ -713,17 +720,20 @@ export class M3EHistoryCard extends LitElement {
 
     if (typeof this.hass.callWS === 'function') {
       try {
+        const useHourlyForMax = mode === 'max';
         const res = await this.hass.callWS<Record<string, StatRow[]>>({
           type: 'recorder/statistics_during_period',
           start_time: startIso,
           end_time: endIso,
           statistic_ids: [entityId],
-          period: 'day',
+          period: useHourlyForMax ? 'hour' : 'day',
           types: ['mean', 'max', 'sum', 'state', 'change'],
         });
         const rows = res?.[entityId];
         if (Array.isArray(rows) && rows.length > 0) {
-          values = this._bucketStatRows(rows, spec, mode, isDuration, isAdditive, unit, nowMs);
+          values = useHourlyForMax
+            ? this._bucketHourlyMaxRows(rows, spec, isDuration, isAdditive, unit, nowMs, entityId)
+            : this._bucketStatRows(rows, spec, mode, isDuration, isAdditive, unit, nowMs);
         }
       } catch {
         // fallback below
@@ -782,6 +792,81 @@ export class M3EHistoryCard extends LitElement {
       }
     }
     return [];
+  }
+
+  /**
+   * Aggregates hourly recorder statistics into daily maxima while filtering out
+   * Home Assistant's midnight-reset carryover spike (`00:00–01:00` holding
+   * yesterday's final value for a few ms before a `history_stats` sensor resets
+   * to 0), and merges the live entity state into today's bucket.
+   */
+  private _bucketHourlyMaxRows(
+    rows: StatRow[],
+    spec: BarWindowSpec,
+    isDuration: boolean,
+    isAdditive: boolean,
+    unit: string,
+    nowMs: number,
+    entityId: string,
+  ): Array<number | null> {
+    const n = spec.bucketStarts.length;
+    const perDay: Array<number | null> = Array.from({ length: n }, () => null);
+
+    for (const row of rows) {
+      const t = typeof row.start === 'number' ? row.start : Date.parse(String(row.start));
+      if (!Number.isFinite(t) || t < spec.start || t >= spec.end || t > nowMs) continue;
+
+      const rawMax = row.max ?? row.state ?? row.mean;
+      if (rawMax === null || rawMax === undefined || !Number.isFinite(Number(rawMax))) continue;
+
+      const normMax = isDuration ? normalizeDurationToMinutes(Number(rawMax), unit) : Number(rawMax);
+      const rawMean = row.mean;
+      const normMean =
+        rawMean !== null && rawMean !== undefined && Number.isFinite(Number(rawMean))
+          ? isDuration
+            ? normalizeDurationToMinutes(Number(rawMean), unit)
+            : Number(rawMean)
+          : null;
+
+      // Filter out 00:00–01:00 midnight-reset carryover from the previous day
+      const localHour = new Date(t).getHours();
+      if (localHour === 0) {
+        if (
+          isDuration &&
+          (normMax > 62 || (normMean !== null && normMax > normMean * 3 && normMean < 60))
+        ) {
+          continue;
+        }
+        if (!isDuration && normMean !== null && normMax > 0 && normMax > normMean * 3) {
+          continue;
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        if (t >= spec.bucketStarts[i] && t < spec.bucketEnds[i]) {
+          perDay[i] = perDay[i] === null ? normMax : Math.max(perDay[i]!, normMax);
+          break;
+        }
+      }
+    }
+
+    // Merge live state into today's bucket so the current in-progress hour shows immediately
+    const liveRaw = Number(this.hass?.states[entityId]?.state);
+    if (Number.isFinite(liveRaw) && liveRaw >= 0) {
+      const liveNorm = isDuration ? normalizeDurationToMinutes(liveRaw, unit) : liveRaw;
+      for (let i = 0; i < n; i++) {
+        if (spec.bucketStarts[i] <= nowMs && nowMs < spec.bucketEnds[i]) {
+          perDay[i] = perDay[i] === null ? liveNorm : Math.max(perDay[i]!, liveNorm);
+          break;
+        }
+      }
+    }
+
+    return spec.bucketStarts.map((bs, i) => {
+      if (bs > nowMs) return null;
+      if (perDay[i] !== null) return perDay[i];
+      return isAdditive ? 0 : null;
+    });
   }
 
   private _bucketStatRows(
@@ -1107,8 +1192,8 @@ export class M3EHistoryCard extends LitElement {
           : formatNumericWithUnit(total, unit, this.hass);
         if (spec.offset === 0) {
           subtitleText = it
-            ? `Totale di ${totalStr} finora ${spec.range === 'M' ? 'questo mese' : 'questa settimana'}`
-            : `Total of ${totalStr} so far this ${spec.range === 'M' ? 'month' : 'week'}`;
+            ? `Totale di ${totalStr} negli ultimi ${spec.range === 'M' ? '30 giorni' : '7 giorni'}`
+            : `Total of ${totalStr} in the last ${spec.range === 'M' ? '30 days' : '7 days'}`;
         } else {
           subtitleText = it
             ? `Totale di ${totalStr} in questo periodo`

@@ -315,6 +315,7 @@ export class M3EStatusCard extends LitElement {
       this._activeSheet = null;
       this._remoteSelectorSheet = null;
     });
+    this._mediaPopupEl?.forceClose();
     this._clearLongPress();
     this._clearPadTimers();
     this._clearContainerTimers();

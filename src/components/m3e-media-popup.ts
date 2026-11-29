@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant } from '../types/home-assistant';
-import { animateDialogClose, animateDialogOpen } from '../utils/dialog-motion';
+import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { renderMediaBrandBadge } from '../utils/media-brand';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
@@ -52,9 +52,18 @@ export class M3EMediaPopup extends LitElement {
   private _pendingTrackDir: 'next' | 'prev' = 'next';
 
   public async open(originRect?: DOMRect, openCastSheet = false): Promise<void> {
-    if (this._open) {
-      if (openCastSheet) this._castSheetOpen = true;
-      return;
+    if (this._open && this._dialogEl?.open) {
+      let isModal = true;
+      try {
+        isModal = this._dialogEl.matches(':modal');
+      } catch {
+        // ignore
+      }
+      if (isModal) {
+        if (openCastSheet) this._castSheetOpen = true;
+        return;
+      }
+      this._open = false;
     }
     window.getSelection()?.removeAllRanges();
     this._castSheetOpen = openCastSheet;
@@ -63,14 +72,33 @@ export class M3EMediaPopup extends LitElement {
     await this.updateComplete;
 
     const dialog = this._dialogEl;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-    animateDialogOpen(this._dialogSurfaceEl, originRect);
+    if (!dialog) {
+      this._open = false;
+      this._castSheetOpen = false;
+      return;
+    }
+    openModalDialog(dialog, this._dialogSurfaceEl, {
+      originRect,
+      onRequestClose: () => this.close(),
+      onForceReset: () => {
+        this._stopTicker();
+        this._open = false;
+        this._castSheetOpen = false;
+      },
+    });
   }
 
   public close(): void {
     this._stopTicker();
-    animateDialogClose(this._dialogEl, this._dialogSurfaceEl, () => {
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._open = false;
+      this._castSheetOpen = false;
+    });
+  }
+
+  public forceClose(): void {
+    this._stopTicker();
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._open = false;
       this._castSheetOpen = false;
     });
@@ -78,7 +106,7 @@ export class M3EMediaPopup extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
-    this._stopTicker();
+    this.forceClose();
     if (this._volPendingTimer !== null) {
       window.clearTimeout(this._volPendingTimer);
       this._volPendingTimer = null;
@@ -205,9 +233,7 @@ export class M3EMediaPopup extends LitElement {
   private _openMoreInfo(view?: 'info' | 'history' | 'settings'): void {
     const eid = this.entityId;
     if (!eid) return;
-    if (this._dialogEl?.open) this._dialogEl.close();
-    this._open = false;
-    this._castSheetOpen = false;
+    this.forceClose();
     this.dispatchEvent(
       new CustomEvent('hass-more-info', {
         detail: view ? { entityId: eid, view } : { entityId: eid },

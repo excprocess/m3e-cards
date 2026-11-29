@@ -198,6 +198,7 @@ export class M3EMediaPlayerCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._stopTicker();
+    this._popupEl?.forceClose();
   }
 
   protected updated(): void {

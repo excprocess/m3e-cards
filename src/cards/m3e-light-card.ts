@@ -961,7 +961,10 @@ export class M3ELightCard extends LitElement {
                       @click=${() => {
                         const eid = this._config?.entity;
                         if (!eid) return;
-                        this.closePopup();
+                        forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+                          this._popupOpen = false;
+                          this._scenesSheetOpen = false;
+                        });
                         this.dispatchEvent(
                           new CustomEvent('hass-more-info', {
                             bubbles: true,
@@ -1058,7 +1061,10 @@ export class M3ELightCard extends LitElement {
                             if (scenes.length > 0) {
                               this._scenesSheetOpen = !this._scenesSheetOpen;
                             } else if (this._config) {
-                              this.closePopup();
+                              forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+                                this._popupOpen = false;
+                                this._scenesSheetOpen = false;
+                              });
                               this.dispatchEvent(
                                 new CustomEvent('hass-more-info', {
                                   bubbles: true,

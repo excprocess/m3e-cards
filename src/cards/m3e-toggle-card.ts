@@ -514,7 +514,9 @@ export class M3EToggleCard extends LitElement {
                     @click=${() => {
                       const eid = this._config?.entity;
                       if (!eid) return;
-                      this.closePopup();
+                      forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+                        this._popupOpen = false;
+                      });
                       this.dispatchEvent(
                         new CustomEvent('hass-more-info', {
                           bubbles: true,

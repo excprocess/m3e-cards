@@ -177,6 +177,7 @@ export class M3EMediaBarCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._resizeObserver?.disconnect();
+    this._popupEl?.forceClose();
   }
 
   protected updated(): void {

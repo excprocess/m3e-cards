@@ -537,7 +537,6 @@ export class M3EPopupCard extends LitElement {
     this._isClosing = true;
     const finish = () => {
       this._isClosing = false;
-      if (this._dialogEl?.open) this._dialogEl.close();
       this._restoreAdoptedSiblings();
       this._isOpen = false;
       this._syncContainerLayout();

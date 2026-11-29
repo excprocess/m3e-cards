@@ -151,21 +151,19 @@ function buildWindowSpec(
   }
 
   if (range === 'W') {
-    const dayOfWeek = (now.getDay() + 6) % 7; // Monday = 0
-    const monday = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate() - dayOfWeek + offset * 7,
-    );
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset * 7);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - 6);
     const bucketStarts: number[] = [];
     const bucketEnds: number[] = [];
     const xLabels: Array<{ index: number; text: string }> = [];
     for (let d = 0; d < 7; d++) {
-      const ds = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + d);
-      const de = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + d + 1);
+      const ds = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d);
+      const de = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d + 1);
       bucketStarts.push(ds.getTime());
       bucketEnds.push(de.getTime());
-      const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(ds);
+      const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+        .format(ds)
+        .replace(/\.$/, '');
       xLabels.push({
         index: d,
         text: shortDay.charAt(0).toUpperCase() + shortDay.slice(1, 3),
@@ -175,43 +173,42 @@ function buildWindowSpec(
     const end = bucketEnds[6];
     let periodLabel: string;
     if (offset === 0) {
-      periodLabel = it ? 'Questa settimana' : 'This week';
-    } else if (offset === -1) {
-      periodLabel = it ? 'Settimana scorsa' : 'Last week';
+      periodLabel = it ? 'Ultimi 7 giorni' : 'Last 7 days';
     } else {
-      const sun = new Date(bucketStarts[6]);
       const fmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
-      periodLabel = `${fmt.format(monday)} – ${fmt.format(sun)}`;
+      periodLabel = `${fmt.format(startDay)} – ${fmt.format(endDay)}`;
     }
     return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
   }
 
   if (range === 'M') {
-    const first = new Date(now.getFullYear(), now.getMonth() + offset, 1);
-    const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset * 30);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - 29);
     const bucketStarts: number[] = [];
     const bucketEnds: number[] = [];
-    for (let d = 1; d <= daysInMonth; d++) {
-      bucketStarts.push(new Date(first.getFullYear(), first.getMonth(), d).getTime());
-      bucketEnds.push(new Date(first.getFullYear(), first.getMonth(), d + 1).getTime());
+    for (let d = 0; d < 30; d++) {
+      bucketStarts.push(
+        new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d).getTime(),
+      );
+      bucketEnds.push(
+        new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d + 1).getTime(),
+      );
     }
     const start = bucketStarts[0];
-    const end = bucketEnds[daysInMonth - 1];
-    const monthName = new Intl.DateTimeFormat(locale, { month: 'long' }).format(first);
-    const periodLabel =
-      offset === 0
-        ? it
-          ? 'Questo mese'
-          : 'This month'
-        : monthName.charAt(0).toUpperCase() + monthName.slice(1);
-
-    const keyDays = [1, 5, 10, 15, 20, 25];
-    if (!keyDays.includes(daysInMonth)) {
-      keyDays.push(daysInMonth);
+    const end = bucketEnds[29];
+    let periodLabel: string;
+    if (offset === 0) {
+      periodLabel = it ? 'Ultimi 30 giorni' : 'Last 30 days';
+    } else {
+      const fmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+      periodLabel = `${fmt.format(startDay)} – ${fmt.format(endDay)}`;
     }
-    const xLabels = keyDays
-      .filter((d) => d <= daysInMonth)
-      .map((d) => ({ index: d - 1, text: String(d) }));
+
+    const keyIndices = [0, 5, 10, 15, 20, 25, 29];
+    const xLabels = keyIndices.map((idx) => ({
+      index: idx,
+      text: String(new Date(bucketStarts[idx]).getDate()),
+    }));
 
     return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
   }

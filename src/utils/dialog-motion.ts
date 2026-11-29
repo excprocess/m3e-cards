@@ -113,11 +113,15 @@ function installGlobalDialogListeners(): void {
         top.historyPopped = true;
         ev.stopImmediatePropagation();
         ev.stopPropagation();
-        top.onRequestClose();
+        if (!top.dialog.isConnected) {
+          forceCloseDialog(top.dialog, top.surface, top.onForceReset);
+        } else {
+          top.onRequestClose();
+        }
         return;
       }
 
-      const curPath = window.location.pathname;
+      const curPath = window.location.pathname + window.location.search;
       const toClose = activeDialogs.filter((e) => e.originPath !== curPath);
       for (const entry of toClose) {
         forceCloseDialog(entry.dialog, entry.surface, entry.onForceReset);
@@ -129,7 +133,7 @@ function installGlobalDialogListeners(): void {
   window.addEventListener(
     'location-changed',
     () => {
-      const curPath = window.location.pathname;
+      const curPath = window.location.pathname + window.location.search;
       const toClose = activeDialogs.filter((e) => e.originPath !== curPath);
       for (const entry of toClose) {
         forceCloseDialog(entry.dialog, entry.surface, entry.onForceReset);
@@ -334,7 +338,7 @@ export function openModalDialog(
     id,
     dialog,
     surface: surface ?? null,
-    originPath: window.location.pathname,
+    originPath: window.location.pathname + window.location.search,
     pushedHistory,
     historyPopped: false,
     onRequestClose: options.onRequestClose,
