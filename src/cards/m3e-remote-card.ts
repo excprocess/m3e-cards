@@ -22,6 +22,7 @@ import {
   renderRemoteCustomControls,
   type RemoteSelectorRequest,
 } from '../utils/remote-custom-controls';
+import '../components/m3e-option-selector';
 
 const CHEVRON_UP_SVG = html`
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -834,36 +835,20 @@ export class M3ERemoteCard extends LitElement {
         @touchmove=${guardDialogTouchMove}
       >
         <div class="m3e-dialog-surface source-dialog-surface">
-          <div class="source-dialog-header">
-            <button
-              type="button"
-              class="dialog-close-btn"
-              aria-label="Close"
-              @click=${() => this._closeSourceDialog()}
-            >
-              ${CHEVRON_DOWN_SVG}
-            </button>
-            <span>${this._selectorSheet?.title ?? t(this.hass, 'sources')}</span>
-          </div>
-          <div class="source-list">
-            ${(this._selectorSheet?.options ?? []).map((opt) => {
-              const selected =
-                opt.toLowerCase() === (this._selectorSheet?.current ?? '').toLowerCase();
-              return html`
-                <button
-                  type="button"
-                  class="source-option ${selected ? 'is-selected' : ''}"
-                  @click=${() => {
-                    this._selectorSheet?.onSelect(opt);
-                    this._closeSourceDialog();
-                  }}
-                >
-                  <span>${opt}</span>
-                  ${selected ? html`<span class="check-mark">✓</span>` : nothing}
-                </button>
-              `;
-            })}
-          </div>
+          <m3e-option-selector
+            variant="standard"
+            .sheetTitle=${this._selectorSheet?.title ?? t(this.hass, 'sources')}
+            .options=${(this._selectorSheet?.options ?? []).map((opt) => ({
+              value: opt,
+              label: opt,
+            }))}
+            .selectedValue=${this._selectorSheet?.current ?? ''}
+            @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+              this._selectorSheet?.onSelect(e.detail.value);
+              this._closeSourceDialog();
+            }}
+            @m3e-close=${() => this._closeSourceDialog()}
+          ></m3e-option-selector>
         </div>
       </dialog>
     `;

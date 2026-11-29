@@ -3,6 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import '../components/m3e-option-selector';
 import type { HassEntity, HomeAssistant, M3EAssistCardConfig } from '../types/home-assistant';
 
 @customElement('m3e-assist-card')
@@ -325,48 +326,16 @@ export class M3EAssistCard extends LitElement {
         ${this._selectorOpen && hasMode
           ? html`
               <div class="dialog-surface">
-                <div class="sheet-handle" aria-hidden="true"></div>
-                <header class="dialog-header">
-                  <span class="dialog-title">
-                    ${modeEntity!.attributes.friendly_name || 'Modalità casa'}
-                  </span>
-                  <button
-                    type="button"
-                    class="close-btn"
-                    @click=${() => this.closeModeSelector()}
-                    aria-label="Chiudi"
-                  >
-                    <svg viewBox="0 0 24 24">
-                      <path
-                        fill="currentColor"
-                        d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
-                      />
-                    </svg>
-                  </button>
-                </header>
-
-                <div class="mode-list" role="radiogroup" aria-label="Seleziona modalità">
-                  ${this._options.map((opt) => {
-                    const selected = opt === currentMode;
-                    return html`
-                      <button
-                        type="button"
-                        class="mode-row ${selected ? 'is-selected' : ''}"
-                        role="radio"
-                        aria-checked=${String(selected)}
-                        @click=${() => this._selectOption(opt)}
-                      >
-                        <span class="mode-row-icon">
-                          ${this._renderOptionIcon(opt, selected)}
-                        </span>
-                        <span class="mode-row-label">${opt}</span>
-                        <span class="m3-radio ${selected ? 'checked' : ''}" aria-hidden="true">
-                          <span class="m3-radio-dot"></span>
-                        </span>
-                      </button>
-                    `;
-                  })}
-                </div>
+                <m3e-option-selector
+                  variant="standard"
+                  .caseInsensitive=${false}
+                  .sheetTitle=${modeEntity!.attributes.friendly_name || 'Modalità casa'}
+                  .options=${this._options.map((opt) => ({ value: opt, label: opt }))}
+                  .selectedValue=${currentMode}
+                  @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                    this._selectOption(e.detail.value)}
+                  @m3e-close=${() => this.closeModeSelector()}
+                ></m3e-option-selector>
               </div>
             `
           : nothing}

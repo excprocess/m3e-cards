@@ -7,6 +7,7 @@ import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { renderMediaBrandBadge } from '../utils/media-brand';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { t } from '../utils/i18n';
+import './m3e-option-selector';
 
 const SUPPORT_VOLUME_SET = 4;
 
@@ -823,36 +824,19 @@ export class M3EMediaPopup extends LitElement {
                             })}
                           </div>
 
-                          <!-- Sources (M3 Expressive Filter Chips with Checkmark & Shape Morph) -->
+                          <!-- Sources (Unified M3 Option Selector - Variant A Standard) -->
                           ${sourceList.length > 0
                             ? html`
                                 <div class="cast-section-label">${t(this.hass, 'sources')}</div>
-                                <div class="source-chips" role="radiogroup" aria-label=${t(this.hass, 'sources')}>
-                                  ${sourceList.map((src) => {
-                                    const active = src === currentSource;
-                                    return html`
-                                      <button
-                                        type="button"
-                                        class="source-chip ${active ? 'is-selected' : ''}"
-                                        role="radio"
-                                        aria-checked=${String(active)}
-                                        @click=${() => this._selectSource(src)}
-                                      >
-                                        ${active
-                                          ? html`
-                                              <svg viewBox="0 0 24 24" class="chip-check" aria-hidden="true">
-                                                <path
-                                                  fill="currentColor"
-                                                  d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z"
-                                                />
-                                              </svg>
-                                            `
-                                          : nothing}
-                                        <span>${src}</span>
-                                      </button>
-                                    `;
-                                  })}
-                                </div>
+                                <m3e-option-selector
+                                  variant="standard"
+                                  .ariaLabel=${t(this.hass, 'sources')}
+                                  .caseInsensitive=${false}
+                                  .options=${sourceList.map((src) => ({ value: src, label: src }))}
+                                  .selectedValue=${currentSource}
+                                  @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                                    this._selectSource(e.detail.value)}
+                                ></m3e-option-selector>
                               `
                             : nothing}
 

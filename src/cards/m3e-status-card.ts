@@ -32,6 +32,7 @@ import type { M3EMediaPopup } from '../components/m3e-media-popup';
 import '../components/m3e-media-popup';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
+import '../components/m3e-option-selector';
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 const TIME_ONLY_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
@@ -1911,45 +1912,24 @@ export class M3EStatusCard extends LitElement {
           : nothing}
       </div>
 
-      <!-- Unified Inline Bottom Sheet for Mode / Preset / Fan / Swing -->
+      <!-- Unified Inline Bottom Sheet for Mode (Variant B) / Preset / Fan / Swing (Variant A) -->
       ${sheetConfig
         ? html`
             <div class="mode-sheet-backdrop" @click=${() => (this._activeSheet = null)}>
               <div class="mode-sheet" @click=${(e: Event) => e.stopPropagation()}>
-                <div class="mode-sheet-header">
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    @click=${() => (this._activeSheet = null)}
-                    aria-label="Close selector"
-                  >
-                    ${CHEVRON_DOWN_SVG}
-                  </button>
-                  <span>${sheetConfig.title}</span>
-                </div>
-                <div class="mode-sheet-list">
-                  ${sheetConfig.options.map((opt) => {
-                    const selected = opt.toLowerCase() === sheetConfig.current.toLowerCase();
-                    const cls =
-                      this._activeSheet === 'mode'
-                        ? opt === 'heat'
-                          ? 'mode-heat'
-                          : opt === 'cool'
-                            ? 'mode-cool'
-                            : 'mode-off'
-                        : 'mode-off';
-                    return html`
-                      <button
-                        type="button"
-                        class="mode-option ${selected ? `selected ${cls}` : ''}"
-                        @click=${() => sheetConfig.onSelect(opt)}
-                      >
-                        <span>${formatCap(opt)}</span>
-                        ${selected ? html`<span class="check-mark">✓</span>` : nothing}
-                      </button>
-                    `;
-                  })}
-                </div>
+                <m3e-option-selector
+                  variant=${this._activeSheet === 'mode' ? 'climate' : 'standard'}
+                  .sheetTitle=${sheetConfig.title}
+                  .options=${sheetConfig.options.map((opt) => ({
+                    value: opt,
+                    label: formatCap(opt),
+                    hvacMode: opt,
+                  }))}
+                  .selectedValue=${sheetConfig.current}
+                  @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                    sheetConfig.onSelect(e.detail.value)}
+                  @m3e-close=${() => (this._activeSheet = null)}
+                ></m3e-option-selector>
               </div>
             </div>
           `
@@ -2393,36 +2373,20 @@ export class M3EStatusCard extends LitElement {
         ? html`
             <div class="mode-sheet-backdrop" @click=${() => (this._remoteSelectorSheet = null)}>
               <div class="mode-sheet" @click=${(e: Event) => e.stopPropagation()}>
-                <div class="mode-sheet-header">
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    @click=${() => (this._remoteSelectorSheet = null)}
-                    aria-label=${t(this.hass, 'close')}
-                  >
-                    ${CHEVRON_DOWN_SVG}
-                  </button>
-                  <span>${this._remoteSelectorSheet.title}</span>
-                </div>
-                <div class="mode-sheet-list">
-                  ${this._remoteSelectorSheet.options.map((opt) => {
-                    const selected =
-                      opt.toLowerCase() === this._remoteSelectorSheet!.current.toLowerCase();
-                    return html`
-                      <button
-                        type="button"
-                        class="mode-option ${selected ? 'selected mode-off' : ''}"
-                        @click=${() => {
-                          this._remoteSelectorSheet?.onSelect(opt);
-                          this._remoteSelectorSheet = null;
-                        }}
-                      >
-                        <span>${opt}</span>
-                        ${selected ? html`<span class="check-mark">✓</span>` : nothing}
-                      </button>
-                    `;
-                  })}
-                </div>
+                <m3e-option-selector
+                  variant="standard"
+                  .sheetTitle=${this._remoteSelectorSheet.title}
+                  .options=${this._remoteSelectorSheet.options.map((opt) => ({
+                    value: opt,
+                    label: opt,
+                  }))}
+                  .selectedValue=${this._remoteSelectorSheet.current}
+                  @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+                    this._remoteSelectorSheet?.onSelect(e.detail.value);
+                    this._remoteSelectorSheet = null;
+                  }}
+                  @m3e-close=${() => (this._remoteSelectorSheet = null)}
+                ></m3e-option-selector>
               </div>
             </div>
           `
@@ -2540,76 +2504,6 @@ export class M3EStatusCard extends LitElement {
       option,
     });
     window.setTimeout(() => this.closePopup(), 160);
-  }
-
-  private _renderSelectorOptionIcon(option: string, filled: boolean) {
-    const lower = option.toLowerCase();
-
-    if (
-      lower.includes('away') ||
-      lower.includes('fuori') ||
-      lower.includes('assent') ||
-      lower.includes('out') ||
-      lower.includes('vacanz')
-    ) {
-      return html`
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M10 3 2 9v12h7v-2H4v-9l6-4.5L15 9.25V11h2V8.25L10 3Zm7 10a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm0 6c-2.67 0-5 1.34-5 3v1h10v-1c0-1.66-2.33-3-5-3Z"
-          />
-        </svg>
-      `;
-    }
-
-    if (lower.includes('night') || lower.includes('nott') || lower.includes('sleep')) {
-      return html`
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            fill="currentColor"
-            d="M12.3 4.9a7 7 0 0 0 6.8 9.2A8 8 0 1 1 12.3 4.9Z"
-          />
-        </svg>
-      `;
-    }
-
-    if (lower.includes('home') || lower.includes('casa') || lower.includes('present')) {
-      return filled
-        ? html`
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 3 3 10v11h18V10l-9-7Zm0 5.5a2.25 2.25 0 1 1 0 4.5 2.25 2.25 0 0 1 0-4.5Zm4.5 9.5h-9v-.75c0-1.5 3-2.25 4.5-2.25s4.5.75 4.5 2.25V18Z"
-              />
-            </svg>
-          `
-        : html`
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M12 3 3 10v11h18V10l-9-7Zm7 16H5v-8l7-5.44L19 11v8Zm-7-9.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-4 7.5h8v-.5c0-1.33-2.67-2-4-2s-4 .67-4 2v.5Z"
-              />
-            </svg>
-          `;
-    }
-
-    return filled
-      ? html`
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.5-4.5 1.4 1.4-5.9 5.9Z"
-            />
-          </svg>
-        `
-      : html`
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M4 6h16v2H4V6Zm0 5h16v2H4v-2Zm0 5h10v2H4v-2Z"
-            />
-          </svg>
-        `;
   }
 
   private _togglePowerStripAll(turnOn: boolean): void {
@@ -3545,28 +3439,14 @@ export class M3EStatusCard extends LitElement {
     }
 
     return html`
-      <div class="selector-list" role="radiogroup" aria-label="Seleziona opzione">
-        ${options.map((opt) => {
-          const selected = opt === current;
-          return html`
-            <button
-              type="button"
-              class="selector-row ${selected ? 'is-selected' : ''}"
-              role="radio"
-              aria-checked=${String(selected)}
-              @click=${() => this._selectOption(opt)}
-            >
-              <span class="selector-row-icon">
-                ${this._renderSelectorOptionIcon(opt, selected)}
-              </span>
-              <span class="selector-row-label">${opt}</span>
-              <span class="m3-radio ${selected ? 'checked' : ''}" aria-hidden="true">
-                <span class="m3-radio-dot"></span>
-              </span>
-            </button>
-          `;
-        })}
-      </div>
+      <m3e-option-selector
+        variant="standard"
+        ariaLabel="Seleziona opzione"
+        .caseInsensitive=${false}
+        .options=${options.map((opt) => ({ value: opt, label: opt }))}
+        .selectedValue=${current}
+        @m3e-select=${(e: CustomEvent<{ value: string }>) => this._selectOption(e.detail.value)}
+      ></m3e-option-selector>
     `;
   }
 
@@ -4779,14 +4659,21 @@ export class M3EStatusCard extends LitElement {
       .mode-sheet {
         width: 100%;
         max-width: 440px;
-        max-height: 76dvh;
+        max-height: 85dvh;
+        isolation: isolate;
         background: var(--md-sys-color-surface-container, #1e1f26);
         border-radius: 28px 28px 0 0;
-        padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+        clip-path: inset(0 round 28px 28px 0 0);
+        padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px));
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        overflow: hidden;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      .mode-sheet m3e-option-selector {
+        min-height: 0;
+        flex: 1 1 auto;
       }
 
       .mode-sheet-header {

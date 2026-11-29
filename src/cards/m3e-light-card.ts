@@ -7,6 +7,7 @@ import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { t } from '../utils/i18n';
+import '../components/m3e-option-selector';
 
 const DRAG_THRESHOLD_PX = 8;
 const LONG_PRESS_MS = 420;
@@ -1102,61 +1103,39 @@ export class M3ELightCard extends LitElement {
                     `
                   : nothing}
                 ${this._scenesSheetOpen && scenes.length > 0
-                  ? html`
-                      <div
-                        class="scenes-sheet-backdrop"
-                        @click=${() => (this._scenesSheetOpen = false)}
-                      >
-                        <div class="scenes-sheet" @click=${(e: Event) => e.stopPropagation()}>
-                          <div class="scenes-sheet-header">
-                            <button
-                              type="button"
-                              class="icon-btn"
-                              @click=${() => (this._scenesSheetOpen = false)}
-                              aria-label="Close scenes"
-                            >
-                              <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path
-                                  fill="currentColor"
-                                  d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"
-                                />
-                              </svg>
-                            </button>
-                            <span>Scene</span>
-                          </div>
-                          <div class="scenes-sheet-list">
-                            ${scenes.map((item) => {
-                              const currentEffect = String(this._entity?.attributes.effect ?? '');
-                              const selected =
-                                item.kind === 'effect'
-                                  ? currentEffect.toLowerCase() === item.effect.toLowerCase()
-                                  : this._activeSceneId === item.id;
-                              return html`
-                                <button
-                                  type="button"
-                                  class="scene-option ${selected ? 'selected' : ''}"
-                                  @click=${() => this._activateSceneItem(item)}
-                                >
-                                  <span class="scene-option-left">
-                                    ${item.kind === 'scene' &&
-                                    typeof customElements !== 'undefined' &&
-                                    customElements.get('ha-state-icon')
-                                      ? html`<ha-state-icon
-                                          class="scene-ha-icon"
-                                          .hass=${this.hass}
-                                          .stateObj=${item.entity}
-                                        ></ha-state-icon>`
-                                      : html`<svg viewBox="0 0 24 24" class="scene-svg"><path fill="currentColor" d="m19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9Zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5Z"/></svg>`}
-                                    <span>${item.label}</span>
-                                  </span>
-                                  ${selected ? html`<span>✓</span>` : nothing}
-                                </button>
-                              `;
-                            })}
+                  ? (() => {
+                      const currentEffect = String(this._entity?.attributes.effect ?? '').toLowerCase();
+                      const selectedKey =
+                        scenes.find((item) =>
+                          item.kind === 'effect'
+                            ? currentEffect === item.effect.toLowerCase()
+                            : this._activeSceneId === item.id,
+                        )?.id ?? '';
+                      return html`
+                        <div
+                          class="scenes-sheet-backdrop"
+                          @click=${() => (this._scenesSheetOpen = false)}
+                        >
+                          <div class="scenes-sheet" @click=${(e: Event) => e.stopPropagation()}>
+                            <m3e-option-selector
+                              variant="standard"
+                              sheetTitle="Scene"
+                              .caseInsensitive=${false}
+                              .options=${scenes.map((item) => ({
+                                value: item.id,
+                                label: item.label,
+                              }))}
+                              .selectedValue=${selectedKey}
+                              @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+                                const hit = scenes.find((s) => s.id === e.detail.value);
+                                if (hit) this._activateSceneItem(hit);
+                              }}
+                              @m3e-close=${() => (this._scenesSheetOpen = false)}
+                            ></m3e-option-selector>
                           </div>
                         </div>
-                      </div>
-                    `
+                      `;
+                    })()
                   : nothing}
               </div>
             `
@@ -1513,11 +1492,18 @@ export class M3ELightCard extends LitElement {
         max-height: 78%;
         background: var(--md-sys-color-surface-container, #1e1f26);
         border-radius: 28px 28px 0 0;
-        padding: 16px 16px 20px;
+        padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px));
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        isolation: isolate;
+        clip-path: inset(0 round 28px 28px 0 0);
+        overflow: hidden;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      .scenes-sheet m3e-option-selector {
+        min-height: 0;
+        flex: 1 1 auto;
       }
 
       .scenes-sheet-header {
