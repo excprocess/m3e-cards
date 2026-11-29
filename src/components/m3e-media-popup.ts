@@ -33,6 +33,7 @@ export class M3EMediaPopup extends LitElement {
 
   @state() private _open = false;
   @state() private _castSheetOpen = false;
+  @state() private _castSheetClosing = false;
   @state() private _nowTick = Date.now();
   @state() private _scrubbing = false;
   @state() private _scrubPct: number | null = null;
@@ -47,10 +48,35 @@ export class M3EMediaPopup extends LitElement {
 
   private _tickTimer: number | null = null;
   private _volPendingTimer: number | null = null;
+  private _castSheetCloseTimer: number | null = null;
   private _lastVolSentAt = 0;
   private _lastArtworkUrl = '';
   private _lastTrackKey = '';
   private _pendingTrackDir: 'next' | 'prev' = 'next';
+
+  private _clearCastCloseTimer(): void {
+    if (this._castSheetCloseTimer !== null) {
+      window.clearTimeout(this._castSheetCloseTimer);
+      this._castSheetCloseTimer = null;
+    }
+  }
+
+  private _openCastSheet(): void {
+    this._clearCastCloseTimer();
+    this._castSheetClosing = false;
+    this._castSheetOpen = true;
+  }
+
+  private _closeCastSheet(): void {
+    if (!this._castSheetOpen || this._castSheetClosing) return;
+    this._castSheetClosing = true;
+    this._clearCastCloseTimer();
+    this._castSheetCloseTimer = window.setTimeout(() => {
+      this._castSheetCloseTimer = null;
+      this._castSheetClosing = false;
+      this._castSheetOpen = false;
+    }, 320);
+  }
 
   public async open(originRect?: DOMRect, openCastSheet = false): Promise<void> {
     if (this._open && this._dialogEl?.open) {
@@ -61,12 +87,14 @@ export class M3EMediaPopup extends LitElement {
         // ignore
       }
       if (isModal) {
-        if (openCastSheet) this._castSheetOpen = true;
+        if (openCastSheet) this._openCastSheet();
         return;
       }
       this._open = false;
     }
     window.getSelection()?.removeAllRanges();
+    this._clearCastCloseTimer();
+    this._castSheetClosing = false;
     this._castSheetOpen = openCastSheet;
     this._open = true;
     this._nowTick = Date.now();
@@ -83,6 +111,8 @@ export class M3EMediaPopup extends LitElement {
       onRequestClose: () => this.close(),
       onForceReset: () => {
         this._stopTicker();
+        this._clearCastCloseTimer();
+        this._castSheetClosing = false;
         this._open = false;
         this._castSheetOpen = false;
       },
@@ -91,6 +121,8 @@ export class M3EMediaPopup extends LitElement {
 
   public close(): void {
     this._stopTicker();
+    this._clearCastCloseTimer();
+    this._castSheetClosing = false;
     closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._open = false;
       this._castSheetOpen = false;
@@ -99,6 +131,8 @@ export class M3EMediaPopup extends LitElement {
 
   public forceClose(): void {
     this._stopTicker();
+    this._clearCastCloseTimer();
+    this._castSheetClosing = false;
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._open = false;
       this._castSheetOpen = false;
@@ -681,7 +715,7 @@ export class M3EMediaPopup extends LitElement {
                   ?disabled=${isUnavailable}
                   @click=${() => {
                     if (hasCastOptions) {
-                      this._castSheetOpen = true;
+                      this._openCastSheet();
                     } else {
                       this._openMoreInfo();
                     }
@@ -714,17 +748,20 @@ export class M3EMediaPopup extends LitElement {
                 ${this._castSheetOpen
                   ? html`
                       <div
-                        class="cast-sheet-backdrop"
-                        @click=${() => (this._castSheetOpen = false)}
+                        class="cast-sheet-backdrop ${this._castSheetClosing ? 'is-closing' : ''}"
+                        @click=${() => this._closeCastSheet()}
                       >
-                        <div class="cast-sheet" @click=${(e: Event) => e.stopPropagation()}>
+                        <div
+                          class="cast-sheet ${this._castSheetClosing ? 'is-closing' : ''}"
+                          @click=${(e: Event) => e.stopPropagation()}
+                        >
                           <div class="sheet-handle" aria-hidden="true"></div>
 
                           <div class="cast-sheet-header">
                             <button
                               type="button"
                               class="icon-btn"
-                              @click=${() => (this._castSheetOpen = false)}
+                              @click=${() => this._closeCastSheet()}
                               aria-label="Chiudi Cast"
                             >
                               <svg viewBox="0 0 24 24">
@@ -737,29 +774,30 @@ export class M3EMediaPopup extends LitElement {
                             <span class="cast-sheet-title">Cast</span>
                           </div>
 
-                          <!-- Mini Now Playing Preview -->
-                          <div class="cast-now-preview">
-                            <div class="cast-mini-art">
-                              ${artwork
-                                ? html`<img src=${artwork} alt="" />`
-                                : html`
-                                    <svg viewBox="0 0 24 24">
-                                      <path
-                                        fill="currentColor"
-                                        d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z"
-                                      />
-                                    </svg>
-                                  `}
+                          <div class="cast-sheet-body">
+                            <!-- Mini Now Playing Preview -->
+                            <div class="cast-now-preview">
+                              <div class="cast-mini-art">
+                                ${artwork
+                                  ? html`<img src=${artwork} alt="" />`
+                                  : html`
+                                      <svg viewBox="0 0 24 24">
+                                        <path
+                                          fill="currentColor"
+                                          d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z"
+                                        />
+                                      </svg>
+                                    `}
+                              </div>
+                              <div class="cast-mini-meta">
+                                <div class="cast-mini-top">${this._renderAppBadge(entity)}</div>
+                                <div class="cast-mini-title">${mediaTitle}</div>
+                                <div class="cast-mini-artist">${mediaArtist}</div>
+                              </div>
                             </div>
-                            <div class="cast-mini-meta">
-                              <div class="cast-mini-top">${this._renderAppBadge(entity)}</div>
-                              <div class="cast-mini-title">${mediaTitle}</div>
-                              <div class="cast-mini-artist">${mediaArtist}</div>
-                            </div>
-                          </div>
 
-                          <!-- Output Devices (M3 Expressive Pill = Selected, 20px = Unselected) -->
-                          <div class="cast-list" role="radiogroup" aria-label="Dispositivi Cast">
+                            <!-- Output Devices (M3 Expressive Pill = Selected, 20px = Unselected) -->
+                            <div class="cast-list" role="radiogroup" aria-label="Dispositivi Cast">
                             ${allPlayers.map((pid) => {
                               const st = this.hass?.states[pid];
                               const selected = pid === this.entityId;
@@ -839,6 +877,7 @@ export class M3EMediaPopup extends LitElement {
                                 ></m3e-option-selector>
                               `
                             : nothing}
+                          </div>
 
                           <!-- Bottom Actions: Stop casting + Done -->
                           <div class="cast-sheet-footer">
@@ -847,7 +886,7 @@ export class M3EMediaPopup extends LitElement {
                               class="stop-cast-btn"
                               @click=${() => {
                                 this._call('media_stop');
-                                this._castSheetOpen = false;
+                                this._closeCastSheet();
                               }}
                             >
                               ${t(this.hass, 'stop_casting')}
@@ -855,7 +894,7 @@ export class M3EMediaPopup extends LitElement {
                             <button
                               type="button"
                               class="done-cast-btn"
-                              @click=${() => (this._castSheetOpen = false)}
+                              @click=${() => this._closeCastSheet()}
                             >
                               ${t(this.hass, 'done')}
                             </button>
@@ -1557,22 +1596,34 @@ export class M3EMediaPopup extends LitElement {
         animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
+      .cast-sheet-backdrop.is-closing {
+        pointer-events: none;
+        animation: m3e-fade-out 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
       .cast-sheet {
         width: 100%;
-        max-height: 84%;
-        overflow-y: auto;
-        overscroll-behavior: contain;
+        max-height: 85dvh;
+        overflow: hidden;
+        isolation: isolate;
         background: var(--md-sys-color-surface-container-low, #1b1c22);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         border-radius: 28px 28px 0 0;
-        padding: 10px 18px 22px;
+        clip-path: inset(0 round 28px 28px 0 0);
+        padding: 12px 18px calc(22px + env(safe-area-inset-bottom, 0px));
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 12px;
+        touch-action: pan-y;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
       }
 
+      .cast-sheet.is-closing {
+        animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
       .sheet-handle {
+        flex: 0 0 auto;
         width: 36px;
         height: 4px;
         border-radius: 9999px;
@@ -1581,9 +1632,49 @@ export class M3EMediaPopup extends LitElement {
       }
 
       .cast-sheet-header {
+        flex: 0 0 auto;
         display: flex;
         align-items: center;
         gap: 8px;
+      }
+
+      .cast-sheet-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-bottom: 4px;
+      }
+
+      .cast-sheet-body m3e-option-selector {
+        max-height: none;
+        overflow: visible;
+      }
+
+      @keyframes m3e-fade-out {
+        from {
+          opacity: 1;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+
+      @keyframes m3e-sheet-down {
+        from {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+        to {
+          transform: translate3d(0, 100%, 0);
+          opacity: 0;
+        }
       }
 
       .cast-sheet-title {
@@ -1818,6 +1909,7 @@ export class M3EMediaPopup extends LitElement {
       }
 
       .cast-sheet-footer {
+        flex: 0 0 auto;
         display: flex;
         align-items: center;
         justify-content: space-between;

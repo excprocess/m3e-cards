@@ -196,7 +196,9 @@ export class M3ELightCard extends LitElement {
   @state() private _popupDragPct: number | null = null;
   @state() private _selectedPresetId: string | null = null;
   @state() private _scenesSheetOpen = false;
+  @state() private _scenesSheetClosing = false;
   @state() private _activeSceneId: string | null = null;
+  private _scenesSheetCloseTimer: number | null = null;
 
   @query('dialog.light-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.tile-card') private _tileEl?: HTMLElement;
@@ -231,11 +233,29 @@ export class M3ELightCard extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
+    if (this._scenesSheetCloseTimer !== null) {
+      window.clearTimeout(this._scenesSheetCloseTimer);
+      this._scenesSheetCloseTimer = null;
+    }
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = false;
       this._scenesSheetOpen = false;
+      this._scenesSheetClosing = false;
     });
     this._clearLongPress();
+  }
+
+  private _closeScenesSheet(): void {
+    if (!this._scenesSheetOpen || this._scenesSheetClosing) return;
+    this._scenesSheetClosing = true;
+    if (this._scenesSheetCloseTimer !== null) {
+      window.clearTimeout(this._scenesSheetCloseTimer);
+    }
+    this._scenesSheetCloseTimer = window.setTimeout(() => {
+      this._scenesSheetCloseTimer = null;
+      this._scenesSheetClosing = false;
+      this._scenesSheetOpen = false;
+    }, 320);
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
@@ -249,6 +269,7 @@ export class M3ELightCard extends LitElement {
       changedProps.has('_popupDragPct') ||
       changedProps.has('_selectedPresetId') ||
       changedProps.has('_scenesSheetOpen') ||
+      changedProps.has('_scenesSheetClosing') ||
       changedProps.has('_activeSceneId')
     ) {
       return true;
@@ -557,7 +578,7 @@ export class M3ELightCard extends LitElement {
         effect: item.effect,
       });
     }
-    this._scenesSheetOpen = false;
+    this._closeScenesSheet();
   }
 
   private _toggleLight(): void {
@@ -1060,7 +1081,16 @@ export class M3ELightCard extends LitElement {
                           title=${scenes.length > 0 ? 'Scene' : 'More info'}
                           @click=${() => {
                             if (scenes.length > 0) {
-                              this._scenesSheetOpen = !this._scenesSheetOpen;
+                              if (this._scenesSheetOpen && !this._scenesSheetClosing) {
+                                this._closeScenesSheet();
+                              } else {
+                                if (this._scenesSheetCloseTimer !== null) {
+                                  window.clearTimeout(this._scenesSheetCloseTimer);
+                                  this._scenesSheetCloseTimer = null;
+                                }
+                                this._scenesSheetClosing = false;
+                                this._scenesSheetOpen = true;
+                              }
                             } else if (this._config) {
                               forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
                                 this._popupOpen = false;
@@ -1113,10 +1143,13 @@ export class M3ELightCard extends LitElement {
                         )?.id ?? '';
                       return html`
                         <div
-                          class="scenes-sheet-backdrop"
-                          @click=${() => (this._scenesSheetOpen = false)}
+                          class="scenes-sheet-backdrop ${this._scenesSheetClosing ? 'is-closing' : ''}"
+                          @click=${() => this._closeScenesSheet()}
                         >
-                          <div class="scenes-sheet" @click=${(e: Event) => e.stopPropagation()}>
+                          <div
+                            class="scenes-sheet ${this._scenesSheetClosing ? 'is-closing' : ''}"
+                            @click=${(e: Event) => e.stopPropagation()}
+                          >
                             <m3e-option-selector
                               variant="standard"
                               sheetTitle="Scene"
@@ -1130,7 +1163,7 @@ export class M3ELightCard extends LitElement {
                                 const hit = scenes.find((s) => s.id === e.detail.value);
                                 if (hit) this._activateSceneItem(hit);
                               }}
-                              @m3e-close=${() => (this._scenesSheetOpen = false)}
+                              @m3e-close=${() => this._closeScenesSheet()}
                             ></m3e-option-selector>
                           </div>
                         </div>
@@ -1487,9 +1520,14 @@ export class M3ELightCard extends LitElement {
         animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
+      .scenes-sheet-backdrop.is-closing {
+        pointer-events: none;
+        animation: m3e-fade-out 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
       .scenes-sheet {
         width: 100%;
-        max-height: 78%;
+        max-height: 85dvh;
         background: var(--md-sys-color-surface-container, #1e1f26);
         border-radius: 28px 28px 0 0;
         padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px));
@@ -1498,12 +1536,38 @@ export class M3ELightCard extends LitElement {
         isolation: isolate;
         clip-path: inset(0 round 28px 28px 0 0);
         overflow: hidden;
+        touch-action: pan-y;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      .scenes-sheet.is-closing {
+        animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
       }
 
       .scenes-sheet m3e-option-selector {
         min-height: 0;
+        max-height: 100%;
         flex: 1 1 auto;
+      }
+
+      @keyframes m3e-fade-out {
+        from {
+          opacity: 1;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+
+      @keyframes m3e-sheet-down {
+        from {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+        to {
+          transform: translate3d(0, 100%, 0);
+          opacity: 0;
+        }
       }
 
       .scenes-sheet-header {

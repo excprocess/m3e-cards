@@ -214,7 +214,11 @@ export class M3EStatusCard extends LitElement {
   @state() private _dialDragging = false;
   @state() private _dialTemp: number | null = null;
   @state() private _activeSheet: ClimateSheetKind = null;
+  @state() private _activeSheetClosing = false;
   @state() private _remoteSelectorSheet: RemoteSelectorRequest | null = null;
+  @state() private _remoteSheetClosing = false;
+  private _activeSheetCloseTimer: number | null = null;
+  private _remoteSheetCloseTimer: number | null = null;
 
   // Media volume slider interaction state
   @state() private _volDragging = false;
@@ -311,6 +315,9 @@ export class M3EStatusCard extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._clearSheetCloseTimers();
+    this._activeSheetClosing = false;
+    this._remoteSheetClosing = false;
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = false;
       this._activeSheet = null;
@@ -389,7 +396,9 @@ export class M3EStatusCard extends LitElement {
       changedProps.has('_dialDragging') ||
       changedProps.has('_dialTemp') ||
       changedProps.has('_activeSheet') ||
+      changedProps.has('_activeSheetClosing') ||
       changedProps.has('_remoteSelectorSheet') ||
+      changedProps.has('_remoteSheetClosing') ||
       changedProps.has('_volDragging') ||
       changedProps.has('_volPct') ||
       changedProps.has('_armedContainerAction') ||
@@ -1109,6 +1118,9 @@ export class M3EStatusCard extends LitElement {
     }
     window.getSelection()?.removeAllRanges();
     const tileRect = originRect ?? this._tileEl?.getBoundingClientRect();
+    this._clearSheetCloseTimers();
+    this._activeSheetClosing = false;
+    this._remoteSheetClosing = false;
     this._activeSheet = null;
     this._remoteSelectorSheet = null;
     this._clearContainerTimers();
@@ -1125,6 +1137,9 @@ export class M3EStatusCard extends LitElement {
       originRect: tileRect,
       onRequestClose: () => this.closePopup(),
       onForceReset: () => {
+        this._clearSheetCloseTimers();
+        this._activeSheetClosing = false;
+        this._remoteSheetClosing = false;
         this._popupOpen = false;
         this._activeSheet = null;
         this._remoteSelectorSheet = null;
@@ -1134,6 +1149,9 @@ export class M3EStatusCard extends LitElement {
   }
 
   public closePopup(): void {
+    this._clearSheetCloseTimers();
+    this._activeSheetClosing = false;
+    this._remoteSheetClosing = false;
     closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = false;
       this._activeSheet = null;
@@ -1263,13 +1281,50 @@ export class M3EStatusCard extends LitElement {
     });
   }
 
+  private _clearSheetCloseTimers(): void {
+    if (this._activeSheetCloseTimer !== null) {
+      window.clearTimeout(this._activeSheetCloseTimer);
+      this._activeSheetCloseTimer = null;
+    }
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+      this._remoteSheetCloseTimer = null;
+    }
+  }
+
+  private _closeActiveSheet(): void {
+    if (!this._activeSheet || this._activeSheetClosing) return;
+    this._activeSheetClosing = true;
+    if (this._activeSheetCloseTimer !== null) {
+      window.clearTimeout(this._activeSheetCloseTimer);
+    }
+    this._activeSheetCloseTimer = window.setTimeout(() => {
+      this._activeSheetCloseTimer = null;
+      this._activeSheetClosing = false;
+      this._activeSheet = null;
+    }, 320);
+  }
+
+  private _closeRemoteSelectorSheet(): void {
+    if (!this._remoteSelectorSheet || this._remoteSheetClosing) return;
+    this._remoteSheetClosing = true;
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+    }
+    this._remoteSheetCloseTimer = window.setTimeout(() => {
+      this._remoteSheetCloseTimer = null;
+      this._remoteSheetClosing = false;
+      this._remoteSelectorSheet = null;
+    }, 320);
+  }
+
   private _setClimateMode(mode: string): void {
     if (!this.hass || !this._config) return;
     this.hass.callService('climate', 'set_hvac_mode', {
       entity_id: this._config.entity,
       hvac_mode: mode,
     });
-    this._activeSheet = null;
+    this._closeActiveSheet();
   }
 
   private _setClimatePreset(preset: string): void {
@@ -1278,7 +1333,7 @@ export class M3EStatusCard extends LitElement {
       entity_id: this._config.entity,
       preset_mode: preset,
     });
-    this._activeSheet = null;
+    this._closeActiveSheet();
   }
 
   private _setClimateFan(fan: string): void {
@@ -1287,7 +1342,7 @@ export class M3EStatusCard extends LitElement {
       entity_id: this._config.entity,
       fan_mode: fan,
     });
-    this._activeSheet = null;
+    this._closeActiveSheet();
   }
 
   private _setClimateSwing(swing: string): void {
@@ -1296,7 +1351,7 @@ export class M3EStatusCard extends LitElement {
       entity_id: this._config.entity,
       swing_mode: swing,
     });
-    this._activeSheet = null;
+    this._closeActiveSheet();
   }
 
   private _onDialPointerDown = (e: PointerEvent): void => {
@@ -1915,8 +1970,14 @@ export class M3EStatusCard extends LitElement {
       <!-- Unified Inline Bottom Sheet for Mode (Variant B) / Preset / Fan / Swing (Variant A) -->
       ${sheetConfig
         ? html`
-            <div class="mode-sheet-backdrop" @click=${() => (this._activeSheet = null)}>
-              <div class="mode-sheet" @click=${(e: Event) => e.stopPropagation()}>
+            <div
+              class="mode-sheet-backdrop ${this._activeSheetClosing ? 'is-closing' : ''}"
+              @click=${() => this._closeActiveSheet()}
+            >
+              <div
+                class="mode-sheet ${this._activeSheetClosing ? 'is-closing' : ''}"
+                @click=${(e: Event) => e.stopPropagation()}
+              >
                 <m3e-option-selector
                   variant=${this._activeSheet === 'mode' ? 'climate' : 'standard'}
                   .sheetTitle=${sheetConfig.title}
@@ -1928,7 +1989,7 @@ export class M3EStatusCard extends LitElement {
                   .selectedValue=${sheetConfig.current}
                   @m3e-select=${(e: CustomEvent<{ value: string }>) =>
                     sheetConfig.onSelect(e.detail.value)}
-                  @m3e-close=${() => (this._activeSheet = null)}
+                  @m3e-close=${() => this._closeActiveSheet()}
                 ></m3e-option-selector>
               </div>
             </div>
@@ -2371,8 +2432,14 @@ export class M3EStatusCard extends LitElement {
 
       ${this._remoteSelectorSheet
         ? html`
-            <div class="mode-sheet-backdrop" @click=${() => (this._remoteSelectorSheet = null)}>
-              <div class="mode-sheet" @click=${(e: Event) => e.stopPropagation()}>
+            <div
+              class="mode-sheet-backdrop ${this._remoteSheetClosing ? 'is-closing' : ''}"
+              @click=${() => this._closeRemoteSelectorSheet()}
+            >
+              <div
+                class="mode-sheet ${this._remoteSheetClosing ? 'is-closing' : ''}"
+                @click=${(e: Event) => e.stopPropagation()}
+              >
                 <m3e-option-selector
                   variant="standard"
                   .sheetTitle=${this._remoteSelectorSheet.title}
@@ -2383,9 +2450,9 @@ export class M3EStatusCard extends LitElement {
                   .selectedValue=${this._remoteSelectorSheet.current}
                   @m3e-select=${(e: CustomEvent<{ value: string }>) => {
                     this._remoteSelectorSheet?.onSelect(e.detail.value);
-                    this._remoteSelectorSheet = null;
+                    this._closeRemoteSelectorSheet();
                   }}
-                  @m3e-close=${() => (this._remoteSelectorSheet = null)}
+                  @m3e-close=${() => this._closeRemoteSelectorSheet()}
                 ></m3e-option-selector>
               </div>
             </div>
@@ -4656,6 +4723,11 @@ export class M3EStatusCard extends LitElement {
         animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
+      .mode-sheet-backdrop.is-closing {
+        pointer-events: none;
+        animation: m3e-fade-out 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
       .mode-sheet {
         width: 100%;
         max-width: 440px;
@@ -4668,12 +4740,38 @@ export class M3EStatusCard extends LitElement {
         display: flex;
         flex-direction: column;
         overflow: hidden;
+        touch-action: pan-y;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      .mode-sheet.is-closing {
+        animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
       }
 
       .mode-sheet m3e-option-selector {
         min-height: 0;
+        max-height: 100%;
         flex: 1 1 auto;
+      }
+
+      @keyframes m3e-fade-out {
+        from {
+          opacity: 1;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+
+      @keyframes m3e-sheet-down {
+        from {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+        to {
+          transform: translate3d(0, 100%, 0);
+          opacity: 0;
+        }
       }
 
       .mode-sheet-header {

@@ -488,13 +488,17 @@ export class M3EAssistCard extends LitElement {
         flex-direction: column;
         gap: 14px;
         max-height: calc(100dvh - 24px);
-        overflow-y: auto;
-        overflow-x: hidden;
+        overflow: hidden;
         overscroll-behavior: contain;
         touch-action: pan-y;
         box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
         user-select: none;
         -webkit-user-select: none;
+      }
+
+      .dialog-surface m3e-option-selector {
+        flex: 1 1 auto;
+        min-height: 0;
       }
 
       .sheet-handle {

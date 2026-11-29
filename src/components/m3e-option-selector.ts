@@ -221,6 +221,10 @@ export class M3EOptionSelector extends LitElement {
       flex-direction: column;
       width: 100%;
       min-width: 0;
+      min-height: 0;
+      max-height: 100%;
+      overflow: hidden;
+      touch-action: pan-y;
       box-sizing: border-box;
       --m3e-opt-height: 66px;
       --m3e-opt-morph: 320ms cubic-bezier(0.2, 0, 0, 1);
@@ -302,11 +306,15 @@ export class M3EOptionSelector extends LitElement {
       min-height: 0;
       flex: 1 1 auto;
       overflow-y: auto;
+      overflow-x: hidden;
       overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
       padding-bottom: 4px;
     }
 
     .opt-row {
+      flex: 0 0 auto;
       width: 100%;
       min-height: var(--m3e-opt-height);
       padding: 12px 22px;
@@ -326,6 +334,7 @@ export class M3EOptionSelector extends LitElement {
       cursor: pointer;
       position: relative;
       overflow: hidden;
+      touch-action: pan-y;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
       -webkit-user-select: none;

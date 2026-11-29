@@ -1433,6 +1433,12 @@ export class M3ERemoteCard extends LitElement {
       .source-dialog-surface {
         padding: 16px;
         gap: 12px;
+        overflow: hidden;
+      }
+
+      .source-dialog-surface m3e-option-selector {
+        flex: 1 1 auto;
+        min-height: 0;
       }
 
       @media (max-width: 600px) {
