@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Material Native — Anteprima Pop-up Portainer Container (M3 Expressive)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ha-card-border-radius: 28px;
+        --m3e-spring-fast: 350ms linear(
+          0, 0.232 6.8%, 0.789 20.6%, 1.045 33.7%, 1.09 42.3%,
+          1.023 58.6%, 0.992 73.1%, 1.002 88.2%, 1
+        );
+      }
+
+      /* DARK — Blue (Google Home default) */
+      body[data-mode='dark'][data-scheme='blue'] {
+        --md-sys-color-surface: #121318;
+        --md-sys-color-surface-container-low: #1a1b21;
+        --md-sys-color-surface-container: #1f2027;
+        --md-sys-color-surface-container-high: #292a32;
+        --md-sys-color-surface-container-highest: #34353e;
+        --md-sys-color-on-surface: #e3e2e9;
+        --md-sys-color-on-surface-variant: #c4c6d0;
+        --md-sys-color-outline: #8e9099;
+        --md-sys-color-outline-variant: #44474f;
+        --md-sys-color-primary: #b1c5ff;
+        --md-sys-color-on-primary: #142c60;
+        --md-sys-color-primary-container: #2e4379;
+        --md-sys-color-on-primary-container: #dae2ff;
+        --md-sys-color-secondary-container: #3e4659;
+        --md-sys-color-on-secondary-container: #dce2f9;
+        --md-sys-color-tertiary: #e2bbdb;
+        --md-sys-color-tertiary-container: #5a3d58;
+        --md-sys-color-on-tertiary-container: #ffd7f7;
+        --md-sys-color-error: #ffb4ab;
+        --md-sys-color-on-error: #690005;
+        --md-sys-color-error-container: #93000a;
+        --md-sys-color-on-error-container: #ffdad6;
+      }
+
+      /* LIGHT — Blue */
+      body[data-mode='light'][data-scheme='blue'] {
+        --md-sys-color-surface: #faf8ff;
+        --md-sys-color-surface-container-low: #f3f3fa;
+        --md-sys-color-surface-container: #ededf5;
+        --md-sys-color-surface-container-high: #e7e7ef;
+        --md-sys-color-surface-container-highest: #e1e2ea;
+        --md-sys-color-on-surface: #1a1b21;
+        --md-sys-color-on-surface-variant: #44474f;
+        --md-sys-color-outline: #74777f;
+        --md-sys-color-outline-variant: #c4c6d0;
+        --md-sys-color-primary: #465d91;
+        --md-sys-color-on-primary: #ffffff;
+        --md-sys-color-primary-container: #dae2ff;
+        --md-sys-color-on-primary-container: #001847;
+        --md-sys-color-secondary-container: #dce2f9;
+        --md-sys-color-on-secondary-container: #151b2c;
+        --md-sys-color-tertiary: #735471;
+        --md-sys-color-tertiary-container: #ffd7f7;
+        --md-sys-color-on-tertiary-container: #2b122b;
+        --md-sys-color-error: #ba1a1a;
+        --md-sys-color-on-error: #ffffff;
+        --md-sys-color-error-container: #ffdad6;
+        --md-sys-color-on-error-container: #410002;
+      }
+
+      /* DARK — Sage */
+      body[data-mode='dark'][data-scheme='sage'] {
+        --md-sys-color-surface: #111411;
+        --md-sys-color-surface-container-low: #191c19;
+        --md-sys-color-surface-container: #1d211d;
+        --md-sys-color-surface-container-high: #282b27;
+        --md-sys-color-surface-container-highest: #323632;
+        --md-sys-color-on-surface: #e1e3de;
+        --md-sys-color-on-surface-variant: #c2c8be;
+        --md-sys-color-outline: #8c9389;
+        --md-sys-color-outline-variant: #424940;
+        --md-sys-color-primary: #9fd49c;
+        --md-sys-color-on-primary: #063911;
+        --md-sys-color-primary-container: #215025;
+        --md-sys-color-on-primary-container: #baf0b6;
+        --md-sys-color-secondary-container: #3a4b39;
+        --md-sys-color-on-secondary-container: #d4e8d1;
+        --md-sys-color-tertiary: #a1cfd4;
+        --md-sys-color-tertiary-container: #1f4d52;
+        --md-sys-color-on-tertiary-container: #bdebf0;
+        --md-sys-color-error: #ffb4ab;
+        --md-sys-color-on-error: #690005;
+        --md-sys-color-error-container: #93000a;
+        --md-sys-color-on-error-container: #ffdad6;
+      }
+
+      /* LIGHT — Sage */
+      body[data-mode='light'][data-scheme='sage'] {
+        --md-sys-color-surface: #f7fbf2;
+        --md-sys-color-surface-container-low: #f1f5ec;
+        --md-sys-color-surface-container: #ebefe6;
+        --md-sys-color-surface-container-high: #e5e9e0;
+        --md-sys-color-surface-container-highest: #e0e4db;
+        --md-sys-color-on-surface: #181d18;
+        --md-sys-color-on-surface-variant: #424940;
+        --md-sys-color-outline: #72796f;
+        --md-sys-color-outline-variant: #c2c8be;
+        --md-sys-color-primary: #39693b;
+        --md-sys-color-on-primary: #ffffff;
+        --md-sys-color-primary-container: #baf0b6;
+        --md-sys-color-on-primary-container: #002106;
+        --md-sys-color-secondary-container: #d4e8d1;
+        --md-sys-color-on-secondary-container: #101f10;
+        --md-sys-color-tertiary: #38656a;
+        --md-sys-color-tertiary-container: #bdebf0;
+        --md-sys-color-on-tertiary-container: #002023;
+        --md-sys-color-error: #ba1a1a;
+        --md-sys-color-on-error: #ffffff;
+        --md-sys-color-error-container: #ffdad6;
+        --md-sys-color-on-error-container: #410002;
+      }
+
+      /* DARK — Terracotta */
+      body[data-mode='dark'][data-scheme='terracotta'] {
+        --md-sys-color-surface: #181210;
+        --md-sys-color-surface-container-low: #201a18;
+        --md-sys-color-surface-container: #251e1c;
+        --md-sys-color-surface-container-high: #302826;
+        --md-sys-color-surface-container-highest: #3b3330;
+        --md-sys-color-on-surface: #ede0dc;
+        --md-sys-color-on-surface-variant: #d7c2bc;
+        --md-sys-color-outline: #9e8c87;
+        --md-sys-color-outline-variant: #52433f;
+        --md-sys-color-primary: #ffb59d;
+        --md-sys-color-on-primary: #55200e;
+        --md-sys-color-primary-container: #723622;
+        --md-sys-color-on-primary-container: #ffdbd0;
+        --md-sys-color-secondary-container: #5d4037;
+        --md-sys-color-on-secondary-container: #ffdbd0;
+        --md-sys-color-tertiary: #d9c58d;
+        --md-sys-color-tertiary-container: #534619;
+        --md-sys-color-on-tertiary-container: #f6e1a6;
+        --md-sys-color-error: #ffb4ab;
+        --md-sys-color-on-error: #690005;
+        --md-sys-color-error-container: #93000a;
+        --md-sys-color-on-error-container: #ffdad6;
+      }
+
+      /* LIGHT — Terracotta */
+      body[data-mode='light'][data-scheme='terracotta'] {
+        --md-sys-color-surface: #fff8f6;
+        --md-sys-color-surface-container-low: #fcf1ee;
+        --md-sys-color-surface-container: #f6ebe8;
+        --md-sys-color-surface-container-high: #f0e5e2;
+        --md-sys-color-surface-container-highest: #eadfdc;
+        --md-sys-color-on-surface: #231917;
+        --md-sys-color-on-surface-variant: #52433f;
+        --md-sys-color-outline: #85736e;
+        --md-sys-color-outline-variant: #d7c2bc;
+        --md-sys-color-primary: #8f4c36;
+        --md-sys-color-on-primary: #ffffff;
+        --md-sys-color-primary-container: #ffdbd0;
+        --md-sys-color-on-primary-container: #390c00;
+        --md-sys-color-secondary-container: #ffdbd0;
+        --md-sys-color-on-secondary-container: #2c150e;
+        --md-sys-color-tertiary: #6c5d2f;
+        --md-sys-color-tertiary-container: #f6e1a6;
+        --md-sys-color-on-tertiary-container: #231b00;
+        --md-sys-color-error: #ba1a1a;
+        --md-sys-color-on-error: #ffffff;
+        --md-sys-color-error-container: #ffdad6;
+        --md-sys-color-on-error-container: #410002;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+        font-family: 'Roboto Flex', Roboto, system-ui, sans-serif;
+        transition: background-color 240ms ease, color 240ms ease;
+      }
+
+      .page {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 28px 20px 64px;
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+
+      .top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .lead {
+        margin: 4px 0 0;
+        font-size: 13.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .pill-ctrl {
+        border: 0;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        padding: 8px 14px;
+        border-radius: 9999px;
+        cursor: pointer;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        transition: transform var(--m3e-spring-fast), background-color 180ms ease;
+      }
+
+      .pill-ctrl.active {
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .pill-ctrl:active {
+        transform: scale(0.95);
+      }
+
+      .panel {
+        background: var(--md-sys-color-surface-container-low);
+        border-radius: 24px;
+        padding: 18px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .section-title {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+      }
+
+      .toast {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant);
+        min-height: 20px;
+      }
+    </style>
+  </head>
+  <body data-mode="dark" data-scheme="blue">
+    <div class="page">
+      <header class="top-bar">
+        <div>
+          <h1>Status Card — Portainer Container Pop-up</h1>
+          <p class="lead">
+            Anteprima interattiva Material 3 Expressive con auto-rilevamento entità native Portainer
+          </p>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="pill-ctrl active" data-mode="dark">Dark</button>
+          <button type="button" class="pill-ctrl" data-mode="light">Light</button>
+          <button type="button" class="pill-ctrl active" data-scheme="blue">Blue</button>
+          <button type="button" class="pill-ctrl" data-scheme="sage">Sage</button>
+          <button type="button" class="pill-ctrl" data-scheme="terracotta">Terracotta</button>
+          <button type="button" class="pill-ctrl active" data-lang="it">IT</button>
+          <button type="button" class="pill-ctrl" data-lang="en">EN</button>
+        </div>
+      </header>
+
+      <section class="panel">
+        <div class="section-title">Scenari live Container</div>
+        <div class="toolbar">
+          <button type="button" class="pill-ctrl active" data-scenario="running">Running</button>
+          <button type="button" class="pill-ctrl" data-scenario="paused">Paused</button>
+          <button type="button" class="pill-ctrl" data-scenario="stopped">Stopped</button>
+          <button type="button" class="pill-ctrl" data-scenario="update">Update Available</button>
+          <button type="button" class="pill-ctrl" data-scenario="oom">High Load / OOM</button>
+          <button type="button" class="pill-ctrl" id="open-popup-btn">Apri Pop-up</button>
+        </div>
+        <div class="cards-grid">
+          <m3e-status-card id="ha-container-card"></m3e-status-card>
+          <m3e-status-card id="ha-status-card"></m3e-status-card>
+        </div>
+        <div class="toast" id="event-log">Tocca una card o premi "Apri Pop-up" per testare controlli e diagnostica.</div>
+      </section>
+    </div>
+
+    <script type="module">
+      import './src/index.ts';
+
+      const DEVICE_ID = 'portainer_container_ha';
+      const now = Date.now();
+      const isoAgo = (days) => new Date(now - days * 86400000).toISOString();
+
+      let currentLang = 'it';
+      let currentScenario = 'running';
+
+      const entityRegistry = {
+        'switch.home_assistant_container': { entity_id: 'switch.home_assistant_container', device_id: DEVICE_ID },
+        'sensor.home_assistant_stato': { entity_id: 'sensor.home_assistant_stato', device_id: DEVICE_ID },
+        'sensor.home_assistant_image': { entity_id: 'sensor.home_assistant_image', device_id: DEVICE_ID },
+        'sensor.home_assistant_image_version': { entity_id: 'sensor.home_assistant_image_version', device_id: DEVICE_ID },
+        'sensor.home_assistant_image_created': { entity_id: 'sensor.home_assistant_image_created', device_id: DEVICE_ID },
+        'sensor.home_assistant_started': { entity_id: 'sensor.home_assistant_started', device_id: DEVICE_ID },
+        'sensor.home_assistant_restart_count': { entity_id: 'sensor.home_assistant_restart_count', device_id: DEVICE_ID },
+        'sensor.home_assistant_utilizzo_totale_della_cpu': { entity_id: 'sensor.home_assistant_utilizzo_totale_della_cpu', device_id: DEVICE_ID },
+        'sensor.home_assistant_percentuale_di_utilizzo_della_memoria': { entity_id: 'sensor.home_assistant_percentuale_di_utilizzo_della_memoria', device_id: DEVICE_ID },
+        'sensor.home_assistant_utilizzo_della_memoria': { entity_id: 'sensor.home_assistant_utilizzo_della_memoria', device_id: DEVICE_ID },
+        'sensor.home_assistant_limite_di_memoria': { entity_id: 'sensor.home_assistant_limite_di_memoria', device_id: DEVICE_ID },
+        'binary_sensor.home_assistant_out_of_memory': { entity_id: 'binary_sensor.home_assistant_out_of_memory', device_id: DEVICE_ID },
+        'update.home_assistant_image_update_available': { entity_id: 'update.home_assistant_image_update_available', device_id: DEVICE_ID },
+        'event.home_assistant_docker_event': { entity_id: 'event.home_assistant_docker_event', device_id: DEVICE_ID },
+        'button.home_assistant_riavvia_il_contenitore': { entity_id: 'button.home_assistant_riavvia_il_contenitore', device_id: DEVICE_ID },
+        'button.home_assistant_pause_container': { entity_id: 'button.home_assistant_pause_container', device_id: DEVICE_ID },
+        'button.home_assistant_resume_container': { entity_id: 'button.home_assistant_resume_container', device_id: DEVICE_ID },
+        'button.home_assistant_recreate_container': { entity_id: 'button.home_assistant_recreate_container', device_id: DEVICE_ID },
+        'button.home_assistant_kill_container': { entity_id: 'button.home_assistant_kill_container', device_id: DEVICE_ID },
+      };
+
+      const makeStates = (scenario) => {
+        const isPaused = scenario === 'paused';
+        const isStopped = scenario === 'stopped';
+        const hasUpdate = scenario === 'update';
+        const isOom = scenario === 'oom';
+        const statusVal = isPaused ? 'Paused' : isStopped ? 'Stopped' : 'Running';
+        const lc = new Date().toISOString();
+
+        return {
+          'switch.home_assistant_container': {
+            entity_id: 'switch.home_assistant_container',
+            state: isStopped ? 'off' : 'on',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant', device_class: 'switch' },
+          },
+          'sensor.home_assistant_stato': {
+            entity_id: 'sensor.home_assistant_stato',
+            state: statusVal,
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Stato' },
+          },
+          'sensor.home_assistant_image': {
+            entity_id: 'sensor.home_assistant_image',
+            state: 'homeassistant/home-assistant:2026.11.3',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Image' },
+          },
+          'sensor.home_assistant_image_version': {
+            entity_id: 'sensor.home_assistant_image_version',
+            state: '2026.11.3',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Image version' },
+          },
+          'sensor.home_assistant_image_created': {
+            entity_id: 'sensor.home_assistant_image_created',
+            state: isoAgo(5),
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Image created', device_class: 'timestamp' },
+          },
+          'sensor.home_assistant_started': {
+            entity_id: 'sensor.home_assistant_started',
+            state: isoAgo(3),
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Started', device_class: 'timestamp' },
+          },
+          'sensor.home_assistant_restart_count': {
+            entity_id: 'sensor.home_assistant_restart_count',
+            state: isOom ? '3' : '0',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Restart count' },
+          },
+          'sensor.home_assistant_utilizzo_totale_della_cpu': {
+            entity_id: 'sensor.home_assistant_utilizzo_totale_della_cpu',
+            state: isStopped ? 'unavailable' : isPaused ? '0.00' : isOom ? '91.42' : '16.83',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Utilizzo totale della CPU', unit_of_measurement: '%' },
+          },
+          'sensor.home_assistant_percentuale_di_utilizzo_della_memoria': {
+            entity_id: 'sensor.home_assistant_percentuale_di_utilizzo_della_memoria',
+            state: isStopped ? 'unavailable' : isOom ? '94.80' : '26.12',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Percentuale di utilizzo della memoria', unit_of_measurement: '%' },
+          },
+          'sensor.home_assistant_utilizzo_della_memoria': {
+            entity_id: 'sensor.home_assistant_utilizzo_della_memoria',
+            state: isStopped ? 'unavailable' : isOom ? '7,256.4' : '1,999.6',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Utilizzo della memoria', unit_of_measurement: 'MB' },
+          },
+          'sensor.home_assistant_limite_di_memoria': {
+            entity_id: 'sensor.home_assistant_limite_di_memoria',
+            state: '7,654.1',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Limite di memoria', unit_of_measurement: 'MB' },
+          },
+          'binary_sensor.home_assistant_out_of_memory': {
+            entity_id: 'binary_sensor.home_assistant_out_of_memory',
+            state: isOom ? 'on' : 'off',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Out of memory', device_class: 'problem' },
+          },
+          'update.home_assistant_image_update_available': {
+            entity_id: 'update.home_assistant_image_update_available',
+            state: hasUpdate ? 'on' : 'off',
+            last_changed: lc,
+            attributes: {
+              friendly_name: 'Home Assistant Image update available',
+              installed_version: '2026.11.3',
+              latest_version: hasUpdate ? '2026.12.0' : '2026.11.3',
+            },
+          },
+          'event.home_assistant_docker_event': {
+            entity_id: 'event.home_assistant_docker_event',
+            state: isOom ? 'oom' : 'unknown',
+            last_changed: lc,
+            attributes: { friendly_name: 'Home Assistant Docker event' },
+          },
+          'button.home_assistant_riavvia_il_contenitore': {
+            entity_id: 'button.home_assistant_riavvia_il_contenitore',
+            state: isStopped ? 'unavailable' : '2026-11-28T09:00:00',
+            last_changed: lc,
+            attributes: { friendly_name: 'Riavvia il contenitore' },
+          },
+          'button.home_assistant_pause_container': {
+            entity_id: 'button.home_assistant_pause_container',
+            state: isStopped || isPaused ? 'unavailable' : '2026-11-28T09:00:00',
+            last_changed: lc,
+            attributes: { friendly_name: 'Pause container' },
+          },
+          'button.home_assistant_resume_container': {
+            entity_id: 'button.home_assistant_resume_container',
+            state: isPaused ? '2026-11-28T09:00:00' : 'unavailable',
+            last_changed: lc,
+            attributes: { friendly_name: 'Resume container' },
+          },
+          'button.home_assistant_recreate_container': {
+            entity_id: 'button.home_assistant_recreate_container',
+            state: '2026-11-28T09:00:00',
+            last_changed: lc,
+            attributes: { friendly_name: 'Recreate container' },
+          },
+          'button.home_assistant_kill_container': {
+            entity_id: 'button.home_assistant_kill_container',
+            state: isStopped ? 'unavailable' : '2026-11-28T09:00:00',
+            last_changed: lc,
+            attributes: { friendly_name: 'Kill container' },
+          },
+        };
+      };
+
+      const logEl = document.getElementById('event-log');
+      const cardA = document.getElementById('ha-container-card');
+      const cardB = document.getElementById('ha-status-card');
+
+      const buildHass = () => ({
+        language: currentLang,
+        themes: { darkMode: document.body.dataset.mode === 'dark' },
+        entities: entityRegistry,
+        devices: { [DEVICE_ID]: { id: DEVICE_ID, name: 'Home Assistant' } },
+        states: makeStates(currentScenario),
+        callService(domain, service, data) {
+          logEl.textContent = `callService → ${domain}.${service}(${JSON.stringify(data)})`;
+          if (domain === 'switch' && data?.entity_id === 'switch.home_assistant_container') {
+            setScenario(service === 'turn_off' ? 'stopped' : 'running');
+          } else if (domain === 'button' && data?.entity_id?.includes('pause')) {
+            setScenario('paused');
+          } else if (domain === 'button' && data?.entity_id?.includes('resume')) {
+            setScenario('running');
+          } else if (domain === 'button' && data?.entity_id?.includes('kill')) {
+            setScenario('stopped');
+          } else if (domain === 'button' && data?.entity_id?.includes('recreate')) {
+            setScenario('running');
+          } else if (domain === 'button' && data?.entity_id?.includes('riavvia')) {
+            setScenario('running');
+          }
+        },
+      });
+
+      const applyHass = () => {
+        const nextHass = buildHass();
+        cardA.hass = nextHass;
+        cardB.hass = nextHass;
+      };
+
+      cardA.setConfig({
+        type: 'custom:m3e-status-card',
+        entity: 'switch.home_assistant_container',
+        name: 'Home Assistant',
+        icon_active: 'mdi:docker',
+        icon_inactive: 'mdi:docker',
+        popup_type: 'auto',
+      });
+
+      cardB.setConfig({
+        type: 'custom:m3e-status-card',
+        entity: 'sensor.home_assistant_stato',
+        name: 'HA Status (auto)',
+        icon_active: 'mdi:docker',
+        icon_inactive: 'mdi:docker',
+        popup_type: 'auto',
+      });
+
+      cardA.addEventListener('hass-more-info', (e) => {
+        logEl.textContent = `hass-more-info → ${e.detail?.entityId}`;
+      });
+      cardB.addEventListener('hass-more-info', (e) => {
+        logEl.textContent = `hass-more-info → ${e.detail?.entityId}`;
+      });
+
+      function setScenario(sc) {
+        currentScenario = sc;
+        document.querySelectorAll('[data-scenario]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.scenario === sc);
+        });
+        applyHass();
+      }
+
+      document.querySelectorAll('[data-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.body.dataset.mode = btn.dataset.mode;
+          document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+          applyHass();
+        });
+      });
+
+      document.querySelectorAll('[data-scheme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.body.dataset.scheme = btn.dataset.scheme;
+          document.querySelectorAll('[data-scheme]').forEach((b) => b.classList.toggle('active', b === btn));
+          applyHass();
+        });
+      });
+
+      document.querySelectorAll('[data-lang]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentLang = btn.dataset.lang;
+          document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b === btn));
+          applyHass();
+        });
+      });
+
+      document.querySelectorAll('[data-scenario]').forEach((btn) => {
+        btn.addEventListener('click', () => setScenario(btn.dataset.scenario));
+      });
+
+      document.getElementById('open-popup-btn').addEventListener('click', () => {
+        cardA.openPopup();
+      });
+
+      applyHass();
+      setTimeout(() => cardA.openPopup(), 260);
+    </script>
+  </body>
+</html>

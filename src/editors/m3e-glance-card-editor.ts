@@ -5,6 +5,7 @@ import type {
   M3EGlanceCardConfig,
   M3EGlanceItemConfig,
 } from '../types/home-assistant';
+import { getLocale } from '../utils/i18n';
 
 @customElement('m3e-glance-card-editor')
 export class M3EGlanceCardEditor extends LitElement {
@@ -13,10 +14,18 @@ export class M3EGlanceCardEditor extends LitElement {
   @state() private _expandedIndex = 0;
 
   public setConfig(config: M3EGlanceCardConfig): void {
+    const items = Array.isArray(config.items) ? config.items.map((i) => ({ ...i })) : [];
     this._config = {
       ...config,
-      items: Array.isArray(config.items) ? config.items.map((i) => ({ ...i })) : [],
+      items,
     };
+    if (this._expandedIndex >= items.length) {
+      this._expandedIndex = items.length > 0 ? items.length - 1 : -1;
+    }
+  }
+
+  private get _isIt(): boolean {
+    return getLocale(this.hass) === 'it';
   }
 
   private _emitConfig(next: M3EGlanceCardConfig): void {
@@ -30,7 +39,7 @@ export class M3EGlanceCardEditor extends LitElement {
     );
   }
 
-  private _onTopChanged(ev: CustomEvent<{ value: Record<string, unknown> }>): void {
+  private _onAppearanceChanged(ev: CustomEvent<{ value: Record<string, unknown> }>): void {
     if (!this._config) return;
     const val = ev.detail.value;
     this._emitConfig({
@@ -71,34 +80,57 @@ export class M3EGlanceCardEditor extends LitElement {
     if (!this._config) return;
     const items = [...(this._config.items ?? [])];
     items.splice(index, 1);
-    if (this._expandedIndex >= items.length) {
-      this._expandedIndex = Math.max(0, items.length - 1);
+    if (this._expandedIndex === index) {
+      this._expandedIndex = items.length > 0 ? Math.min(index, items.length - 1) : -1;
+    } else if (this._expandedIndex > index) {
+      this._expandedIndex -= 1;
     }
     this._emitConfig({ ...this._config, items });
   }
 
-  private _moveItem(index: number, delta: -1 | 1, ev: Event): void {
+  private _onItemMoved = (ev: CustomEvent<{ oldIndex: number; newIndex: number }>): void => {
     ev.stopPropagation();
     if (!this._config) return;
+    const { oldIndex, newIndex } = ev.detail;
     const items = [...(this._config.items ?? [])];
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    [items[index], items[target]] = [items[target], items[index]];
-    if (this._expandedIndex === index) {
-      this._expandedIndex = target;
-    } else if (this._expandedIndex === target) {
-      this._expandedIndex = index;
+    if (
+      oldIndex < 0 ||
+      newIndex < 0 ||
+      oldIndex >= items.length ||
+      newIndex >= items.length ||
+      oldIndex === newIndex
+    ) {
+      return;
+    }
+    const [moved] = items.splice(oldIndex, 1);
+    items.splice(newIndex, 0, moved);
+    if (this._expandedIndex === oldIndex) {
+      this._expandedIndex = newIndex;
+    } else if (this._expandedIndex > oldIndex && this._expandedIndex <= newIndex) {
+      this._expandedIndex -= 1;
+    } else if (this._expandedIndex < oldIndex && this._expandedIndex >= newIndex) {
+      this._expandedIndex += 1;
     }
     this._emitConfig({ ...this._config, items });
+  };
+
+  private _toggleRow(idx: number): void {
+    this._expandedIndex = this._expandedIndex === idx ? -1 : idx;
+  }
+
+  private _onHeaderKeyDown(idx: number, ev: KeyboardEvent): void {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      this._toggleRow(idx);
+    }
   }
 
   private _buildItemSchema(item: M3EGlanceItemConfig): unknown[] {
-    const schema: unknown[] = [
-      { name: 'entity', required: true, selector: { entity: {} } },
-    ];
+    const isIt = this._isIt;
+    const dataFields: unknown[] = [];
 
     if (item.entity) {
-      schema.push({
+      dataFields.push({
         type: 'grid',
         name: '',
         schema: [
@@ -113,63 +145,93 @@ export class M3EGlanceCardEditor extends LitElement {
         ],
       });
     }
+    dataFields.push({ name: 'unit', selector: { text: {} } });
 
-    schema.push(
+    const interactionFields: unknown[] = [
+      {
+        name: 'tap_action',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: isIt
+              ? [
+                  { value: 'more-info', label: 'Dettagli entità (More-info)' },
+                  { value: 'toggle', label: 'Toggle stato' },
+                  { value: 'navigate', label: 'Naviga / Apri Pop-up (#hash)' },
+                  { value: 'none', label: 'Nessuna azione' },
+                ]
+              : [
+                  { value: 'more-info', label: 'More info' },
+                  { value: 'toggle', label: 'Toggle' },
+                  { value: 'navigate', label: 'Navigate / Open Popup (#hash)' },
+                  { value: 'none', label: 'None' },
+                ],
+          },
+        },
+      },
+    ];
+
+    if (item.tap_action === 'navigate') {
+      interactionFields.push({ name: 'navigation_path', selector: { navigation: {} } });
+    }
+
+    return [
+      { name: 'entity', required: true, selector: { entity: {} } },
       {
         type: 'grid',
         name: '',
         schema: [
           { name: 'name', selector: { text: {} } },
-          { name: 'unit', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
         ],
       },
       {
-        type: 'grid',
+        type: 'expandable',
         name: '',
-        schema: [
-          { name: 'icon', selector: { icon: {} } },
-          {
-            name: 'tap_action',
-            selector: {
-              select: {
-                mode: 'dropdown',
-                options: [
-                  { value: 'more-info', label: 'Dettagli entità (More-info)' },
-                  { value: 'toggle', label: 'Toggle stato' },
-                  { value: 'navigate', label: 'Naviga / Apri Pop-up (#hash)' },
-                  { value: 'none', label: 'Nessuna azione' },
-                ],
-              },
-            },
-          },
-        ],
+        flatten: true,
+        title: isIt ? 'Dati e formattazione' : 'Data & formatting',
+        schema: dataFields,
       },
-    );
-
-    if (item.tap_action === 'navigate') {
-      schema.push({ name: 'navigation_path', selector: { navigation: {} } });
-    }
-
-    return schema;
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: isIt ? 'Interazioni' : 'Interactions',
+        schema: interactionFields,
+      },
+    ];
   }
 
   private _computeItemLabel = (schema: { name: string }): string => {
-    const labels: Record<string, string> = {
-      entity: 'Entità',
-      attribute: 'Attributo valore (vuoto = stato)',
-      secondary_attribute: 'Attributo extra etichetta (es. AQI • Valore)',
-      name: 'Nome personalizzato',
-      unit: 'Unità / Suffisso (es. °)',
-      icon: 'Icona personalizzata (vuoto = M3 auto)',
-      tap_action: 'Azione al tap',
-      navigation_path: 'Percorso (/lovelace/..., #popup, script.*)',
-    };
+    const labels: Record<string, string> = this._isIt
+      ? {
+          entity: 'Entità',
+          attribute: 'Attributo valore (vuoto = stato)',
+          secondary_attribute: 'Attributo extra etichetta (es. AQI • Valore)',
+          name: 'Nome personalizzato',
+          unit: 'Unità / Suffisso (es. °)',
+          icon: 'Icona personalizzata (vuoto = M3 auto)',
+          tap_action: 'Azione al tap',
+          navigation_path: 'Percorso (/lovelace/..., #popup, script.*)',
+        }
+      : {
+          entity: 'Entity',
+          attribute: 'Value attribute (empty = state)',
+          secondary_attribute: 'Secondary label attribute (e.g. AQI • Value)',
+          name: 'Custom name',
+          unit: 'Unit / Suffix (e.g. °)',
+          icon: 'Custom icon (empty = M3 auto)',
+          tap_action: 'Tap action',
+          navigation_path: 'Navigation path (/lovelace/..., #popup, script.*)',
+        };
     return labels[schema.name] ?? schema.name;
   };
 
-  private _computeTopLabel = (schema: { name: string }): string => {
+  private _computeAppearanceLabel = (schema: { name: string }): string => {
     if (schema.name === 'transparent') {
-      return 'Sfondo trasparente (integrato nella dashboard come Google Home)';
+      return this._isIt
+        ? 'Sfondo trasparente (integrato nella dashboard)'
+        : 'Transparent background (blend into dashboard)';
     }
     return schema.name;
   };
@@ -180,116 +242,154 @@ export class M3EGlanceCardEditor extends LitElement {
       const st = this.hass?.states[item.entity];
       return (st?.attributes.friendly_name as string | undefined) || item.entity;
     }
-    return `Entità #${index + 1}`;
+    return this._isIt ? `Entità #${index + 1}` : `Entity #${index + 1}`;
   }
 
   protected render() {
     if (!this.hass || !this._config) return nothing;
     const items = this._config.items ?? [];
+    const isIt = this._isIt;
 
     return html`
       <div class="editor-root">
-        <ha-form
-          .hass=${this.hass}
-          .data=${{ transparent: this._config.transparent !== false }}
-          .schema=${[{ name: 'transparent', selector: { boolean: {} } }]}
-          .computeLabel=${this._computeTopLabel}
-          @value-changed=${this._onTopChanged}
-        ></ha-form>
+        <ha-expansion-panel outlined expanded>
+          <ha-icon slot="leading-icon" icon="mdi:format-list-bulleted"></ha-icon>
+          <span slot="header">${isIt ? `Entità (${items.length})` : `Entities (${items.length})`}</span>
+          <div class="panel-body">
+            ${items.length === 0
+              ? html`
+                  <div class="empty-hint">
+                    ${isIt ? 'Nessuna entità aggiunta.' : 'No entities added yet.'}
+                  </div>
+                `
+              : html`
+                  <ha-sortable handle-selector=".drag-handle" @item-moved=${this._onItemMoved}>
+                    <div class="items-list">
+                      ${items.map((item, idx) => {
+                        const expanded = this._expandedIndex === idx;
+                        const stateObj = item.entity ? this.hass?.states[item.entity] : undefined;
+                        const formData = {
+                          entity: item.entity ?? '',
+                          attribute: item.attribute ?? '',
+                          secondary_attribute: item.secondary_attribute ?? '',
+                          name: item.name ?? '',
+                          unit: item.unit ?? '',
+                          icon: item.icon ?? '',
+                          tap_action: item.tap_action ?? 'more-info',
+                          navigation_path: item.navigation_path ?? '',
+                        };
 
-        <div class="section-header">
-          <span class="section-title">Entità At a Glance (${items.length})</span>
-        </div>
+                        return html`
+                          <div class="item-row ${expanded ? 'is-expanded' : ''}">
+                            <div
+                              class="item-header"
+                              role="button"
+                              tabindex="0"
+                              aria-expanded=${expanded ? 'true' : 'false'}
+                              @click=${() => this._toggleRow(idx)}
+                              @keydown=${(e: KeyboardEvent) => this._onHeaderKeyDown(idx, e)}
+                            >
+                              <div class="drag-handle" @click=${(e: Event) => e.stopPropagation()}>
+                                <ha-icon icon="mdi:drag"></ha-icon>
+                              </div>
 
-        <div class="items-list">
-          ${items.map((item, idx) => {
-            const expanded = this._expandedIndex === idx;
-            const formData = {
-              entity: item.entity ?? '',
-              attribute: item.attribute ?? '',
-              secondary_attribute: item.secondary_attribute ?? '',
-              name: item.name ?? '',
-              unit: item.unit ?? '',
-              icon: item.icon ?? '',
-              tap_action: item.tap_action ?? 'more-info',
-              navigation_path: item.navigation_path ?? '',
-            };
+                              <div class="item-icon" aria-hidden="true">
+                                ${item.icon
+                                  ? html`<ha-icon .icon=${item.icon}></ha-icon>`
+                                  : stateObj
+                                    ? html`<ha-state-icon
+                                        .hass=${this.hass}
+                                        .stateObj=${stateObj}
+                                      ></ha-state-icon>`
+                                    : html`<ha-icon icon="mdi:circle-outline"></ha-icon>`}
+                              </div>
 
-            return html`
-              <div class="item-card ${expanded ? 'is-expanded' : ''}">
-                <div
-                  class="item-header"
-                  role="button"
-                  tabindex="0"
-                  @click=${() => {
-                    this._expandedIndex = expanded ? -1 : idx;
-                  }}
-                >
-                  <div class="item-header-left">
-                    <span class="item-index">${idx + 1}</span>
-                    <div class="item-summary">
-                      <span class="item-title">${this._itemTitle(item, idx)}</span>
-                      <span class="item-sub">
-                        ${item.entity
-                          ? item.attribute
-                            ? `${item.entity} · ${item.attribute}`
-                            : item.entity
-                          : 'Seleziona un’entità'}
-                      </span>
+                              <div class="item-summary">
+                                <span class="item-title">${this._itemTitle(item, idx)}</span>
+                                <span class="item-sub">
+                                  ${item.entity
+                                    ? item.attribute
+                                      ? `${item.entity} · ${item.attribute}`
+                                      : item.entity
+                                    : isIt
+                                      ? 'Seleziona un’entità'
+                                      : 'Select an entity'}
+                                </span>
+                              </div>
+
+                              <div class="item-actions">
+                                <ha-icon-button
+                                  class="row-action"
+                                  .label=${expanded
+                                    ? isIt
+                                      ? 'Comprimi'
+                                      : 'Collapse'
+                                    : isIt
+                                      ? 'Modifica'
+                                      : 'Edit'}
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this._toggleRow(idx);
+                                  }}
+                                >
+                                  <ha-icon
+                                    icon=${expanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+                                  ></ha-icon>
+                                </ha-icon-button>
+                                <ha-icon-button
+                                  class="row-action danger"
+                                  .label=${isIt ? 'Rimuovi' : 'Remove'}
+                                  @click=${(e: Event) => this._removeItem(idx, e)}
+                                >
+                                  <ha-icon icon="mdi:delete-outline"></ha-icon>
+                                </ha-icon-button>
+                              </div>
+                            </div>
+
+                            ${expanded
+                              ? html`
+                                  <div class="item-body">
+                                    <ha-form
+                                      .hass=${this.hass}
+                                      .data=${formData}
+                                      .schema=${this._buildItemSchema(item)}
+                                      .computeLabel=${this._computeItemLabel}
+                                      @value-changed=${(
+                                        e: CustomEvent<{ value: Record<string, unknown> }>,
+                                      ) => this._onItemChanged(idx, e)}
+                                    ></ha-form>
+                                  </div>
+                                `
+                              : nothing}
+                          </div>
+                        `;
+                      })}
                     </div>
-                  </div>
-                  <div class="item-actions">
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      title="Sposta su"
-                      ?disabled=${idx === 0}
-                      @click=${(e: Event) => this._moveItem(idx, -1, e)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      title="Sposta giù"
-                      ?disabled=${idx === items.length - 1}
-                      @click=${(e: Event) => this._moveItem(idx, 1, e)}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      class="icon-btn danger"
-                      title="Rimuovi"
-                      @click=${(e: Event) => this._removeItem(idx, e)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                </div>
+                  </ha-sortable>
+                `}
 
-                ${expanded
-                  ? html`
-                      <div class="item-body">
-                        <ha-form
-                          .hass=${this.hass}
-                          .data=${formData}
-                          .schema=${this._buildItemSchema(item)}
-                          .computeLabel=${this._computeItemLabel}
-                          @value-changed=${(e: CustomEvent<{ value: Record<string, unknown> }>) =>
-                            this._onItemChanged(idx, e)}
-                        ></ha-form>
-                      </div>
-                    `
-                  : nothing}
-              </div>
-            `;
-          })}
-        </div>
+            <div class="add-row">
+              <ha-button appearance="filled" size="small" @click=${this._addItem}>
+                <ha-icon slot="start" icon="mdi:plus"></ha-icon>
+                ${isIt ? 'Aggiungi entità' : 'Add entity'}
+              </ha-button>
+            </div>
+          </div>
+        </ha-expansion-panel>
 
-        <button type="button" class="add-btn" @click=${this._addItem}>
-          + Aggiungi entità
-        </button>
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
+          <span slot="header">${isIt ? 'Aspetto' : 'Appearance'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${{ transparent: this._config.transparent !== false }}
+              .schema=${[{ name: 'transparent', selector: { boolean: {} } }]}
+              .computeLabel=${this._computeAppearanceLabel}
+              @value-changed=${this._onAppearanceChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
       </div>
     `;
   }
@@ -302,78 +402,100 @@ export class M3EGlanceCardEditor extends LitElement {
     .editor-root {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
 
-    .section-header {
+    ha-expansion-panel {
+      display: block;
+      --expansion-panel-summary-padding: 0 16px;
+      --expansion-panel-content-padding: 0;
+    }
+
+    .panel-body {
+      padding: 12px 16px 16px;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: 4px;
+      flex-direction: column;
+      gap: 12px;
     }
 
-    .section-title {
+    .empty-hint {
       font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
       color: var(--secondary-text-color);
-      text-transform: uppercase;
+      padding: 4px 2px;
     }
 
     .items-list {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
 
-    .item-card {
-      border-radius: 16px;
-      border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.25));
-      background: var(--secondary-background-color, rgba(128, 128, 128, 0.06));
+    .item-row {
+      border-radius: var(--ha-border-radius-lg, 12px);
+      border: 1px solid var(--outline-color, var(--divider-color));
+      background: var(--card-background-color, transparent);
       overflow: hidden;
+      transition: border-color 150ms ease;
+    }
+
+    .item-row.is-expanded {
+      border-color: var(--primary-color);
     }
 
     .item-header {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
+      gap: 8px;
+      min-height: 52px;
+      padding: 4px 6px 4px 8px;
       cursor: pointer;
       user-select: none;
     }
 
-    .item-header-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-      flex: 1;
+    .item-header:hover {
+      background: var(--secondary-background-color, rgba(128, 128, 128, 0.06));
     }
 
-    .item-index {
-      width: 24px;
-      height: 24px;
+    .drag-handle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 36px;
+      color: var(--secondary-text-color);
+      cursor: grab;
+      flex-shrink: 0;
+      --mdc-icon-size: 20px;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    .item-icon {
+      width: 34px;
+      height: 34px;
       border-radius: 50%;
-      background: var(--primary-color, #4285f4);
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 600;
-      display: flex;
+      background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
+      color: var(--secondary-text-color);
+      display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      --mdc-icon-size: 19px;
     }
 
     .item-summary {
       display: flex;
       flex-direction: column;
       min-width: 0;
+      flex: 1;
     }
 
     .item-title {
       font-size: 14px;
       font-weight: 500;
+      line-height: 1.3;
       color: var(--primary-text-color);
       white-space: nowrap;
       overflow: hidden;
@@ -382,6 +504,7 @@ export class M3EGlanceCardEditor extends LitElement {
 
     .item-sub {
       font-size: 12px;
+      line-height: 1.3;
       color: var(--secondary-text-color);
       white-space: nowrap;
       overflow: hidden;
@@ -391,66 +514,28 @@ export class M3EGlanceCardEditor extends LitElement {
     .item-actions {
       display: flex;
       align-items: center;
-      gap: 4px;
       flex-shrink: 0;
     }
 
-    .icon-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      border: none;
-      background: transparent;
+    .row-action {
       color: var(--secondary-text-color);
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background-color 150ms ease;
+      --mdc-icon-button-size: 36px;
+      --mdc-icon-size: 20px;
     }
 
-    .icon-btn:hover:not(:disabled) {
-      background: rgba(128, 128, 128, 0.16);
-      color: var(--primary-text-color);
-    }
-
-    .icon-btn:disabled {
-      opacity: 0.3;
-      cursor: default;
-    }
-
-    .icon-btn.danger:hover {
-      color: var(--error-color, #d93025);
-      background: rgba(217, 48, 37, 0.12);
+    .row-action.danger:hover {
+      color: var(--error-color);
     }
 
     .item-body {
-      padding: 4px 12px 14px;
-      border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+      padding: 12px 14px 14px;
+      border-top: 1px solid var(--divider-color);
     }
 
-    .add-btn {
-      align-self: flex-start;
-      padding: 10px 18px;
-      border-radius: 9999px;
-      border: none;
-      background: var(--primary-color, #4285f4);
-      color: #ffffff;
-      font-family: inherit;
-      font-size: 13.5px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: opacity 150ms ease, transform 150ms ease;
-    }
-
-    .add-btn:hover {
-      opacity: 0.92;
-    }
-
-    .add-btn:active {
-      transform: scale(0.97);
+    .add-row {
+      display: flex;
+      justify-content: flex-start;
+      padding-top: 2px;
     }
   `;
 }

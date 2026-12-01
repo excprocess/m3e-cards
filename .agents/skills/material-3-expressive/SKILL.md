@@ -47,9 +47,12 @@ Before writing or modifying **any** card, popup, sheet, or control in this repos
 5. **Performance & Zero-Lag Gates:**
    - Implement a strict `shouldUpdate(changedProps)` Hass Gate on every card so unrelated `hass` ticks never trigger Lit re-renders.
    - Pause forwarding `hass` updates to child cards during dialog close animations (`_isClosing`) so exit transitions stay locked at 60/120fps.
-6. **Native HA GUI Editor & Automatic EN/IT Localization:**
-   - Provide `getStubConfig()` and panelized `getConfigForm()` / custom editor (`Content`, `Interactions`, `Features`; `name: ''` + `flatten: true` on `expandable` groups).
-   - Localize all user-facing strings via `src/utils/i18n.ts` (EN default, IT when `hass.language` starts with `'it'`).
+6. **Native-First Design, HA Settings Integration & Lightweight Efficiency (ZERO BLOAT):**
+   - **Both** dashboard/popup M3 Expressive UI **and** Home Assistant card configuration / settings UIs MUST be as native as possible while staying lightweight and fast:
+     - **Dashboard & Popups:** Reuse HA's `<ha-card>`, `<ha-icon>`, `<ha-state-icon>`, `material-you-utilities` `--md-sys-color-*` / `--md-sys-motion-*` / `--md-sys-shape-corner-*` tokens, and `card_type` — zero external UI libraries, zero runtime color generators, strict `shouldUpdate` gates.
+     - **Card Configuration / Settings Editors:** Build exclusively with HA's native editor primitives (`<ha-form>`, `<ha-expansion-panel outlined>`, `<ha-sortable handle-selector=".drag-handle">`, `<ha-button>`, `<ha-icon-button>`, `<ha-state-icon>`, `<ha-icon>`). **NEVER** hand-roll custom numbered badges, raw `↑`/`↓`/`×` text buttons, hardcoded `#4285f4` pills, or custom `rgba(...)` dividers when native HA components and theme variables (`--ha-border-radius-lg`, `--outline-color`, `--divider-color`, `--card-background-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--primary-color`, `--error-color`) exist.
+   - Provide `getStubConfig()` and panelized `getConfigForm()` / custom editor (`Content` / `Entities`, `Interactions`, `Appearance` / `Features`; `name: ''` + `flatten: true` on `expandable` groups; lazy-render expanded list item `<ha-form>` only).
+   - Localize all user-facing strings via `src/utils/i18n.ts` / `getLocale(this.hass)` (EN default, IT when `hass.language` starts with `'it'`).
 7. **Home Assistant "By entity" Community Suggestions (`getEntitySuggestion`):**
    - Every entity-bound card or badge registered in `src/index.ts` (`window.customCards` / `window.customBadges`) MUST define **`getEntitySuggestion(hass, entityId)`** (HA 2026.6+) scoped strictly to the domains/attributes it genuinely supports (e.g. `light`, light groups via `attributes.entity_id`, `climate`, `media_player`, numeric `sensor`, etc.), returning `{ config }` (or an array of `{ config, label }`) or `null` for unsupported entities. Pure container cards (like `m3e-popup-card`) intentionally omit it to keep the picker clean.
 8. **Intrinsic Card Sizing & Wrapper Compatibility (Simple Swipe Card, HA Sections, Stacks — MANDATORY):**
@@ -102,10 +105,13 @@ Before writing or modifying **any** card, popup, sheet, or control in this repos
        - Half-width tiles (`6 cols`): `transform: scale(var(--m3e-press-scale-tile, 0.965))` with `transition: transform var(--m3e-spring-spatial-fast)`.
        - Full-width / wide cards (`12 cols`, marked with `.is-wide-card`): `transform: scale(var(--m3e-press-scale-card, 0.978))` with `transition: transform var(--m3e-spring-spatial-fast)`.
      - Never leave a large interactive card static on press while smaller sibling tiles bounce.
-   - **Native Panelized GUI Editors (MANDATORY on ALL cards & badges):**
-     - Every card/badge editor MUST organize settings into Home Assistant's native Tile-card expandable panel hierarchy right below the primary `entity` selector: **Content** (`mdi:text-short`), **Interactions** (`mdi:gesture-tap`), and (where supported) **Features** (`mdi:list-box`).
+   - **Native-First HA Settings & GUI Editors (MANDATORY on ALL cards & badges):**
+     - Every card/badge editor MUST feel 100% native to Home Assistant's Settings & Dashboard Editor while remaining lightweight and fast.
+     - Organize settings into HA's native `<ha-expansion-panel outlined>` hierarchy (e.g. **Content** `mdi:text-short`, **Entities** `mdi:format-list-bulleted`, **Interactions** `mdi:gesture-tap`, **Appearance** `mdi:palette-outline`, **Features** `mdi:list-box`).
+     - For multi-item lists, ALWAYS use `<ha-sortable handle-selector=".drag-handle">` + `<ha-state-icon>` / `<ha-icon>` + `<ha-icon-button>` (expand/collapse + `mdi:delete-outline`) + `<ha-button appearance="filled" size="small">` — NEVER hand-roll numbered colored circles, raw `↑`/`↓`/`×` buttons, or custom hardcoded-color pill buttons.
+     - Style editor surfaces strictly with HA's native CSS tokens (`--ha-border-radius-lg`, `--outline-color`, `--divider-color`, `--card-background-color`, `--secondary-background-color`, `--primary-text-color`, `--secondary-text-color`, `--primary-color`, `--error-color`) and lazy-render `<ha-form>` only for the currently expanded item.
      - Single-entity tile cards/badges MUST use HA's native `entity_name` selector (Composed/Custom), `hide_state` toggle, and `ui_state_content` selector.
-     - Never dump flat ungrouped fields in `getConfigForm()` when more than 2–3 options exist.
+     - Never dump flat ungrouped fields in `getConfigForm()` when more than 2–3 options exist; group secondary fields with `type: 'expandable', name: '', flatten: true`.
    - **Automatic Localization (`src/utils/i18n.ts`):**
      - Use English when `hass.language` is English (default), and Italian when `hass.language` starts with `'it'`. Never mix hardcoded IT and EN strings in the same popup or card.
 
