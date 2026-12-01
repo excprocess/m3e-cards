@@ -40,6 +40,8 @@ export class M3EStatusCardEditor extends LitElement {
     if (cfg !== 'auto') return cfg;
     const id = this._config?.entity ?? '';
     if (id.startsWith('input_select.') || id.startsWith('select.')) return 'selector';
+    if (id.startsWith('counter.')) return 'counter';
+    if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {

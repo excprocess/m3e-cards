@@ -222,15 +222,19 @@ registerCard({
     const popup_type =
       domain === 'sensor' || domain === 'binary_sensor'
         ? 'sensor'
-        : domain === 'climate'
-          ? 'climate'
-          : domain === 'media_player'
-            ? 'media'
-            : domain === 'remote'
-              ? 'remote'
-              : domain === 'select' || domain === 'input_select'
-                ? 'selector'
-                : 'custom';
+        : domain === 'counter'
+          ? 'counter'
+          : domain === 'input_number' || domain === 'number'
+            ? 'input_number'
+            : domain === 'climate'
+              ? 'climate'
+              : domain === 'media_player'
+                ? 'media'
+                : domain === 'remote'
+                  ? 'remote'
+                  : domain === 'select' || domain === 'input_select'
+                    ? 'selector'
+                    : 'custom';
     return {
       config: { type: 'custom:m3e-status-card', entity: entityId, popup_type },
     };

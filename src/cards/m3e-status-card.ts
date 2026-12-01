@@ -229,6 +229,8 @@ export class M3EStatusCard extends LitElement {
   @state() private _numDragging = false;
   @state() private _numVal: number | null = null;
   private _numThrottleTimer: number | null = null;
+  private _lastAnimatedNumVal: string | null = null;
+  private _pendingNumAnimDir: 'up' | 'down' | 'reset' | null = null;
 
   // Portainer Container action confirmation, busy feedback, and clipboard state
   @state() private _armedContainerAction: 'recreate' | 'kill' | null = null;
@@ -805,7 +807,7 @@ export class M3EStatusCard extends LitElement {
     const id = this._config?.entity ?? '';
     if (id.startsWith('input_select.') || id.startsWith('select.')) return 'selector';
     if (id.startsWith('counter.')) return 'counter';
-    if (id.startsWith('input_number.')) return 'input_number';
+    if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
@@ -1655,6 +1657,8 @@ export class M3EStatusCard extends LitElement {
 
   private _callCounterService(service: 'increment' | 'decrement' | 'reset'): void {
     if (!this.hass || !this._config) return;
+    this._pendingNumAnimDir =
+      service === 'increment' ? 'up' : service === 'decrement' ? 'down' : 'reset';
     void this.hass.callService('counter', service, {
       entity_id: this._config.entity,
     });
@@ -1680,7 +1684,7 @@ export class M3EStatusCard extends LitElement {
     return html`
       <div class="counter-popup-body">
         <div class="counter-hero">
-          <div class="counter-hero-value m3e-num-anim" data-val=${valText}>
+          <div class="counter-hero-value">
             ${isUnavailable ? '—' : valText}
           </div>
           ${rangeParts.length > 0
@@ -1703,7 +1707,7 @@ export class M3EStatusCard extends LitElement {
 
           <button
             type="button"
-            class="counter-seg-btn is-tertiary"
+            class="counter-seg-btn is-neutral"
             ?disabled=${isUnavailable}
             @click=${() => this._callCounterService('reset')}
           >
@@ -1743,9 +1747,10 @@ export class M3EStatusCard extends LitElement {
 
   private _commitInputNumber(val: number, immediate = false): void {
     if (!this.hass || !this._config) return;
+    const domain = this._config.entity.startsWith('number.') ? 'number' : 'input_number';
     const send = () => {
       if (!this.hass || !this._config) return;
-      void this.hass.callService('input_number', 'set_value', {
+      void this.hass.callService(domain, 'set_value', {
         entity_id: this._config.entity,
         value: val,
       });
@@ -1803,7 +1808,7 @@ export class M3EStatusCard extends LitElement {
     return html`
       <div class="num-popup-body">
         <div class="num-hero">
-          <div class="num-hero-value ${this._numDragging ? '' : 'm3e-num-anim'}">
+          <div class="num-hero-value">
             ${isUnavailable ? '—' : currentVal}${unit && !isUnavailable
               ? html`<span class="num-hero-unit">${unit}</span>`
               : nothing}
@@ -3780,6 +3785,67 @@ export class M3EStatusCard extends LitElement {
         this._artPalette = null;
       }
     }
+
+    // Trigger directional M3 Expressive WAAPI number-change animation on Counter & Input Number popups
+    const popupType = this._resolvedPopupType;
+    if (this._popupOpen && (popupType === 'counter' || popupType === 'input_number')) {
+      const currentRaw =
+        popupType === 'input_number' && this._numDragging && this._numVal !== null
+          ? String(this._numVal)
+          : String(this._entity?.state ?? '');
+      if (this._lastAnimatedNumVal !== null && currentRaw !== this._lastAnimatedNumVal) {
+        const prevNum = Number(this._lastAnimatedNumVal);
+        const nextNum = Number(currentRaw);
+        let dir: 'up' | 'down' | 'reset' = this._pendingNumAnimDir ?? 'up';
+        if (!this._pendingNumAnimDir && Number.isFinite(prevNum) && Number.isFinite(nextNum)) {
+          dir = nextNum >= prevNum ? 'up' : 'down';
+        }
+        this._pendingNumAnimDir = null;
+        this._animateHeroNumber(popupType, dir, this._numDragging);
+      }
+      this._lastAnimatedNumVal = currentRaw;
+    } else {
+      this._lastAnimatedNumVal = null;
+      this._pendingNumAnimDir = null;
+    }
+  }
+
+  private _animateHeroNumber(
+    popupType: 'counter' | 'input_number',
+    dir: 'up' | 'down' | 'reset',
+    subtle: boolean,
+  ): void {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const selector = popupType === 'counter' ? '.counter-hero-value' : '.num-hero-value';
+    const el = this.renderRoot.querySelector<HTMLElement>(selector);
+    if (!el || typeof el.animate !== 'function') return;
+
+    const keyframes: Keyframe[] =
+      dir === 'reset'
+        ? [
+            { transform: 'scale(0.84)', opacity: 0.45 },
+            { transform: 'scale(1.05)', opacity: 1, offset: 0.65 },
+            { transform: 'scale(1)', opacity: 1 },
+          ]
+        : subtle
+          ? [
+              { transform: `translateY(${dir === 'up' ? 5 : -5}px) scale(0.97)`, opacity: 0.78 },
+              { transform: 'translateY(0) scale(1)', opacity: 1 },
+            ]
+          : [
+              { transform: `translateY(${dir === 'up' ? 14 : -14}px) scale(0.92)`, opacity: 0.35 },
+              { transform: 'translateY(0) scale(1)', opacity: 1 },
+            ];
+
+    el.animate(keyframes, {
+      duration: subtle ? 160 : dir === 'reset' ? 320 : 280,
+      easing: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)',
+    });
   }
 
   /* =========================================================================
@@ -6312,43 +6378,65 @@ export class M3EStatusCard extends LitElement {
         flex-direction: row;
         align-items: stretch;
         width: 100%;
-        gap: 3px;
+        gap: 2px;
       }
 
       .counter-seg-btn {
+        position: relative;
+        overflow: hidden;
         flex: 1 1 0;
         min-width: 0;
         height: 52px;
         padding: 0 12px;
         border: 0;
-        border-radius: 10px;
+        border-radius: 8px;
         font: inherit;
-        font-size: 13.5px;
-        font-weight: 600;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.1px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 6px;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           transform var(--m3e-spring-spatial-fast, 200ms ease),
           border-radius var(--m3e-spring-spatial-fast, 200ms ease),
-          opacity 150ms ease;
+          background-color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1)),
+          opacity var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
       }
 
+      .counter-seg-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
+      }
+
+      .counter-seg-btn:hover:not(:disabled)::before {
+        opacity: 0.08;
+      }
+
+      .counter-seg-btn:active:not(:disabled)::before {
+        opacity: 0.12;
+      }
+
+      /* Exact half-height (26px) prevents CSS proportional radius clamping of the 8px inner corners */
       .counter-seg-btn:first-child {
-        border-top-left-radius: 9999px;
-        border-bottom-left-radius: 9999px;
+        border-radius: 26px 8px 8px 26px;
       }
 
       .counter-seg-btn:last-child {
-        border-top-right-radius: 9999px;
-        border-bottom-right-radius: 9999px;
+        border-radius: 8px 26px 26px 8px;
       }
 
       .counter-seg-btn svg {
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
         flex-shrink: 0;
       }
 
@@ -6359,49 +6447,28 @@ export class M3EStatusCard extends LitElement {
       }
 
       .counter-seg-btn.is-primary {
-        background: var(--md-sys-color-primary-container, #284777);
-        color: var(--md-sys-color-on-primary-container, #d6e3ff);
+        background: var(--md-sys-color-primary-container, #2e4379);
+        color: var(--md-sys-color-on-primary-container, #dae2ff);
       }
 
       .counter-seg-btn.is-secondary {
-        background: var(--md-sys-color-secondary-container, #3b4858);
-        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
+        background: var(--md-sys-color-secondary-container, #3e4659);
+        color: var(--md-sys-color-on-secondary-container, #dce2f9);
       }
 
-      .counter-seg-btn.is-tertiary {
-        background: var(--md-sys-color-tertiary-container, #573e5c);
-        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
+      .counter-seg-btn.is-neutral {
+        background: var(--md-sys-color-surface-container-highest, #33353b);
+        color: var(--md-sys-color-on-surface, #e2e2e9);
       }
 
       .counter-seg-btn:active:not(:disabled) {
-        transform: scale(0.96);
-        border-radius: 16px;
+        transform: scale(0.97);
+        border-radius: 12px;
       }
 
       .counter-seg-btn:disabled {
         opacity: 0.38;
         cursor: default;
-      }
-
-      @keyframes m3e-num-pop {
-        0% {
-          transform: translateY(6px) scale(0.92);
-          opacity: 0.55;
-        }
-        100% {
-          transform: translateY(0) scale(1);
-          opacity: 1;
-        }
-      }
-
-      .m3e-num-anim {
-        animation: m3e-num-pop 280ms var(--m3e-spring-spatial-fast, cubic-bezier(0.2, 0, 0, 1));
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .m3e-num-anim {
-          animation: none;
-        }
       }
 
       /* --- Input Number Popup (Native M3 Expressive Segmented Slider) --- */

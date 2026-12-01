@@ -19996,6 +19996,8 @@ let Lt = class extends H {
     if (t !== "auto") return t;
     const e = this._config?.entity ?? "";
     if (e.startsWith("input_select.") || e.startsWith("select.")) return "selector";
+    if (e.startsWith("counter.")) return "counter";
+    if (e.startsWith("input_number.") || e.startsWith("number.")) return "input_number";
     if (e.startsWith("climate.")) return "climate";
     if (e.startsWith("media_player.")) return "media";
     if (e.startsWith("remote.")) {
@@ -20548,7 +20550,7 @@ function Ar(t, e, i, s, r = 12, a = 144) {
 const sr = Ar(68, 68, 60, 4.5, 12, 144), Yn = Ar(34, 34, 30.5, 2.8, 12, 144);
 let F = class extends H {
   constructor() {
-    super(...arguments), this.popupOnly = !1, this._pressed = !1, this._popupOpen = !1, this._dialDragging = !1, this._dialTemp = null, this._activeSheet = null, this._activeSheetClosing = !1, this._remoteSelectorSheet = null, this._remoteSheetClosing = !1, this._activeSheetCloseTimer = null, this._remoteSheetCloseTimer = null, this._volDragging = !1, this._volPct = null, this._volPendingTimer = null, this._numDragging = !1, this._numVal = null, this._numThrottleTimer = null, this._armedContainerAction = null, this._busyContainerAction = null, this._copiedImage = !1, this._armedContainerTimer = null, this._busyContainerTimer = null, this._copiedImageTimer = null, this._featuresLoaded = !1, this._artPalette = null, this._lastArtUrl = "", this._prevStates = {}, this._longPressTimer = null, this._longPressTriggered = !1, this._relativeTimer = null, this._relativeTick = 0, this._padOffsetX = 0, this._padOffsetY = 0, this._padActive = !1, this._padTapPulse = !1, this._padPointerId = null, this._padStartX = 0, this._padStartY = 0, this._padSwiped = !1, this._padDir = null, this._padRepeatTimer = null, this._padHoldTimer = null, this._padPulseTimer = null, this._onTilePointerDown = (t) => {
+    super(...arguments), this.popupOnly = !1, this._pressed = !1, this._popupOpen = !1, this._dialDragging = !1, this._dialTemp = null, this._activeSheet = null, this._activeSheetClosing = !1, this._remoteSelectorSheet = null, this._remoteSheetClosing = !1, this._activeSheetCloseTimer = null, this._remoteSheetCloseTimer = null, this._volDragging = !1, this._volPct = null, this._volPendingTimer = null, this._numDragging = !1, this._numVal = null, this._numThrottleTimer = null, this._lastAnimatedNumVal = null, this._pendingNumAnimDir = null, this._armedContainerAction = null, this._busyContainerAction = null, this._copiedImage = !1, this._armedContainerTimer = null, this._busyContainerTimer = null, this._copiedImageTimer = null, this._featuresLoaded = !1, this._artPalette = null, this._lastArtUrl = "", this._prevStates = {}, this._longPressTimer = null, this._longPressTriggered = !1, this._relativeTimer = null, this._relativeTick = 0, this._padOffsetX = 0, this._padOffsetY = 0, this._padActive = !1, this._padTapPulse = !1, this._padPointerId = null, this._padStartX = 0, this._padStartY = 0, this._padSwiped = !1, this._padDir = null, this._padRepeatTimer = null, this._padHoldTimer = null, this._padPulseTimer = null, this._onTilePointerDown = (t) => {
       t.button === 0 && (this._pressed = !0, this._longPressTriggered = !1, this._clearLongPress(), this._longPressTimer = window.setTimeout(() => {
         this._longPressTriggered = !0, this._pressed = !1, this._handleHoldAction();
       }, 420));
@@ -20872,7 +20874,7 @@ let F = class extends H {
     const e = this._config?.entity ?? "";
     if (e.startsWith("input_select.") || e.startsWith("select.")) return "selector";
     if (e.startsWith("counter.")) return "counter";
-    if (e.startsWith("input_number.")) return "input_number";
+    if (e.startsWith("input_number.") || e.startsWith("number.")) return "input_number";
     if (e.startsWith("climate.")) return "climate";
     if (e.startsWith("media_player.")) return "media";
     if (e.startsWith("remote.")) {
@@ -21322,16 +21324,16 @@ let F = class extends H {
     );
   }
   _callCounterService(t) {
-    !this.hass || !this._config || this.hass.callService("counter", t, {
+    !this.hass || !this._config || (this._pendingNumAnimDir = t === "increment" ? "up" : t === "decrement" ? "down" : "reset", this.hass.callService("counter", t, {
       entity_id: this._config.entity
-    });
+    }));
   }
   _renderCounterPopup() {
     const t = this._entity, e = String(this.hass?.language ?? "").toLowerCase().startsWith("it"), i = Number(t?.state ?? 0), s = Number.isFinite(i) ? String(i) : String(t?.state ?? "0"), r = Number(t?.attributes.step ?? 1), a = t?.attributes.minimum, o = t?.attributes.maximum, n = !t || t.state === "unavailable" || t.state === "unknown", l = typeof a == "number" && Number.isFinite(i) && i <= a, d = typeof o == "number" && Number.isFinite(i) && i >= o, c = [];
     return typeof a == "number" && c.push(`Min ${a}`), typeof o == "number" && c.push(`Max ${o}`), Number.isFinite(r) && r !== 1 && c.push(`${e ? "Passo" : "Step"} ${r}`), p`
       <div class="counter-popup-body">
         <div class="counter-hero">
-          <div class="counter-hero-value m3e-num-anim" data-val=${s}>
+          <div class="counter-hero-value">
             ${n ? "—" : s}
           </div>
           ${c.length > 0 ? p`<div class="counter-hero-meta">${c.join(" · ")}</div>` : g}
@@ -21352,7 +21354,7 @@ let F = class extends H {
 
           <button
             type="button"
-            class="counter-seg-btn is-tertiary"
+            class="counter-seg-btn is-neutral"
             ?disabled=${n}
             @click=${() => this._callCounterService("reset")}
           >
@@ -21388,14 +21390,14 @@ let F = class extends H {
   }
   _commitInputNumber(t, e = !1) {
     if (!this.hass || !this._config) return;
-    const i = () => {
-      !this.hass || !this._config || this.hass.callService("input_number", "set_value", {
+    const i = this._config.entity.startsWith("number.") ? "number" : "input_number", s = () => {
+      !this.hass || !this._config || this.hass.callService(i, "set_value", {
         entity_id: this._config.entity,
         value: t
       });
     };
     if (e) {
-      this._numThrottleTimer !== null && (window.clearTimeout(this._numThrottleTimer), this._numThrottleTimer = null), i();
+      this._numThrottleTimer !== null && (window.clearTimeout(this._numThrottleTimer), this._numThrottleTimer = null), s();
       return;
     }
     this._numThrottleTimer === null && (this._numThrottleTimer = window.setTimeout(() => {
@@ -21411,7 +21413,7 @@ let F = class extends H {
     return p`
       <div class="num-popup-body">
         <div class="num-hero">
-          <div class="num-hero-value ${this._numDragging ? "" : "m3e-num-anim"}">
+          <div class="num-hero-value">
             ${a ? "—" : n}${r && !a ? p`<span class="num-hero-unit">${r}</span>` : g}
           </div>
           <div class="num-hero-range">
@@ -22727,9 +22729,41 @@ let F = class extends H {
   }
   updated() {
     const t = this._entityPictureUrl;
-    t !== this._lastArtUrl && (this._lastArtUrl = t, t ? ls(t).then((e) => {
-      this._lastArtUrl === t && (this._artPalette = e);
+    t !== this._lastArtUrl && (this._lastArtUrl = t, t ? ls(t).then((i) => {
+      this._lastArtUrl === t && (this._artPalette = i);
     }) : this._artPalette = null);
+    const e = this._resolvedPopupType;
+    if (this._popupOpen && (e === "counter" || e === "input_number")) {
+      const i = e === "input_number" && this._numDragging && this._numVal !== null ? String(this._numVal) : String(this._entity?.state ?? "");
+      if (this._lastAnimatedNumVal !== null && i !== this._lastAnimatedNumVal) {
+        const s = Number(this._lastAnimatedNumVal), r = Number(i);
+        let a = this._pendingNumAnimDir ?? "up";
+        !this._pendingNumAnimDir && Number.isFinite(s) && Number.isFinite(r) && (a = r >= s ? "up" : "down"), this._pendingNumAnimDir = null, this._animateHeroNumber(e, a, this._numDragging);
+      }
+      this._lastAnimatedNumVal = i;
+    } else
+      this._lastAnimatedNumVal = null, this._pendingNumAnimDir = null;
+  }
+  _animateHeroNumber(t, e, i) {
+    if (typeof window < "u" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+      return;
+    const s = t === "counter" ? ".counter-hero-value" : ".num-hero-value", r = this.renderRoot.querySelector(s);
+    if (!r || typeof r.animate != "function") return;
+    const a = e === "reset" ? [
+      { transform: "scale(0.84)", opacity: 0.45 },
+      { transform: "scale(1.05)", opacity: 1, offset: 0.65 },
+      { transform: "scale(1)", opacity: 1 }
+    ] : i ? [
+      { transform: `translateY(${e === "up" ? 5 : -5}px) scale(0.97)`, opacity: 0.78 },
+      { transform: "translateY(0) scale(1)", opacity: 1 }
+    ] : [
+      { transform: `translateY(${e === "up" ? 14 : -14}px) scale(0.92)`, opacity: 0.35 },
+      { transform: "translateY(0) scale(1)", opacity: 1 }
+    ];
+    r.animate(a, {
+      duration: i ? 160 : e === "reset" ? 320 : 280,
+      easing: "cubic-bezier(0.05, 0.7, 0.1, 1.0)"
+    });
   }
   /* =========================================================================
      MAIN RENDER
@@ -25160,43 +25194,65 @@ F.styles = [
         flex-direction: row;
         align-items: stretch;
         width: 100%;
-        gap: 3px;
+        gap: 2px;
       }
 
       .counter-seg-btn {
+        position: relative;
+        overflow: hidden;
         flex: 1 1 0;
         min-width: 0;
         height: 52px;
         padding: 0 12px;
         border: 0;
-        border-radius: 10px;
+        border-radius: 8px;
         font: inherit;
-        font-size: 13.5px;
-        font-weight: 600;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.1px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 6px;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           transform var(--m3e-spring-spatial-fast, 200ms ease),
           border-radius var(--m3e-spring-spatial-fast, 200ms ease),
-          opacity 150ms ease;
+          background-color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1)),
+          opacity var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
       }
 
+      .counter-seg-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
+      }
+
+      .counter-seg-btn:hover:not(:disabled)::before {
+        opacity: 0.08;
+      }
+
+      .counter-seg-btn:active:not(:disabled)::before {
+        opacity: 0.12;
+      }
+
+      /* Exact half-height (26px) prevents CSS proportional radius clamping of the 8px inner corners */
       .counter-seg-btn:first-child {
-        border-top-left-radius: 9999px;
-        border-bottom-left-radius: 9999px;
+        border-radius: 26px 8px 8px 26px;
       }
 
       .counter-seg-btn:last-child {
-        border-top-right-radius: 9999px;
-        border-bottom-right-radius: 9999px;
+        border-radius: 8px 26px 26px 8px;
       }
 
       .counter-seg-btn svg {
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
         flex-shrink: 0;
       }
 
@@ -25207,49 +25263,28 @@ F.styles = [
       }
 
       .counter-seg-btn.is-primary {
-        background: var(--md-sys-color-primary-container, #284777);
-        color: var(--md-sys-color-on-primary-container, #d6e3ff);
+        background: var(--md-sys-color-primary-container, #2e4379);
+        color: var(--md-sys-color-on-primary-container, #dae2ff);
       }
 
       .counter-seg-btn.is-secondary {
-        background: var(--md-sys-color-secondary-container, #3b4858);
-        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
+        background: var(--md-sys-color-secondary-container, #3e4659);
+        color: var(--md-sys-color-on-secondary-container, #dce2f9);
       }
 
-      .counter-seg-btn.is-tertiary {
-        background: var(--md-sys-color-tertiary-container, #573e5c);
-        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
+      .counter-seg-btn.is-neutral {
+        background: var(--md-sys-color-surface-container-highest, #33353b);
+        color: var(--md-sys-color-on-surface, #e2e2e9);
       }
 
       .counter-seg-btn:active:not(:disabled) {
-        transform: scale(0.96);
-        border-radius: 16px;
+        transform: scale(0.97);
+        border-radius: 12px;
       }
 
       .counter-seg-btn:disabled {
         opacity: 0.38;
         cursor: default;
-      }
-
-      @keyframes m3e-num-pop {
-        0% {
-          transform: translateY(6px) scale(0.92);
-          opacity: 0.55;
-        }
-        100% {
-          transform: translateY(0) scale(1);
-          opacity: 1;
-        }
-      }
-
-      .m3e-num-anim {
-        animation: m3e-num-pop 280ms var(--m3e-spring-spatial-fast, cubic-bezier(0.2, 0, 0, 1));
-      }
-
-      @media (prefers-reduced-motion: reduce) {
-        .m3e-num-anim {
-          animation: none;
-        }
       }
 
       /* --- Input Number Popup (Native M3 Expressive Segmented Slider) --- */
@@ -28311,7 +28346,7 @@ J({
   getEntitySuggestion: (t, e) => {
     const i = rt(e);
     return ll.has(i) ? {
-      config: { type: "custom:m3e-status-card", entity: e, popup_type: i === "sensor" || i === "binary_sensor" ? "sensor" : i === "climate" ? "climate" : i === "media_player" ? "media" : i === "remote" ? "remote" : i === "select" || i === "input_select" ? "selector" : "custom" }
+      config: { type: "custom:m3e-status-card", entity: e, popup_type: i === "sensor" || i === "binary_sensor" ? "sensor" : i === "counter" ? "counter" : i === "input_number" || i === "number" ? "input_number" : i === "climate" ? "climate" : i === "media_player" ? "media" : i === "remote" ? "remote" : i === "select" || i === "input_select" ? "selector" : "custom" }
     } : null;
   }
 });
