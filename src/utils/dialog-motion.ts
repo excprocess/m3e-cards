@@ -26,7 +26,15 @@ interface ActiveDialogEntry {
   closeListener: () => void;
 }
 
+interface ActiveSubSheetEntry {
+  id: number;
+  pushedHistory: boolean;
+  historyPopped: boolean;
+  onRequestClose: () => void;
+}
+
 const activeDialogs: ActiveDialogEntry[] = [];
+const activeSubSheets: ActiveSubSheetEntry[] = [];
 let dialogSeq = 0;
 let ignoreNextPopState = 0;
 let ignorePopResetTimer: number | null = null;
@@ -212,10 +220,23 @@ function installGlobalDialogListeners(): void {
         return;
       }
 
+      const curId = getHistoryDialogId();
+
+      // 1. Sub-sheets take LIFO priority: System Back closes ONLY the topmost sub-popup
+      //    and returns to its parent modal dialog instead of closing the whole stack.
+      const topSub = activeSubSheets[activeSubSheets.length - 1];
+      if (topSub && topSub.pushedHistory && curId !== topSub.id) {
+        topSub.historyPopped = true;
+        activeSubSheets.pop();
+        ev.stopImmediatePropagation();
+        ev.stopPropagation();
+        topSub.onRequestClose();
+        return;
+      }
+
       const top = activeDialogs[activeDialogs.length - 1];
       if (!top) return;
 
-      const curId = getHistoryDialogId();
       if (top.pushedHistory && curId !== top.id) {
         top.historyPopped = true;
         ev.stopImmediatePropagation();
@@ -528,4 +549,65 @@ export function forceCloseDialog(
   }
 
   onReset?.();
+}
+
+/**
+ * Registers an inline sub-popup / bottom sheet on the LIFO System Back stack so
+ * Android/Companion Back closes ONLY the sub-popup and returns to the parent dialog.
+ */
+export function pushSubSheet(onRequestClose: () => void): number {
+  installGlobalDialogListeners();
+  const id = ++dialogSeq;
+  let pushedHistory = false;
+  try {
+    const base =
+      window.history.state && typeof window.history.state === 'object'
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    window.history.pushState({ ...base, [HISTORY_KEY]: id }, '', window.location.href);
+    pushedHistory = true;
+  } catch {
+    pushedHistory = false;
+  }
+  activeSubSheets.push({
+    id,
+    pushedHistory,
+    historyPopped: false,
+    onRequestClose,
+  });
+  return id;
+}
+
+/**
+ * Pops a sub-popup's Back-stack entry when closed via UI (backdrop tap, close button,
+ * or option selection), cleanly rewinding its history sentinel if still active.
+ */
+export function popSubSheet(token: number | null | undefined): void {
+  if (token == null) return;
+  const idx = activeSubSheets.findIndex((e) => e.id === token);
+  if (idx === -1) return;
+  const [entry] = activeSubSheets.splice(idx, 1);
+  if (entry.pushedHistory && !entry.historyPopped && getHistoryDialogId() === entry.id) {
+    ignoreNextPopState++;
+    scheduleIgnorePopReset();
+    try {
+      window.history.back();
+    } catch {
+      stripHistorySentinel(entry.id);
+    }
+  }
+}
+
+/**
+ * Synchronously removes a sub-popup's Back-stack entry without calling `history.back()`.
+ * Use inside `disconnectedCallback`, `forceCloseDialog`, or parent dialog teardown.
+ */
+export function clearSubSheet(token: number | null | undefined): void {
+  if (token == null) return;
+  const idx = activeSubSheets.findIndex((e) => e.id === token);
+  if (idx === -1) return;
+  const [entry] = activeSubSheets.splice(idx, 1);
+  if (entry.pushedHistory && !entry.historyPopped) {
+    stripHistorySentinel(entry.id);
+  }
 }

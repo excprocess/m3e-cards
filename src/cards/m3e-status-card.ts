@@ -13,7 +13,14 @@ import { renderM3EntityIcon } from '../utils/icons';
 import { executeNavigationTarget } from '../utils/navigation';
 import { formatLastChanged } from '../utils/time';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
-import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import {
+  clearSubSheet,
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+  popSubSheet,
+  pushSubSheet,
+} from '../utils/dialog-motion';
 import {
   ensureCardFeaturesLoaded,
   stopFeatureEventPropagation,
@@ -219,6 +226,8 @@ export class M3EStatusCard extends LitElement {
   @state() private _remoteSheetClosing = false;
   private _activeSheetCloseTimer: number | null = null;
   private _remoteSheetCloseTimer: number | null = null;
+  private _activeSheetToken: number | null = null;
+  private _remoteSheetToken: number | null = null;
 
   // Media volume slider interaction state
   @state() private _volDragging = false;
@@ -1301,10 +1310,31 @@ export class M3EStatusCard extends LitElement {
       window.clearTimeout(this._remoteSheetCloseTimer);
       this._remoteSheetCloseTimer = null;
     }
+    clearSubSheet(this._activeSheetToken);
+    this._activeSheetToken = null;
+    clearSubSheet(this._remoteSheetToken);
+    this._remoteSheetToken = null;
   }
 
-  private _closeActiveSheet(): void {
+  private _openActiveSheet(kind: Exclude<ClimateSheetKind, null>): void {
+    if (this._activeSheetCloseTimer !== null) {
+      window.clearTimeout(this._activeSheetCloseTimer);
+      this._activeSheetCloseTimer = null;
+    }
+    this._activeSheetClosing = false;
+    if (!this._activeSheet) {
+      clearSubSheet(this._activeSheetToken);
+      this._activeSheetToken = pushSubSheet(() => this._closeActiveSheet(true));
+    }
+    this._activeSheet = kind;
+  }
+
+  private _closeActiveSheet(fromBack = false): void {
     if (!this._activeSheet || this._activeSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._activeSheetToken);
+    }
+    this._activeSheetToken = null;
     this._activeSheetClosing = true;
     if (this._activeSheetCloseTimer !== null) {
       window.clearTimeout(this._activeSheetCloseTimer);
@@ -1316,8 +1346,25 @@ export class M3EStatusCard extends LitElement {
     }, 320);
   }
 
-  private _closeRemoteSelectorSheet(): void {
+  private _openRemoteSelectorSheet(req: RemoteSelectorRequest): void {
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+      this._remoteSheetCloseTimer = null;
+    }
+    this._remoteSheetClosing = false;
+    if (!this._remoteSelectorSheet) {
+      clearSubSheet(this._remoteSheetToken);
+      this._remoteSheetToken = pushSubSheet(() => this._closeRemoteSelectorSheet(true));
+    }
+    this._remoteSelectorSheet = req;
+  }
+
+  private _closeRemoteSelectorSheet(fromBack = false): void {
     if (!this._remoteSelectorSheet || this._remoteSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._remoteSheetToken);
+    }
+    this._remoteSheetToken = null;
     this._remoteSheetClosing = true;
     if (this._remoteSheetCloseTimer !== null) {
       window.clearTimeout(this._remoteSheetCloseTimer);
@@ -1971,9 +2018,6 @@ export class M3EStatusCard extends LitElement {
     const currentPt = currentDeg !== null ? polarToCartesian(cx, cy, r, currentDeg) : null;
     const currentLabelPt = currentDeg !== null ? polarToCartesian(cx, cy, r - 22, currentDeg) : null;
 
-    const hvacModes = Array.isArray(entity?.attributes.hvac_modes)
-      ? (entity.attributes.hvac_modes as string[])
-      : ['heat', 'cool', 'off'];
     const presetModes = Array.isArray(entity?.attributes.preset_modes)
       ? (entity.attributes.preset_modes as string[])
       : [];
@@ -2007,17 +2051,6 @@ export class M3EStatusCard extends LitElement {
 
     const formatCap = (s: string) =>
       s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-
-    const sheetConfig =
-      this._activeSheet === 'mode'
-        ? { title: 'Select a mode', options: hvacModes, current: mode, onSelect: (v: string) => this._setClimateMode(v) }
-        : this._activeSheet === 'preset'
-          ? { title: 'Select preset', options: presetModes, current: currentPreset, onSelect: (v: string) => this._setClimatePreset(v) }
-          : this._activeSheet === 'fan'
-            ? { title: 'Fan speed', options: fanModes, current: currentFan, onSelect: (v: string) => this._setClimateFan(v) }
-            : this._activeSheet === 'swing'
-              ? { title: 'Swing mode', options: swingModes, current: currentSwing, onSelect: (v: string) => this._setClimateSwing(v) }
-              : null;
 
     return html`
       <div class="climate-hero ${modeTone} ${this._dialDragging ? 'is-dragging' : ''}">
@@ -2096,7 +2129,7 @@ export class M3EStatusCard extends LitElement {
           <button
             type="button"
             class="mode-pill ${hasPreset ? 'compact-trait' : ''} ${modeTone}"
-            @click=${() => (this._activeSheet = 'mode')}
+            @click=${() => this._openActiveSheet('mode')}
           >
             <span class="mode-pill-icon">
               ${mode === 'heat'
@@ -2116,7 +2149,7 @@ export class M3EStatusCard extends LitElement {
                 <button
                   type="button"
                   class="trait-card"
-                  @click=${() => (this._activeSheet = 'preset')}
+                  @click=${() => this._openActiveSheet('preset')}
                 >
                   <span class="mode-pill-text">
                     <span class="mode-pill-title">Preset</span>
@@ -2137,7 +2170,7 @@ export class M3EStatusCard extends LitElement {
                       <button
                         type="button"
                         class="trait-card"
-                        @click=${() => (this._activeSheet = 'fan')}
+                        @click=${() => this._openActiveSheet('fan')}
                       >
                         <span class="trait-left">
                           <svg viewBox="0 0 24 24" class="mini-svg">
@@ -2161,7 +2194,7 @@ export class M3EStatusCard extends LitElement {
                       <button
                         type="button"
                         class="trait-card"
-                        @click=${() => (this._activeSheet = 'swing')}
+                        @click=${() => this._openActiveSheet('swing')}
                       >
                         <span class="mode-pill-text">
                           <span class="mode-pill-title">Swing</span>
@@ -2206,35 +2239,68 @@ export class M3EStatusCard extends LitElement {
             `
           : nothing}
       </div>
+    `;
+  }
 
-      <!-- Unified Inline Bottom Sheet for Mode (Variant B) / Preset / Fan / Swing (Variant A) -->
-      ${sheetConfig
-        ? html`
-            <div
-              class="mode-sheet-backdrop ${this._activeSheetClosing ? 'is-closing' : ''}"
-              @click=${() => this._closeActiveSheet()}
-            >
-              <div
-                class="mode-sheet ${this._activeSheetClosing ? 'is-closing' : ''}"
-                @click=${(e: Event) => e.stopPropagation()}
-              >
-                <m3e-option-selector
-                  variant=${this._activeSheet === 'mode' ? 'climate' : 'standard'}
-                  .sheetTitle=${sheetConfig.title}
-                  .options=${sheetConfig.options.map((opt) => ({
-                    value: opt,
-                    label: formatCap(opt),
-                    hvacMode: opt,
-                  }))}
-                  .selectedValue=${sheetConfig.current}
-                  @m3e-select=${(e: CustomEvent<{ value: string }>) =>
-                    sheetConfig.onSelect(e.detail.value)}
-                  @m3e-close=${() => this._closeActiveSheet()}
-                ></m3e-option-selector>
-              </div>
-            </div>
-          `
-        : nothing}
+  private _renderClimateSheetOverlay() {
+    if (!this._activeSheet) return nothing;
+    const ent = this._entity;
+    if (!ent) return nothing;
+    const mode = ent.state || 'off';
+    const hvacModes = Array.isArray(ent.attributes.hvac_modes)
+      ? (ent.attributes.hvac_modes as string[])
+      : ['heat', 'cool', 'off'];
+    const presetModes = Array.isArray(ent.attributes.preset_modes)
+      ? (ent.attributes.preset_modes as string[])
+      : [];
+    const currentPreset = String(ent.attributes.preset_mode ?? '');
+    const fanModes = Array.isArray(ent.attributes.fan_modes)
+      ? (ent.attributes.fan_modes as string[])
+      : [];
+    const currentFan = String(ent.attributes.fan_mode ?? '');
+    const swingModes = Array.isArray(ent.attributes.swing_modes)
+      ? (ent.attributes.swing_modes as string[])
+      : [];
+    const currentSwing = String(ent.attributes.swing_mode ?? '');
+    const formatCap = (s: string) =>
+      s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+    const sheetConfig =
+      this._activeSheet === 'mode'
+        ? { title: 'Select a mode', options: hvacModes, current: mode, onSelect: (v: string) => this._setClimateMode(v) }
+        : this._activeSheet === 'preset'
+          ? { title: 'Select preset', options: presetModes, current: currentPreset, onSelect: (v: string) => this._setClimatePreset(v) }
+          : this._activeSheet === 'fan'
+            ? { title: 'Fan speed', options: fanModes, current: currentFan, onSelect: (v: string) => this._setClimateFan(v) }
+            : this._activeSheet === 'swing'
+              ? { title: 'Swing mode', options: swingModes, current: currentSwing, onSelect: (v: string) => this._setClimateSwing(v) }
+              : null;
+
+    if (!sheetConfig) return nothing;
+    return html`
+      <div
+        class="mode-sheet-backdrop ${this._activeSheetClosing ? 'is-closing' : ''}"
+        @click=${() => this._closeActiveSheet()}
+      >
+        <div
+          class="mode-sheet ${this._activeSheetClosing ? 'is-closing' : ''}"
+          @click=${(e: Event) => e.stopPropagation()}
+        >
+          <m3e-option-selector
+            variant=${this._activeSheet === 'mode' ? 'climate' : 'standard'}
+            .sheetTitle=${sheetConfig.title}
+            .options=${sheetConfig.options.map((opt) => ({
+              value: opt,
+              label: formatCap(opt),
+              hvacMode: opt,
+            }))}
+            .selectedValue=${sheetConfig.current}
+            @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+              sheetConfig.onSelect(e.detail.value)}
+            @m3e-close=${() => this._closeActiveSheet()}
+          ></m3e-option-selector>
+        </div>
+      </div>
     `;
   }
 
@@ -2611,7 +2677,7 @@ export class M3EStatusCard extends LitElement {
           class="secondary-action-card"
           @click=${() => {
             if (sourceList.length > 0 && media) {
-              this._remoteSelectorSheet = {
+              this._openRemoteSelectorSheet({
                 title: t(this.hass, 'sources'),
                 options: sourceList,
                 current: currentSource,
@@ -2621,7 +2687,7 @@ export class M3EStatusCard extends LitElement {
                     source: src,
                   });
                 },
-              };
+              });
             } else if (targetEnt) {
               this._openMoreInfo(targetEnt.entity_id);
             }
@@ -2637,7 +2703,7 @@ export class M3EStatusCard extends LitElement {
                 type="button"
                 class="secondary-action-card"
                 @click=${() => {
-                  this._remoteSelectorSheet = {
+                  this._openRemoteSelectorSheet({
                     title: 'Sound mode',
                     options: soundModeList,
                     current: currentSoundMode,
@@ -2647,7 +2713,7 @@ export class M3EStatusCard extends LitElement {
                         sound_mode: mode,
                       });
                     },
-                  };
+                  });
                 }}
               >
                 <span>${currentSoundMode || 'Sound mode'}</span>
@@ -2663,41 +2729,42 @@ export class M3EStatusCard extends LitElement {
           this._config?.remote_buttons,
           this._config?.remote_device,
           (req) => {
-            this._remoteSelectorSheet = req;
+            this._openRemoteSelectorSheet(req);
           },
           (eid) => this._openMoreInfo(eid),
           this._config?.remote_entity,
         )}
       </div>
+    `;
+  }
 
-      ${this._remoteSelectorSheet
-        ? html`
-            <div
-              class="mode-sheet-backdrop ${this._remoteSheetClosing ? 'is-closing' : ''}"
-              @click=${() => this._closeRemoteSelectorSheet()}
-            >
-              <div
-                class="mode-sheet ${this._remoteSheetClosing ? 'is-closing' : ''}"
-                @click=${(e: Event) => e.stopPropagation()}
-              >
-                <m3e-option-selector
-                  variant="standard"
-                  .sheetTitle=${this._remoteSelectorSheet.title}
-                  .options=${this._remoteSelectorSheet.options.map((opt) => ({
-                    value: opt,
-                    label: opt,
-                  }))}
-                  .selectedValue=${this._remoteSelectorSheet.current}
-                  @m3e-select=${(e: CustomEvent<{ value: string }>) => {
-                    this._remoteSelectorSheet?.onSelect(e.detail.value);
-                    this._closeRemoteSelectorSheet();
-                  }}
-                  @m3e-close=${() => this._closeRemoteSelectorSheet()}
-                ></m3e-option-selector>
-              </div>
-            </div>
-          `
-        : nothing}
+  private _renderRemoteSheetOverlay() {
+    if (!this._remoteSelectorSheet) return nothing;
+    return html`
+      <div
+        class="mode-sheet-backdrop ${this._remoteSheetClosing ? 'is-closing' : ''}"
+        @click=${() => this._closeRemoteSelectorSheet()}
+      >
+        <div
+          class="mode-sheet ${this._remoteSheetClosing ? 'is-closing' : ''}"
+          @click=${(e: Event) => e.stopPropagation()}
+        >
+          <m3e-option-selector
+            variant="standard"
+            .sheetTitle=${this._remoteSelectorSheet.title}
+            .options=${this._remoteSelectorSheet.options.map((opt) => ({
+              value: opt,
+              label: opt,
+            }))}
+            .selectedValue=${this._remoteSelectorSheet.current}
+            @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+              this._remoteSelectorSheet?.onSelect(e.detail.value);
+              this._closeRemoteSelectorSheet();
+            }}
+            @m3e-close=${() => this._closeRemoteSelectorSheet()}
+          ></m3e-option-selector>
+        </div>
+      </div>
     `;
   }
 
@@ -3985,7 +4052,13 @@ export class M3EStatusCard extends LitElement {
         }}
         @cancel=${(e: Event) => {
           e.preventDefault();
-          this.closePopup();
+          if (this._activeSheet) {
+            this._closeActiveSheet();
+          } else if (this._remoteSelectorSheet) {
+            this._closeRemoteSelectorSheet();
+          } else {
+            this.closePopup();
+          }
         }}
         @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
       >
@@ -4094,6 +4167,10 @@ export class M3EStatusCard extends LitElement {
                               ? this._renderRemotePopup()
                               : this._renderMediaPopup()}
                 </div>
+
+                <!-- Sub-popup overlays as direct siblings of .dialog-surface (independent viewport height) -->
+                ${this._renderClimateSheetOverlay()}
+                ${this._renderRemoteSheetOverlay()}
               `;
             })()
           : nothing}
@@ -5051,6 +5128,12 @@ export class M3EStatusCard extends LitElement {
 
       .mode-sheet.is-closing {
         animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
+      @media (max-width: 600px) {
+        .mode-sheet {
+          max-width: 100%;
+        }
       }
 
       .mode-sheet m3e-option-selector {

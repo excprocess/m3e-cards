@@ -2,7 +2,14 @@ import { LitElement, css, html, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant } from '../types/home-assistant';
-import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import {
+  clearSubSheet,
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+  popSubSheet,
+  pushSubSheet,
+} from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { renderMediaBrandBadge } from '../utils/media-brand';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
@@ -53,6 +60,7 @@ export class M3EMediaPopup extends LitElement {
   private _lastArtworkUrl = '';
   private _lastTrackKey = '';
   private _pendingTrackDir: 'next' | 'prev' = 'next';
+  private _castSheetToken: number | null = null;
 
   private _clearCastCloseTimer(): void {
     if (this._castSheetCloseTimer !== null) {
@@ -64,11 +72,19 @@ export class M3EMediaPopup extends LitElement {
   private _openCastSheet(): void {
     this._clearCastCloseTimer();
     this._castSheetClosing = false;
+    if (!this._castSheetOpen) {
+      clearSubSheet(this._castSheetToken);
+      this._castSheetToken = pushSubSheet(() => this._closeCastSheet(true));
+    }
     this._castSheetOpen = true;
   }
 
-  private _closeCastSheet(): void {
+  private _closeCastSheet(fromBack = false): void {
     if (!this._castSheetOpen || this._castSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._castSheetToken);
+    }
+    this._castSheetToken = null;
     this._castSheetClosing = true;
     this._clearCastCloseTimer();
     this._castSheetCloseTimer = window.setTimeout(() => {
@@ -94,6 +110,8 @@ export class M3EMediaPopup extends LitElement {
     }
     window.getSelection()?.removeAllRanges();
     this._clearCastCloseTimer();
+    clearSubSheet(this._castSheetToken);
+    this._castSheetToken = null;
     this._castSheetClosing = false;
     this._castSheetOpen = openCastSheet;
     this._open = true;
@@ -112,16 +130,23 @@ export class M3EMediaPopup extends LitElement {
       onForceReset: () => {
         this._stopTicker();
         this._clearCastCloseTimer();
+        clearSubSheet(this._castSheetToken);
+        this._castSheetToken = null;
         this._castSheetClosing = false;
         this._open = false;
         this._castSheetOpen = false;
       },
     });
+    if (openCastSheet) {
+      this._castSheetToken = pushSubSheet(() => this._closeCastSheet(true));
+    }
   }
 
   public close(): void {
     this._stopTicker();
     this._clearCastCloseTimer();
+    clearSubSheet(this._castSheetToken);
+    this._castSheetToken = null;
     this._castSheetClosing = false;
     closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._open = false;
@@ -132,6 +157,8 @@ export class M3EMediaPopup extends LitElement {
   public forceClose(): void {
     this._stopTicker();
     this._clearCastCloseTimer();
+    clearSubSheet(this._castSheetToken);
+    this._castSheetToken = null;
     this._castSheetClosing = false;
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._open = false;
@@ -440,7 +467,11 @@ export class M3EMediaPopup extends LitElement {
         }}
         @cancel=${(e: Event) => {
           e.preventDefault();
-          this.close();
+          if (this._castSheetOpen) {
+            this._closeCastSheet();
+          } else {
+            this.close();
+          }
         }}
         @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
       >
@@ -743,9 +774,10 @@ export class M3EMediaPopup extends LitElement {
                       `
                     : nothing}
                 </button>
+              </div>
 
-                <!-- Inline Cast / Source Bottom Sheet (Screen 2) -->
-                ${this._castSheetOpen
+              <!-- Cast / Source Bottom Sheet (direct sibling of .dialog-surface so height is independent of parent popup) -->
+              ${this._castSheetOpen
                   ? html`
                       <div
                         class="cast-sheet-backdrop ${this._castSheetClosing ? 'is-closing' : ''}"
@@ -903,7 +935,6 @@ export class M3EMediaPopup extends LitElement {
                       </div>
                     `
                   : nothing}
-              </div>
             `
           : nothing}
       </dialog>
@@ -1587,12 +1618,13 @@ export class M3EMediaPopup extends LitElement {
          INLINE CAST / OUTPUT BOTTOM SHEET (Screen 2)
          ===================================================================== */
       .cast-sheet-backdrop {
-        position: absolute;
+        position: fixed;
         inset: 0;
         background: rgba(0, 0, 0, 0.48);
         display: flex;
         align-items: flex-end;
-        z-index: 15;
+        justify-content: center;
+        z-index: 20;
         animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
@@ -1603,6 +1635,7 @@ export class M3EMediaPopup extends LitElement {
 
       .cast-sheet {
         width: 100%;
+        max-width: 460px;
         max-height: 85dvh;
         overflow: hidden;
         isolation: isolate;
@@ -1616,6 +1649,12 @@ export class M3EMediaPopup extends LitElement {
         gap: 12px;
         touch-action: pan-y;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      @media (max-width: 600px) {
+        .cast-sheet {
+          max-width: 100%;
+        }
       }
 
       .cast-sheet.is-closing {

@@ -4,7 +4,14 @@ import { m3eBaseStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant, M3ELightCardConfig } from '../types/home-assistant';
 import { formatLastChanged } from '../utils/time';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
-import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import {
+  clearSubSheet,
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+  popSubSheet,
+  pushSubSheet,
+} from '../utils/dialog-motion';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { t } from '../utils/i18n';
 import '../components/m3e-option-selector';
@@ -237,6 +244,8 @@ export class M3ELightCard extends LitElement {
       window.clearTimeout(this._scenesSheetCloseTimer);
       this._scenesSheetCloseTimer = null;
     }
+    clearSubSheet(this._scenesSheetToken);
+    this._scenesSheetToken = null;
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = false;
       this._scenesSheetOpen = false;
@@ -245,8 +254,27 @@ export class M3ELightCard extends LitElement {
     this._clearLongPress();
   }
 
-  private _closeScenesSheet(): void {
+  private _scenesSheetToken: number | null = null;
+
+  private _openScenesSheet(): void {
+    if (this._scenesSheetCloseTimer !== null) {
+      window.clearTimeout(this._scenesSheetCloseTimer);
+      this._scenesSheetCloseTimer = null;
+    }
+    this._scenesSheetClosing = false;
+    if (!this._scenesSheetOpen) {
+      clearSubSheet(this._scenesSheetToken);
+      this._scenesSheetToken = pushSubSheet(() => this._closeScenesSheet(true));
+    }
+    this._scenesSheetOpen = true;
+  }
+
+  private _closeScenesSheet(fromBack = false): void {
     if (!this._scenesSheetOpen || this._scenesSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._scenesSheetToken);
+    }
+    this._scenesSheetToken = null;
     this._scenesSheetClosing = true;
     if (this._scenesSheetCloseTimer !== null) {
       window.clearTimeout(this._scenesSheetCloseTimer);
@@ -642,16 +670,22 @@ export class M3ELightCard extends LitElement {
       originRect: tileRect,
       onRequestClose: () => this.closePopup(),
       onForceReset: () => {
+        clearSubSheet(this._scenesSheetToken);
+        this._scenesSheetToken = null;
         this._popupOpen = false;
         this._scenesSheetOpen = false;
+        this._scenesSheetClosing = false;
       },
     });
   }
 
   public closePopup(): void {
+    clearSubSheet(this._scenesSheetToken);
+    this._scenesSheetToken = null;
     closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = false;
       this._scenesSheetOpen = false;
+      this._scenesSheetClosing = false;
     });
   }
 
@@ -663,7 +697,11 @@ export class M3ELightCard extends LitElement {
 
   private _onDialogCancel = (e: Event): void => {
     e.preventDefault();
-    this.closePopup();
+    if (this._scenesSheetOpen) {
+      this._closeScenesSheet();
+    } else {
+      this.closePopup();
+    }
   };
 
   /* =========================================================================
@@ -1084,12 +1122,7 @@ export class M3ELightCard extends LitElement {
                               if (this._scenesSheetOpen && !this._scenesSheetClosing) {
                                 this._closeScenesSheet();
                               } else {
-                                if (this._scenesSheetCloseTimer !== null) {
-                                  window.clearTimeout(this._scenesSheetCloseTimer);
-                                  this._scenesSheetCloseTimer = null;
-                                }
-                                this._scenesSheetClosing = false;
-                                this._scenesSheetOpen = true;
+                                this._openScenesSheet();
                               }
                             } else if (this._config) {
                               forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
@@ -1132,45 +1165,46 @@ export class M3ELightCard extends LitElement {
                       </div>
                     `
                   : nothing}
-                ${this._scenesSheetOpen && scenes.length > 0
-                  ? (() => {
-                      const currentEffect = String(this._entity?.attributes.effect ?? '').toLowerCase();
-                      const selectedKey =
-                        scenes.find((item) =>
-                          item.kind === 'effect'
-                            ? currentEffect === item.effect.toLowerCase()
-                            : this._activeSceneId === item.id,
-                        )?.id ?? '';
-                      return html`
-                        <div
-                          class="scenes-sheet-backdrop ${this._scenesSheetClosing ? 'is-closing' : ''}"
-                          @click=${() => this._closeScenesSheet()}
-                        >
-                          <div
-                            class="scenes-sheet ${this._scenesSheetClosing ? 'is-closing' : ''}"
-                            @click=${(e: Event) => e.stopPropagation()}
-                          >
-                            <m3e-option-selector
-                              variant="standard"
-                              sheetTitle="Scene"
-                              .caseInsensitive=${false}
-                              .options=${scenes.map((item) => ({
-                                value: item.id,
-                                label: item.label,
-                              }))}
-                              .selectedValue=${selectedKey}
-                              @m3e-select=${(e: CustomEvent<{ value: string }>) => {
-                                const hit = scenes.find((s) => s.id === e.detail.value);
-                                if (hit) this._activateSceneItem(hit);
-                              }}
-                              @m3e-close=${() => this._closeScenesSheet()}
-                            ></m3e-option-selector>
-                          </div>
-                        </div>
-                      `;
-                    })()
-                  : nothing}
               </div>
+
+              ${this._scenesSheetOpen && scenes.length > 0
+                ? (() => {
+                    const currentEffect = String(this._entity?.attributes.effect ?? '').toLowerCase();
+                    const selectedKey =
+                      scenes.find((item) =>
+                        item.kind === 'effect'
+                          ? currentEffect === item.effect.toLowerCase()
+                          : this._activeSceneId === item.id,
+                      )?.id ?? '';
+                    return html`
+                      <div
+                        class="scenes-sheet-backdrop ${this._scenesSheetClosing ? 'is-closing' : ''}"
+                        @click=${() => this._closeScenesSheet()}
+                      >
+                        <div
+                          class="scenes-sheet ${this._scenesSheetClosing ? 'is-closing' : ''}"
+                          @click=${(e: Event) => e.stopPropagation()}
+                        >
+                          <m3e-option-selector
+                            variant="standard"
+                            sheetTitle="Scene"
+                            .caseInsensitive=${false}
+                            .options=${scenes.map((item) => ({
+                              value: item.id,
+                              label: item.label,
+                            }))}
+                            .selectedValue=${selectedKey}
+                            @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+                              const hit = scenes.find((s) => s.id === e.detail.value);
+                              if (hit) this._activateSceneItem(hit);
+                            }}
+                            @m3e-close=${() => this._closeScenesSheet()}
+                          ></m3e-option-selector>
+                        </div>
+                      </div>
+                    `;
+                  })()
+                : nothing}
             `
           : nothing}
       </dialog>
@@ -1509,14 +1543,15 @@ export class M3ELightCard extends LitElement {
         height: 22px;
       }
 
-      /* Inline Scenes Bottom Sheet */
+      /* Scenes Bottom Sheet (direct sibling of .dialog-surface — independent viewport height) */
       .scenes-sheet-backdrop {
-        position: absolute;
+        position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.45);
+        background: rgba(0, 0, 0, 0.48);
         display: flex;
         align-items: flex-end;
-        z-index: 10;
+        justify-content: center;
+        z-index: 20;
         animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
@@ -1527,6 +1562,7 @@ export class M3ELightCard extends LitElement {
 
       .scenes-sheet {
         width: 100%;
+        max-width: 460px;
         max-height: 85dvh;
         background: var(--md-sys-color-surface-container, #1e1f26);
         border-radius: 28px 28px 0 0;
@@ -1538,6 +1574,12 @@ export class M3ELightCard extends LitElement {
         overflow: hidden;
         touch-action: pan-y;
         animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      @media (max-width: 600px) {
+        .scenes-sheet {
+          max-width: 100%;
+        }
       }
 
       .scenes-sheet.is-closing {
