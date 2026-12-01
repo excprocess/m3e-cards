@@ -116,6 +116,8 @@ export class M3EStatusCardEditor extends LitElement {
             options: [
               { value: 'auto', label: 'Automatico (in base al dispositivo)' },
               { value: 'container', label: 'Container / Docker (Portainer)' },
+              { value: 'counter', label: 'Counter (3 pulsanti M3)' },
+              { value: 'input_number', label: 'Input Number (Slider M3 nativo)' },
               { value: 'power_strip', label: 'Power Strip (Multipresa a 2 colonne)' },
               { value: 'selector', label: 'Selettore (Scelta opzioni M3 Expressive)' },
               { value: 'custom', label: 'Personalizzata (stato/attributi liberi)' },

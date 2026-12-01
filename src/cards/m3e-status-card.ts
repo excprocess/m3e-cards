@@ -225,6 +225,11 @@ export class M3EStatusCard extends LitElement {
   @state() private _volPct: number | null = null;
   private _volPendingTimer: number | null = null;
 
+  // Input number native M3 slider interaction state
+  @state() private _numDragging = false;
+  @state() private _numVal: number | null = null;
+  private _numThrottleTimer: number | null = null;
+
   // Portainer Container action confirmation, busy feedback, and clipboard state
   @state() private _armedContainerAction: 'recreate' | 'kill' | null = null;
   @state() private _busyContainerAction: string | null = null;
@@ -401,6 +406,8 @@ export class M3EStatusCard extends LitElement {
       changedProps.has('_remoteSheetClosing') ||
       changedProps.has('_volDragging') ||
       changedProps.has('_volPct') ||
+      changedProps.has('_numDragging') ||
+      changedProps.has('_numVal') ||
       changedProps.has('_armedContainerAction') ||
       changedProps.has('_busyContainerAction') ||
       changedProps.has('_copiedImage') ||
@@ -797,6 +804,8 @@ export class M3EStatusCard extends LitElement {
     if (cfg !== 'auto') return cfg;
     const id = this._config?.entity ?? '';
     if (id.startsWith('input_select.') || id.startsWith('select.')) return 'selector';
+    if (id.startsWith('counter.')) return 'counter';
+    if (id.startsWith('input_number.')) return 'input_number';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
@@ -1642,6 +1651,232 @@ export class M3EStatusCard extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  private _callCounterService(service: 'increment' | 'decrement' | 'reset'): void {
+    if (!this.hass || !this._config) return;
+    void this.hass.callService('counter', service, {
+      entity_id: this._config.entity,
+    });
+  }
+
+  private _renderCounterPopup() {
+    const ent = this._entity;
+    const isIt = String(this.hass?.language ?? '').toLowerCase().startsWith('it');
+    const rawVal = Number(ent?.state ?? 0);
+    const valText = Number.isFinite(rawVal) ? String(rawVal) : String(ent?.state ?? '0');
+    const step = Number(ent?.attributes.step ?? 1);
+    const min = ent?.attributes.minimum as number | undefined;
+    const max = ent?.attributes.maximum as number | undefined;
+    const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
+    const atMin = typeof min === 'number' && Number.isFinite(rawVal) && rawVal <= min;
+    const atMax = typeof max === 'number' && Number.isFinite(rawVal) && rawVal >= max;
+
+    const rangeParts: string[] = [];
+    if (typeof min === 'number') rangeParts.push(`Min ${min}`);
+    if (typeof max === 'number') rangeParts.push(`Max ${max}`);
+    if (Number.isFinite(step) && step !== 1) rangeParts.push(`${isIt ? 'Passo' : 'Step'} ${step}`);
+
+    return html`
+      <div class="counter-popup-body">
+        <div class="counter-hero">
+          <div class="counter-hero-value m3e-num-anim" data-val=${valText}>
+            ${isUnavailable ? '—' : valText}
+          </div>
+          ${rangeParts.length > 0
+            ? html`<div class="counter-hero-meta">${rangeParts.join(' · ')}</div>`
+            : nothing}
+        </div>
+
+        <div class="counter-btn-group" role="group" aria-label=${isIt ? 'Controlli contatore' : 'Counter controls'}>
+          <button
+            type="button"
+            class="counter-seg-btn is-secondary"
+            ?disabled=${isUnavailable || atMin}
+            @click=${() => this._callCounterService('decrement')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M19 13H5v-2h14v2Z" />
+            </svg>
+            <span>${isIt ? 'Decrementa' : 'Decrement'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="counter-seg-btn is-tertiary"
+            ?disabled=${isUnavailable}
+            @click=${() => this._callCounterService('reset')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z"
+              />
+            </svg>
+            <span>${isIt ? 'Azzera' : 'Reset'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="counter-seg-btn is-primary"
+            ?disabled=${isUnavailable || atMax}
+            @click=${() => this._callCounterService('increment')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z" />
+            </svg>
+            <span>${isIt ? 'Incrementa' : 'Increment'}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private _snapInputNumber(raw: number, min: number, max: number, step: number): number {
+    const clamped = Math.max(min, Math.min(max, raw));
+    if (!Number.isFinite(step) || step <= 0) return clamped;
+    const steps = Math.round((clamped - min) / step);
+    const snapped = min + steps * step;
+    const decimals = (String(step).split('.')[1] ?? '').length;
+    return Number(Math.max(min, Math.min(max, snapped)).toFixed(decimals));
+  }
+
+  private _commitInputNumber(val: number, immediate = false): void {
+    if (!this.hass || !this._config) return;
+    const send = () => {
+      if (!this.hass || !this._config) return;
+      void this.hass.callService('input_number', 'set_value', {
+        entity_id: this._config.entity,
+        value: val,
+      });
+    };
+    if (immediate) {
+      if (this._numThrottleTimer !== null) {
+        window.clearTimeout(this._numThrottleTimer);
+        this._numThrottleTimer = null;
+      }
+      send();
+      return;
+    }
+    if (this._numThrottleTimer === null) {
+      this._numThrottleTimer = window.setTimeout(() => {
+        this._numThrottleTimer = null;
+        if (this._numVal !== null) {
+          this._commitInputNumber(this._numVal, true);
+        }
+      }, 100);
+    }
+  }
+
+  private _updateInputNumberFromPointer(
+    ev: PointerEvent,
+    track: HTMLElement,
+    min: number,
+    max: number,
+    step: number,
+  ): number {
+    const rect = track.getBoundingClientRect();
+    const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) : 0;
+    const next = this._snapInputNumber(min + ratio * (max - min), min, max, step);
+    this._numVal = next;
+    return next;
+  }
+
+  private _renderInputNumberPopup() {
+    const ent = this._entity;
+    const min = Number(ent?.attributes.min ?? 0);
+    const max = Number(ent?.attributes.max ?? 100);
+    const step = Number(ent?.attributes.step ?? 1);
+    const unit = String(ent?.attributes.unit_of_measurement ?? '').trim();
+    const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
+
+    const entityVal = Number(ent?.state ?? min);
+    const currentVal =
+      this._numDragging && this._numVal !== null
+        ? this._numVal
+        : Number.isFinite(entityVal)
+          ? entityVal
+          : min;
+    const span = max > min ? max - min : 1;
+    const pct = Math.max(0, Math.min(100, ((currentVal - min) / span) * 100));
+
+    return html`
+      <div class="num-popup-body">
+        <div class="num-hero">
+          <div class="num-hero-value ${this._numDragging ? '' : 'm3e-num-anim'}">
+            ${isUnavailable ? '—' : currentVal}${unit && !isUnavailable
+              ? html`<span class="num-hero-unit">${unit}</span>`
+              : nothing}
+          </div>
+          <div class="num-hero-range">
+            ${min}${unit} – ${max}${unit} · step ${step}
+          </div>
+        </div>
+
+        <div
+          class="m3e-num-slider ${this._numDragging ? 'is-dragging' : ''} ${isUnavailable ? 'is-disabled' : ''}"
+          role="slider"
+          tabindex=${isUnavailable ? -1 : 0}
+          aria-valuemin=${min}
+          aria-valuemax=${max}
+          aria-valuenow=${currentVal}
+          @pointerdown=${(e: PointerEvent) => {
+            if (isUnavailable || e.button !== 0) return;
+            const target = e.currentTarget as HTMLElement;
+            target.setPointerCapture(e.pointerId);
+            this._numDragging = true;
+            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
+            this._commitInputNumber(next, false);
+          }}
+          @pointermove=${(e: PointerEvent) => {
+            if (!this._numDragging) return;
+            const target = e.currentTarget as HTMLElement;
+            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
+            this._commitInputNumber(next, false);
+          }}
+          @pointerup=${(e: PointerEvent) => {
+            if (!this._numDragging) return;
+            const target = e.currentTarget as HTMLElement;
+            try {
+              target.releasePointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
+            this._numDragging = false;
+            this._numVal = null;
+            this._commitInputNumber(next, true);
+          }}
+          @pointercancel=${() => {
+            this._numDragging = false;
+            this._numVal = null;
+          }}
+          @keydown=${(e: KeyboardEvent) => {
+            if (isUnavailable) return;
+            let next: number | null = null;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = currentVal + step;
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = currentVal - step;
+            else if (e.key === 'Home') next = min;
+            else if (e.key === 'End') next = max;
+            if (next !== null) {
+              e.preventDefault();
+              this._commitInputNumber(this._snapInputNumber(next, min, max, step), true);
+            }
+          }}
+        >
+          <div class="m3e-num-track-active" style="width: ${pct.toFixed(2)}%;"></div>
+          <div class="m3e-num-handle" aria-hidden="true"></div>
+          <div class="m3e-num-track-inactive">
+            <span class="m3e-num-stop" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="num-bounds">
+          <span>${min}${unit}</span>
+          <span>${max}${unit}</span>
+        </div>
+      </div>
+    `;
   }
 
   private _renderSensorPopup(icon?: string) {
@@ -3779,8 +4014,12 @@ export class M3EStatusCard extends LitElement {
                     ? this._renderPowerStripPopup()
                     : popupType === 'container'
                       ? this._renderContainerPopup(icon)
-                      : popupType === 'selector'
-                        ? this._renderSelectorPopup()
+                      : popupType === 'counter'
+                        ? this._renderCounterPopup()
+                        : popupType === 'input_number'
+                          ? this._renderInputNumberPopup()
+                          : popupType === 'selector'
+                            ? this._renderSelectorPopup()
                         : popupType === 'sensor' || popupType === 'custom'
                           ? this._renderSensorPopup(icon)
                           : popupType === 'climate'
@@ -6035,6 +6274,241 @@ export class M3EStatusCard extends LitElement {
         .c-radar-stage.is-running .c-radar-wave-svg {
           animation: none;
         }
+      }
+
+      /* --- Counter Popup (Connected M3 Button Group, No Ring) --- */
+      .counter-popup-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 24px;
+        padding: 16px 4px 10px;
+      }
+
+      .counter-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .counter-hero-value {
+        font-size: 56px;
+        line-height: 62px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface, #e3e2e9);
+      }
+
+      .counter-hero-meta {
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .counter-btn-group {
+        display: flex;
+        flex-direction: row;
+        align-items: stretch;
+        width: 100%;
+        gap: 3px;
+      }
+
+      .counter-seg-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 52px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 10px;
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast, 200ms ease),
+          border-radius var(--m3e-spring-spatial-fast, 200ms ease),
+          opacity 150ms ease;
+      }
+
+      .counter-seg-btn:first-child {
+        border-top-left-radius: 9999px;
+        border-bottom-left-radius: 9999px;
+      }
+
+      .counter-seg-btn:last-child {
+        border-top-right-radius: 9999px;
+        border-bottom-right-radius: 9999px;
+      }
+
+      .counter-seg-btn svg {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+      }
+
+      .counter-seg-btn span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .counter-seg-btn.is-primary {
+        background: var(--md-sys-color-primary-container, #284777);
+        color: var(--md-sys-color-on-primary-container, #d6e3ff);
+      }
+
+      .counter-seg-btn.is-secondary {
+        background: var(--md-sys-color-secondary-container, #3b4858);
+        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
+      }
+
+      .counter-seg-btn.is-tertiary {
+        background: var(--md-sys-color-tertiary-container, #573e5c);
+        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
+      }
+
+      .counter-seg-btn:active:not(:disabled) {
+        transform: scale(0.96);
+        border-radius: 16px;
+      }
+
+      .counter-seg-btn:disabled {
+        opacity: 0.38;
+        cursor: default;
+      }
+
+      @keyframes m3e-num-pop {
+        0% {
+          transform: translateY(6px) scale(0.92);
+          opacity: 0.55;
+        }
+        100% {
+          transform: translateY(0) scale(1);
+          opacity: 1;
+        }
+      }
+
+      .m3e-num-anim {
+        animation: m3e-num-pop 280ms var(--m3e-spring-spatial-fast, cubic-bezier(0.2, 0, 0, 1));
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .m3e-num-anim {
+          animation: none;
+        }
+      }
+
+      /* --- Input Number Popup (Native M3 Expressive Segmented Slider) --- */
+      .num-popup-body {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        padding: 16px 4px 10px;
+      }
+
+      .num-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .num-hero-value {
+        font-size: 46px;
+        line-height: 52px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface, #e3e2e9);
+      }
+
+      .num-hero-unit {
+        font-size: 22px;
+        font-weight: 500;
+        margin-left: 3px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .num-hero-range {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .m3e-num-slider {
+        position: relative;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        touch-action: pan-y;
+        user-select: none;
+        outline: none;
+      }
+
+      .m3e-num-slider.is-disabled {
+        opacity: 0.45;
+        pointer-events: none;
+      }
+
+      .m3e-num-track-active {
+        height: 16px;
+        min-width: 6px;
+        border-radius: 12px 2px 2px 12px;
+        background: var(--md-sys-color-primary, #a8c7fa);
+        transition: width 160ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3e-num-slider.is-dragging .m3e-num-track-active {
+        transition: none;
+      }
+
+      .m3e-num-handle {
+        width: 4px;
+        height: 44px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-primary, #a8c7fa);
+        flex-shrink: 0;
+        transition: width var(--m3e-spring-spatial-fast, 200ms ease);
+      }
+
+      .m3e-num-slider.is-dragging .m3e-num-handle {
+        width: 2px;
+      }
+
+      .m3e-num-track-inactive {
+        position: relative;
+        flex: 1 1 auto;
+        height: 16px;
+        min-width: 6px;
+        border-radius: 2px 12px 12px 2px;
+        background: var(--md-sys-color-secondary-container, #334a6b);
+      }
+
+      .m3e-num-stop {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        transform: translateY(-50%);
+        background: var(--md-sys-color-on-secondary-container, #d3e3fd);
+      }
+
+      .num-bounds {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        margin-top: -8px;
       }
     `,
   ];

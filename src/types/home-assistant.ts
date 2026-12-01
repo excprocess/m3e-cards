@@ -108,6 +108,8 @@ export type M3EStatusPopupType =
   | 'selector'
   | 'power_strip'
   | 'container'
+  | 'counter'
+  | 'input_number'
   | 'sensor'
   | 'climate'
   | 'remote'
