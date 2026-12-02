@@ -71,6 +71,15 @@ Before writing or modifying **any** card, popup, sheet, or control in this repos
      - **Variant B — `climate` (EXCLUSIVE to Climate `hvac_modes`):** Leading mode icon (`heat` waves, `cool` snowflake, `off` power, `auto` circled A, `fan_only` blades, `dry` droplet) + label + trailing checkmark `✓` visible ONLY on active option. Inactive: `border-radius: 16px`, neutral surface, no checkmark. Active: full pill (`calc(height / 2)`), trailing `✓`, and dynamic semantic HA climate colors (`--state-climate-*-color` mixed with `--md-sys-color-surface-container-high` / `--md-sys-color-on-surface` or `--md-sys-color-primary-container` — zero hardcoded contrast-breaking colors).
    - **Mandatory Morphing Animation:** Every selection change MUST morph `border-radius` (`16px ↔ calc(height / 2)`), `background-color`, `color`, and indicator state (`radio` dot / `✓`) synchronized with **`320ms cubic-bezier(0.2, 0, 0, 1)`**.
    - **Responsive Adaptation:** Reuses the universal mobile bottom-sheet / desktop modal shell (`m3eDialogStyles` / `openModalDialog`) so selectors scale cleanly from compact mobile viewports to desktop without clipping.
+10. **Truthful Pending Feedback via `<m3e-loading-indicator>` & `PendingActionController` (ZERO FAKE OPTIMISTIC STATE):**
+    - **NEVER** fake an optimistic ON/OFF toggle state and later revert it when a slow Zigbee/Wi-Fi/Cloud/Media/Remote integration lags.
+    - Every stateful asynchronous action (`toggle`, `turn_on`/`turn_off`, `power`, `play`/`pause`, `mute`, `shuffle`, `repeat`, `select_source`, `select_option`, `climate` mode/preset/fan/swing, `counter` step/reset, `power_strip` outlet, Docker actions) MUST use **`PendingActionController`** (`src/utils/pending-action.ts`) + **`<m3e-loading-indicator>`** (`src/components/m3e-loading-indicator.ts`, authentic M3 Expressive 7-shape morphing indicator):
+      - **Anti-flicker delay (`150ms`):** Fast local integrations (`< 150ms`) transition directly into the real state morph with zero loading flash.
+      - **Truthful confirmation:** While waiting (`150ms` → HA state change), replace the control's icon with `<m3e-loading-indicator>` (`size="20"`–`"28"`, `variant="default"` inside buttons/tiles, `variant="contained"` over surfaces) and trigger the real state-change morph ONLY when `hass.states` confirms the update.
+      - **Safety timeout (`6000ms`):** Automatically clears if the device is unreachable so indicators never stick.
+      - **Stateless actions** (`scene.turn_on`, `button.press`, `script.*`): use `triggerStateless(key, 650)` for a brief tactile confirmation pulse.
+      - **Intentional Exclusions:** NEVER show loading indicators during continuous 1:1 pointer dragging (sliders, dials, scrubbers) or rapid-fire directional remote keys (touchpad swipes, `Back`, `Home`, `Vol +`/`−`).
+      - **Hass Gate:** Always include `changedProps.has(PENDING_PROP)` in `shouldUpdate(changedProps)` on every card using `PendingActionController`.
 
 ---
 
