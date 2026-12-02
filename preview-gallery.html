@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>M3E Photo Gallery Carousel — Preview</title>
+    <style>
+      :root {
+        --ha-card-background: #17191f;
+        --ha-card-border-radius: 28px;
+        --ha-card-border-width: 0px;
+        --ha-card-box-shadow: none;
+        --md-sys-color-surface: #111318;
+        --md-sys-color-surface-container-lowest: #0b0d12;
+        --md-sys-color-surface-container-low: #191c22;
+        --md-sys-color-surface-container: #1d2026;
+        --md-sys-color-surface-container-high: #262932;
+        --md-sys-color-surface-container-highest: #323540;
+        --md-sys-color-on-surface: #e2e2e9;
+        --md-sys-color-on-surface-variant: #c4c6d0;
+        --md-sys-color-primary: #a8c7fa;
+        --md-sys-color-on-primary: #062e6f;
+        --md-sys-color-primary-container: #284777;
+        --md-sys-color-on-primary-container: #d6e3ff;
+        --md-sys-color-secondary-container: #3b4858;
+        --md-sys-color-on-secondary-container: #d7e3f7;
+        --md-sys-color-inverse-surface: #e2e2e9;
+        --md-sys-color-inverse-on-surface: #1b1b1f;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+        font-family: 'Roboto', system-ui, -apple-system, sans-serif;
+      }
+
+      .wrap {
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      h1 {
+        font-size: 18px;
+        font-weight: 500;
+        margin: 0;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+    </style>
+    <script type="module" src="./dist/m3e-cards.js"></script>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>M3E Photo Gallery Carousel — Cast &amp; The Frame Preview</h1>
+      <m3e-gallery-card id="gallery-cast"></m3e-gallery-card>
+    </div>
+
+    <script type="module">
+      await customElements.whenDefined('m3e-gallery-card');
+
+      const makeArt = (title, c1, c2, c3) =>
+        'data:image/svg+xml;utf8,' +
+        encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
+            <rect width="800" height="500" fill="url(#g)"/>
+            <circle cx="580" cy="150" r="95" fill="${c3}" opacity="0.85"/>
+            <path d="M0 370 Q200 250 420 340 T800 320 L800 500 L0 500 Z" fill="#111318" opacity="0.35"/>
+            <text x="48" y="450" fill="#ffffff" font-family="sans-serif" font-size="34" font-weight="600" opacity="0.92">${title}</text>
+          </svg>`,
+        );
+
+      const states = {
+        'sensor.art_gallery': {
+          entity_id: 'sensor.art_gallery',
+          state: '5',
+          attributes: {
+            images: [
+              { name: 'Tramonto Dolomiti', path: makeArt('Tramonto Dolomiti', '#2b1b4d', '#e06d53', '#ffd166'), content_id: 'MY-001', subfolder: 'Paesaggi' },
+              { name: 'Notte Stellata', path: makeArt('Notte Stellata', '#0d1b3e', '#264b8c', '#f4d35e'), content_id: 'SAM-042', subfolder: 'Arte' },
+              { name: 'Foresta Nordica', path: makeArt('Foresta Nordica', '#132a13', '#31572c', '#ecf39e'), content_id: 'MY-002', subfolder: 'Paesaggi' },
+              { name: 'Geometrie M3', path: makeArt('Geometrie M3', '#3d1e6d', '#8874a3', '#ff9f1c'), content_id: 'SAM-088', subfolder: 'Arte' },
+              { name: 'Costa Amalfitana', path: makeArt('Costa Amalfitana', '#005f73', '#0a9396', '#ee9b00'), content_id: 'MY-003', subfolder: 'Paesaggi' },
+            ],
+          },
+        },
+        'media_player.salotto_chromecast': {
+          entity_id: 'media_player.salotto_chromecast',
+          state: 'idle',
+          attributes: { friendly_name: 'Chromecast Salotto' },
+        },
+        'media_player.samsung_frame': {
+          entity_id: 'media_player.samsung_frame',
+          state: 'on',
+          attributes: { friendly_name: 'The Frame 55"', art_mode_status: 'on' },
+        },
+      };
+
+      const hass = {
+        language: 'it',
+        themes: { darkMode: true },
+        states,
+        callService: (domain, service, data) => {
+          console.info('callService', domain, service, data);
+          return new Promise((r) => setTimeout(r, 450));
+        },
+      };
+
+      const card = document.getElementById('gallery-cast');
+      card.setConfig({
+        type: 'custom:m3e-gallery-card',
+        title: 'Galleria Foto & Arte',
+        folder_sensor: 'sensor.art_gallery',
+        group_by_subfolder: true,
+        carousel_layout: 'multi_browse',
+        height: 230,
+        show_filename: true,
+        action_mode: 'cast',
+        target_entity: 'media_player.salotto_chromecast',
+      });
+      card.hass = hass;
+    </script>
+  </body>
+</html>
