@@ -670,8 +670,8 @@ export interface M3ETimelineCardConfig extends LovelaceCardConfig {
   icon?: string;
   /** Hours of history to show (default: 24) */
   hours_to_show?: number;
-  /** Orientation: 'horizontal' (default) or 'vertical' */
-  orientation?: 'horizontal' | 'vertical';
+  /** Compact single-row density mode (default: false) */
+  compact?: boolean;
   /** Track bar thickness in px (default: 14, range 8..24) */
   track_height?: number;
   /** Show compact time labels along the track (default: true) */

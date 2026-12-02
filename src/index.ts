@@ -529,7 +529,7 @@ registerCard({
   type: 'm3e-timeline-card',
   name: 'Timeline Track',
   description:
-    'Material 3 Expressive vertical segmented timeline track with separated capsule pills, guaranteed micro-pulse dots, and interactive scrubber tooltip.',
+    'Material 3 Expressive horizontal segmented timeline track with separated capsule pills, guaranteed micro-pulse dots, compact mode, and interactive scrubber tooltip.',
   preview: true,
   getEntitySuggestion: (_hass, entityId) => {
     const dom = getDomain(entityId);

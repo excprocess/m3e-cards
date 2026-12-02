@@ -57,6 +57,7 @@ export class M3ETimelineCard extends LitElement {
       type: 'custom:m3e-timeline-card',
       entity: entity ?? 'binary_sensor.motion',
       hours_to_show: 24,
+      compact: false,
       track_height: 14,
       show_time_axis: true,
       show_legend: true,
@@ -75,6 +76,7 @@ export class M3ETimelineCard extends LitElement {
     }
     this._config = {
       hours_to_show: 24,
+      compact: false,
       track_height: 14,
       show_time_axis: true,
       show_legend: true,
@@ -85,11 +87,16 @@ export class M3ETimelineCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return 4;
+    return this._config?.compact ? 1 : 2;
   }
 
   public getGridOptions() {
-    return { columns: 4, min_columns: 3, rows: 4, min_rows: 3 };
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: 'auto' as const,
+      min_rows: this._config?.compact ? 1 : 2,
+    };
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
@@ -173,6 +180,7 @@ export class M3ETimelineCard extends LitElement {
     const ent = this._entity;
     const isIt = this._isIt;
     const isActive = this._isEntityActive(ent);
+    const compact = this._config.compact === true;
     const title = resolveEntityName(this.hass, ent, this._config.name) || this._config.entity;
     const formattedState =
       this.hass && ent && typeof this.hass.formatEntityState === 'function'
@@ -186,10 +194,13 @@ export class M3ETimelineCard extends LitElement {
       ? `${formattedState} · ${activeDur} ${isIt ? 'attivo' : 'active'}`
       : formattedState;
     const clickable = (this._config.tap_action ?? 'more-info') !== 'none';
+    const trackThickness = compact
+      ? Math.min(Number(this._config.track_height) || 10, 12)
+      : Number(this._config.track_height) || 14;
 
     return html`
       <ha-card
-        class="timeline-card is-vertical ${this._config.transparent ? 'is-transparent' : ''} ${this._pressed ? 'is-pressed' : ''}"
+        class="timeline-card is-horizontal ${compact ? 'is-compact' : ''} ${this._config.transparent ? 'is-transparent' : ''} ${this._pressed ? 'is-pressed' : ''}"
       >
         <div
           class="card-header ${clickable ? 'is-clickable' : ''}"
@@ -219,8 +230,25 @@ export class M3ETimelineCard extends LitElement {
 
           <div class="title-col">
             <span class="card-title">${title}</span>
-            <span class="card-sub">${subtitle}</span>
+            ${!compact ? html`<span class="card-sub">${subtitle}</span>` : nothing}
           </div>
+
+          ${compact
+            ? html`<span class="compact-state">${subtitle}</span>`
+            : this._config.show_legend !== false
+              ? html`
+                  <div class="legend-pills" aria-hidden="true">
+                    <span class="legend-item">
+                      <span class="legend-dot is-active"></span>
+                      <span>On</span>
+                    </span>
+                    <span class="legend-item">
+                      <span class="legend-dot is-inactive"></span>
+                      <span>Off</span>
+                    </span>
+                  </div>
+                `
+              : nothing}
         </div>
 
         <div class="track-wrap">
@@ -228,9 +256,10 @@ export class M3ETimelineCard extends LitElement {
             .hass=${this.hass}
             .entityId=${this._config.entity}
             .hoursToShow=${Number(this._config.hours_to_show) || 24}
-            .orientation=${'vertical'}
-            .trackHeight=${Number(this._config.track_height) || 14}
+            .orientation=${'horizontal'}
+            .trackHeight=${trackThickness}
             .showTimeAxis=${this._config.show_time_axis !== false}
+            .compact=${compact}
             .activeStates=${this._parseActiveStates()}
             @m3e-timeline-summary=${this._onSummary}
           ></m3e-timeline-track>
@@ -256,6 +285,39 @@ export class M3ETimelineCard extends LitElement {
         overflow: visible;
         height: 100%;
         box-sizing: border-box;
+      }
+
+      ha-card.timeline-card.is-compact {
+        gap: 9px;
+        padding: 10px 14px 11px;
+      }
+
+      ha-card.timeline-card.is-compact .card-header {
+        gap: 9px;
+      }
+
+      ha-card.timeline-card.is-compact .icon-badge {
+        width: 30px;
+        height: 30px;
+      }
+
+      ha-card.timeline-card.is-compact .icon-badge ha-icon,
+      ha-card.timeline-card.is-compact .icon-badge ha-state-icon {
+        --mdc-icon-size: 17px;
+      }
+
+      ha-card.timeline-card.is-compact .card-title {
+        font-size: 14px;
+        line-height: 18px;
+      }
+
+      .compact-state {
+        flex-shrink: 0;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
 
       ha-card.timeline-card.is-transparent {
