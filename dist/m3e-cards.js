@@ -21142,7 +21142,22 @@ let tt = class extends R {
         @touchmove=${(c) => Mt(c, this._dialogEl)}
       >
         ${this._popupOpen && o ? d`
-              <div class="m3e-dialog-surface gallery-dialog-surface">
+              <div
+                class="m3e-dialog-surface gallery-dialog-surface"
+                @pointerdown=${(c) => {
+      c.target?.closest("button") || (this._swipeStartX = c.clientX);
+    }}
+                @pointerup=${(c) => {
+      if (this._swipeStartX !== null) {
+        const h = c.clientX - this._swipeStartX;
+        this._swipeStartX = null, Math.abs(h) > 48 && this._stepPreview(h < 0 ? 1 : -1);
+      }
+    }}
+              >
+                <div class="preview-stage">
+                  <img class="preview-img" src=${o.path} alt=${o.name} />
+                </div>
+
                 <header class="popup-header">
                   <button
                     type="button"
@@ -21183,42 +21198,30 @@ let tt = class extends R {
                       ` : d`<span class="header-spacer"></span>`}
                 </header>
 
-                <div
-                  class="preview-stage"
-                  @pointerdown=${(c) => {
-      this._swipeStartX = c.clientX;
-    }}
-                  @pointerup=${(c) => {
-      if (this._swipeStartX !== null) {
-        const h = c.clientX - this._swipeStartX;
-        this._swipeStartX = null, Math.abs(h) > 48 && this._stepPreview(h < 0 ? 1 : -1);
-      }
-    }}
-                >
-                  <img class="preview-img" src=${o.path} alt=${o.name} />
-                </div>
-
-                ${this._toastMsg ? d`<div class="popup-toast" role="status">${this._toastMsg}</div>` : g}
-
-                ${n !== "none" ? d`
-                      <div class="popup-cta-row">
-                        <button
-                          type="button"
-                          class="m3-filled-btn"
-                          ?disabled=${this._pending.isBusy("cta")}
-                          @click=${() => this._executePrimaryAction(o)}
-                        >
-                          ${this._pending.isPending("cta") ? d`<m3e-loading-indicator size="20"></m3e-loading-indicator>` : d`
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path
-                                    fill="currentColor"
-                                    d=${n === "frame_upload" ? "M9 16h6v-6h4l-7-7-7 7h4v6Zm-4 2h14v2H5v-2Z" : "M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"}
-                                  />
-                                </svg>
-                              `}
-                          <span>${this._resolveActionLabel(o)}</span>
-                        </button>
-                      </div>
+                ${this._toastMsg || n !== "none" ? d`
+                      <footer class="popup-footer">
+                        ${this._toastMsg ? d`<div class="popup-toast" role="status">${this._toastMsg}</div>` : g}
+                        ${n !== "none" ? d`
+                              <div class="popup-cta-row">
+                                <button
+                                  type="button"
+                                  class="m3-filled-btn"
+                                  ?disabled=${this._pending.isBusy("cta")}
+                                  @click=${() => this._executePrimaryAction(o)}
+                                >
+                                  ${this._pending.isPending("cta") ? d`<m3e-loading-indicator size="20"></m3e-loading-indicator>` : d`
+                                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                                          <path
+                                            fill="currentColor"
+                                            d=${n === "frame_upload" ? "M9 16h6v-6h4l-7-7-7 7h4v6Zm-4 2h14v2H5v-2Z" : "M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"}
+                                          />
+                                        </svg>
+                                      `}
+                                  <span>${this._resolveActionLabel(o)}</span>
+                                </button>
+                              </div>
+                            ` : g}
+                      </footer>
                     ` : g}
               </div>
 
@@ -21469,28 +21472,64 @@ tt.styles = [
       /* =====================================================================
          FULLSCREEN PREVIEW POPUP (Universal M3E Dialog Shell)
          ===================================================================== */
-      .gallery-dialog-surface {
+      .m3e-dialog-surface.gallery-dialog-surface {
+        position: relative;
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 18px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        justify-content: space-between;
+        gap: 0;
+        padding: 0;
+        overflow: hidden;
         max-width: 560px;
         width: 100%;
+        height: min(76dvh, 620px);
+        min-height: 420px;
+        background: #0c0e13;
+        touch-action: pan-y;
+      }
+
+      .preview-stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        z-index: 0;
+      }
+
+      .preview-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
 
       .popup-header {
+        position: relative;
+        z-index: 2;
         display: flex;
         align-items: center;
         gap: 10px;
+        padding: 16px 16px 30px;
+        background: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.54) 0%,
+          rgba(0, 0, 0, 0.22) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
       }
 
       .icon-btn {
+        pointer-events: auto;
         width: 42px;
         height: 42px;
         border: 0;
         border-radius: 50%;
-        background: var(--md-sys-color-surface-container-high, #262932);
-        color: var(--md-sys-color-on-surface, #e2e2e9);
+        background: rgba(18, 20, 24, 0.5);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
         display: grid;
         place-items: center;
         cursor: pointer;
@@ -21526,7 +21565,8 @@ tt.styles = [
       .popup-title {
         font-size: 16px;
         font-weight: 600;
-        color: var(--md-sys-color-on-surface, #e2e2e9);
+        color: #ffffff;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -21534,31 +21574,26 @@ tt.styles = [
 
       .popup-sub {
         font-size: 12.5px;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        color: rgba(255, 255, 255, 0.85);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
         font-variant-numeric: tabular-nums;
       }
 
-      .preview-stage {
+      .popup-footer {
         position: relative;
-        margin-inline: -18px;
-        width: calc(100% + 36px);
-        min-height: 260px;
-        max-height: 66dvh;
-        border-radius: 0;
-        overflow: hidden;
-        background: var(--md-sys-color-surface-container-lowest, #0c0e13);
+        z-index: 2;
         display: flex;
+        flex-direction: column;
         align-items: center;
-        justify-content: center;
-        touch-action: pan-y;
-      }
-
-      .preview-img {
-        width: 100%;
-        height: 100%;
-        max-height: 66dvh;
-        object-fit: cover;
-        display: block;
+        gap: 10px;
+        padding: 32px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.58) 0%,
+          rgba(0, 0, 0, 0.24) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
       }
 
       .popup-toast {
@@ -21579,12 +21614,14 @@ tt.styles = [
       }
 
       .m3-filled-btn {
+        pointer-events: auto;
         height: 48px;
         padding: 0 24px;
         border: 0;
         border-radius: 24px;
         background: var(--md-sys-color-primary, #a8c7fa);
         color: var(--md-sys-color-on-primary, #062e6f);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
         font: inherit;
         font-size: 14px;
         font-weight: 500;
@@ -21670,6 +21707,12 @@ tt.styles = [
       }
 
       @media (max-width: 600px) {
+        .m3e-dialog-surface.gallery-dialog-surface {
+          padding: 0;
+          max-width: 100%;
+          height: min(78dvh, 640px);
+        }
+
         .sub-sheet {
           max-width: 100%;
         }
