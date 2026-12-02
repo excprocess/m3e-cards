@@ -147,6 +147,7 @@ export class M3eTimerCard extends LitElement {
   @state() private _isClosing = false;
   @state() private _popupMode: 'edit' | 'create' = 'edit';
   @state() private _popupTimer: ResolvedTimer | null = null;
+  @state() private _confirmDeleteId: string | null = null;
   @state() private _editName = '';
   @state() private _editIcon = 'mdi:timer-outline';
   @state() private _editRestore = true;
@@ -272,6 +273,7 @@ export class M3eTimerCard extends LitElement {
       changedProps.has('_isClosing') ||
       changedProps.has('_popupMode') ||
       changedProps.has('_popupTimer') ||
+      changedProps.has('_confirmDeleteId') ||
       changedProps.has('_editName') ||
       changedProps.has('_editIcon') ||
       changedProps.has('_editRestore') ||
@@ -819,7 +821,7 @@ export class M3eTimerCard extends LitElement {
       return;
     }
 
-    // 3. Native Home Assistant `timer.*`
+    // 3. Native Home Assistant `timer.*`: Play / Pause on primary button!
     if (this._isRingingId(timer.id)) {
       const next = { ...this._ringingIds };
       delete next[timer.id];
@@ -829,9 +831,46 @@ export class M3eTimerCard extends LitElement {
 
     this._pending.start(`primary:${timer.id}`, timer.state);
     if (timer.state === 'active') {
-      await this.hass.callService('timer', 'cancel', { entity_id: timer.entityId });
+      await this.hass.callService('timer', 'pause', { entity_id: timer.entityId });
     } else {
       await this.hass.callService('timer', 'start', { entity_id: timer.entityId });
+    }
+  }
+
+  private async _handleResetAction(e: Event, timer: ResolvedTimer): Promise<void> {
+    e.stopPropagation();
+    if (!this.hass || !timer.nativeControllable) return;
+    this._pending.start(`reset:${timer.id}`, timer.state);
+    await this.hass.callService('timer', 'cancel', { entity_id: timer.entityId });
+  }
+
+  private async _handleDeleteTimer(timer: ResolvedTimer): Promise<void> {
+    if (!this.hass) return;
+    if (this._confirmDeleteId !== timer.id) {
+      this._confirmDeleteId = timer.id;
+      return;
+    }
+    this._saving = true;
+    try {
+      if (timer.source === 'google_home' && timer.canDeleteNative && timer.rawTimerId) {
+        await this.hass.callService('google_home', 'delete_timer', {
+          entity_id: timer.entityId,
+          timer_id: timer.rawTimerId,
+        });
+      } else if (timer.nativeControllable && this.hass.callWS) {
+        if (timer.state === 'active' || timer.state === 'paused') {
+          await this.hass.callService('timer', 'cancel', { entity_id: timer.entityId });
+        }
+        const helperId = timer.entityId.replace(/^timer\./, '');
+        await this.hass.callWS({
+          type: 'timer/delete',
+          timer_id: helperId,
+        });
+      }
+      this._confirmDeleteId = null;
+      this._closePopup();
+    } finally {
+      this._saving = false;
     }
   }
 
@@ -841,6 +880,7 @@ export class M3eTimerCard extends LitElement {
   private _seedPopup(mode: 'edit' | 'create', timer?: ResolvedTimer | null): void {
     this._popupMode = mode;
     this._popupTimer = timer ?? null;
+    this._confirmDeleteId = null;
     this._durationDirty = false;
     if (mode === 'create' || !timer) {
       this._editName = '';
@@ -1166,21 +1206,15 @@ export class M3eTimerCard extends LitElement {
     if (isUnavailable) {
       footerText = it ? 'Entità offline' : 'Entity offline';
     } else if (isRinging) {
-      footerText = it
-        ? `${sourceTag}Completato`
-        : `${sourceTag}Completed`;
+      footerText = it ? `${sourceTag}Completato` : `${sourceTag}Completed`;
     } else if (isActive && timer.finishesAtMs !== null) {
       footerText = it
-        ? `${sourceTag}Fine ${this._formatFinishTime(timer.finishesAtMs)} · ${formatSeconds(timer.durationSec)}`
-        : `${sourceTag}Ends ${this._formatFinishTime(timer.finishesAtMs)} · ${formatSeconds(timer.durationSec)}`;
+        ? `${sourceTag}Termina alle ${this._formatFinishTime(timer.finishesAtMs)}`
+        : `${sourceTag}Ends ${this._formatFinishTime(timer.finishesAtMs)}`;
     } else if (isPaused) {
-      footerText = it
-        ? `${sourceTag}In pausa · ${formatSeconds(timer.durationSec)}`
-        : `${sourceTag}Paused · ${formatSeconds(timer.durationSec)}`;
+      footerText = it ? `${sourceTag}In pausa` : `${sourceTag}Paused`;
     } else {
-      footerText = it
-        ? `${sourceTag}Durata · ${formatSeconds(timer.durationSec)}`
-        : `${sourceTag}Preset · ${formatSeconds(timer.durationSec)}`;
+      footerText = timer.timerName ? timer.deviceName : it ? 'Pronto' : 'Ready';
     }
 
     const useGoogleDelete = timer.source === 'google_home' && timer.canDeleteNative;
@@ -1192,7 +1226,7 @@ export class M3eTimerCard extends LitElement {
         : isRinging
           ? 'mdi:stop'
           : isActive
-            ? 'mdi:close'
+            ? 'mdi:pause'
             : 'mdi:play';
     const actionLabel = useCustom
       ? this._config?.custom_action_label || (it ? 'Ferma' : 'Stop')
@@ -1206,12 +1240,17 @@ export class M3eTimerCard extends LitElement {
             : 'Stop'
           : isActive
             ? it
-              ? 'Annulla'
-              : 'Cancel'
-            : it
-              ? 'Avvia'
-              : 'Start';
+              ? 'Pausa'
+              : 'Pause'
+            : isPaused
+              ? it
+                ? 'Riprendi'
+                : 'Resume'
+              : it
+                ? 'Avvia'
+                : 'Start';
 
+    const showResetMini = timer.nativeControllable && (isActive || isPaused);
     const isPending = this._pending.isPending(`primary:${timer.id}`);
 
     const cardClasses = {
@@ -1278,18 +1317,33 @@ export class M3eTimerCard extends LitElement {
 
             ${canAct
               ? html`
-                  <button
-                    type="button"
-                    class="action-btn ${isActive || useGoogleDelete ? 'is-pill' : 'is-squircle'}"
-                    ?disabled=${isUnavailable}
-                    aria-label=${actionLabel}
-                    @click=${(e: Event) => this._handlePrimaryAction(e, timer)}
-                  >
-                    ${isPending
-                      ? html`<m3e-loading-indicator size="22" variant="default"></m3e-loading-indicator>`
-                      : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
-                    <span class="action-label">${actionLabel}</span>
-                  </button>
+                  <div class="action-cluster">
+                    <button
+                      type="button"
+                      class="action-btn ${isActive || useGoogleDelete ? 'is-pill' : 'is-squircle'}"
+                      ?disabled=${isUnavailable}
+                      aria-label=${actionLabel}
+                      @click=${(e: Event) => this._handlePrimaryAction(e, timer)}
+                    >
+                      ${isPending
+                        ? html`<m3e-loading-indicator size="22" variant="default"></m3e-loading-indicator>`
+                        : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
+                      <span class="action-label">${actionLabel}</span>
+                    </button>
+                    ${showResetMini
+                      ? html`
+                          <button
+                            type="button"
+                            class="reset-mini-btn"
+                            title=${it ? 'Ripristina' : 'Reset'}
+                            aria-label=${it ? 'Ripristina' : 'Reset'}
+                            @click=${(e: Event) => this._handleResetAction(e, timer)}
+                          >
+                            <ha-icon icon="mdi:restart"></ha-icon>
+                          </button>
+                        `
+                      : nothing}
+                  </div>
                 `
               : nothing}
           </div>
@@ -1302,21 +1356,12 @@ export class M3eTimerCard extends LitElement {
 
   private _renderAddSlide(it: boolean) {
     return html`
-      <div class="carousel-slide is-half">
-        <ha-card
-          class="timer-root add-timer-card ${this._pressedId === '__add__' ? 'is-pressed' : ''}"
-          role="button"
-          tabindex="0"
+      <div class="carousel-slide is-add-slot">
+        <button
+          type="button"
+          class="transparent-add-btn"
+          title=${it ? 'Crea nuovo timer' : 'Create new timer'}
           aria-label=${it ? 'Crea nuovo timer' : 'Create new timer'}
-          @pointerdown=${() => {
-            this._pressedId = '__add__';
-          }}
-          @pointerup=${() => {
-            this._pressedId = null;
-          }}
-          @pointerleave=${() => {
-            this._pressedId = null;
-          }}
           @click=${(e: MouseEvent) => {
             if (this._dragMoved) {
               this._dragMoved = false;
@@ -1326,15 +1371,10 @@ export class M3eTimerCard extends LitElement {
             void this._openPopup('create', null, rect);
           }}
         >
-          <div class="state-layer" aria-hidden="true"></div>
-          <div class="add-card-inner">
-            <span class="add-fab-circle">
-              <ha-icon icon="mdi:plus"></ha-icon>
-            </span>
-            <span class="add-title">${it ? 'Nuovo timer' : 'New timer'}</span>
-            <span class="add-sub">${it ? 'Helper nativo HA' : 'Native HA helper'}</span>
-          </div>
-        </ha-card>
+          <span class="add-fab-circle">
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </span>
+        </button>
       </div>
     `;
   }
@@ -1440,19 +1480,7 @@ export class M3eTimerCard extends LitElement {
               <span class="sheet-subtitle">${popupSub}</span>
             </div>
 
-            ${!isCreate
-              ? html`
-                  <button
-                    type="button"
-                    class="icon-circle-btn tonal"
-                    title=${it ? 'Crea nuovo timer' : 'Create new timer'}
-                    aria-label=${it ? 'Crea nuovo timer' : 'Create new timer'}
-                    @click=${() => this._seedPopup('create', null)}
-                  >
-                    <ha-icon icon="mdi:plus"></ha-icon>
-                  </button>
-                `
-              : html`<span class="header-spacer"></span>`}
+            <span class="header-spacer"></span>
           </header>
 
           <!-- Live Ring + M3E Shape-Coded Transport (Edit Mode) -->
@@ -1506,7 +1534,7 @@ export class M3eTimerCard extends LitElement {
                       @click=${() => this._handlePopupCancel()}
                     >
                       <ha-icon icon="mdi:restart"></ha-icon>
-                      <span>${it ? 'Annulla' : 'Cancel'}</span>
+                      <span>${it ? 'Ripristina' : 'Reset'}</span>
                     </button>
                   </div>
                 </div>
@@ -1667,6 +1695,23 @@ export class M3eTimerCard extends LitElement {
               : html`
                   <button
                     type="button"
+                    class="m3-squircle-btn is-danger footer-secondary"
+                    ?disabled=${this._saving}
+                    @click=${() => timer && this._handleDeleteTimer(timer)}
+                  >
+                    <ha-icon icon="mdi:delete-outline"></ha-icon>
+                    <span>
+                      ${this._confirmDeleteId === timer?.id
+                        ? it
+                          ? 'Conferma'
+                          : 'Confirm'
+                        : it
+                          ? 'Elimina'
+                          : 'Delete'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
                     class="m3-pill-btn is-primary footer-primary"
                     ?disabled=${this._saving}
                     @click=${() => this._handleSaveHelper(false)}
@@ -1700,7 +1745,7 @@ export class M3eTimerCard extends LitElement {
         ${count === 0
           ? html`${this._renderEmptySlide(it)}${this._renderAddSlide(it)}`
           : count === 1
-            ? this._renderTimerTile(timers[0], true)
+            ? html`${this._renderTimerTile(timers[0], true)}${this._renderAddSlide(it)}`
             : html`
                 ${timers.map((t) => this._renderTimerTile(t, false))}
                 ${this._renderAddSlide(it)}
@@ -1749,12 +1794,40 @@ export class M3eTimerCard extends LitElement {
       }
 
       .carousel-slide.is-full {
-        width: 100%;
+        flex: 1 1 auto;
+        min-width: 0;
       }
 
       .carousel-slide.is-half {
         width: calc(50% - 5px);
         min-width: 220px;
+      }
+
+      .carousel-slide.is-add-slot {
+        width: 58px;
+        flex: 0 0 58px;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .transparent-add-btn {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 120px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .transparent-add-btn:active .add-fab-circle {
+        border-radius: 9999px;
+        transform: scale(0.9);
       }
 
       @media (max-width: 520px) {
@@ -2014,6 +2087,42 @@ export class M3eTimerCard extends LitElement {
       .action-btn:disabled {
         opacity: 0.38;
         cursor: not-allowed;
+      }
+
+      .action-cluster {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .reset-mini-btn {
+        appearance: none;
+        border: 0;
+        width: 38px;
+        height: 64px;
+        border-radius: 16px;
+        background: color-mix(in srgb, currentColor 12%, transparent);
+        color: inherit;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius var(--m3e-spring-spatial-fast);
+      }
+
+      .reset-mini-btn:active {
+        transform: scale(0.92);
+        border-radius: 10px;
+      }
+
+      .reset-mini-btn ha-icon {
+        --mdc-icon-size: 20px;
+      }
+
+      .m3-squircle-btn.is-danger {
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
       }
 
       .action-label {

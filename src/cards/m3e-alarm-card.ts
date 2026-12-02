@@ -25,14 +25,23 @@ interface ResolvedAlarm {
   snoozed: boolean;
 }
 
-function isAlexaAlarmSensor(entity: HassEntity): boolean {
+function isAlexaAlarmSensor(entity: HassEntity, hass?: HomeAssistant): boolean {
   const id = entity.entity_id.toLowerCase();
+  if (!id.startsWith('sensor.')) return false;
   const attrs = entity.attributes;
-  return (
-    id.startsWith('sensor.') &&
-    (id.endsWith('_next_alarm') ||
-      (id.includes('alarm') && (attrs.sorted_all !== undefined || attrs.sorted_active !== undefined)))
-  );
+  // Exclude Android Companion App / WearOS next_alarm sensors
+  if ('Package' in attrs || 'Time in Milliseconds' in attrs || 'Local Time' in attrs) {
+    return false;
+  }
+  if (attrs.sorted_all !== undefined || attrs.sorted_active !== undefined) {
+    return id.includes('alarm');
+  }
+  // Allow unavailable/unknown AMP *_next_alarm sensors ONLY if a sibling media_player.* exists
+  if (id.endsWith('_next_alarm') && hass) {
+    const slug = id.slice('sensor.'.length, -'_next_alarm'.length);
+    return Boolean(hass.states[`media_player.${slug}`]);
+  }
+  return false;
 }
 
 function resolveMediaPlayerId(hass: HomeAssistant, sensorId: string): string {
@@ -113,7 +122,10 @@ export class M3EAlarmCard extends LitElement {
   @state() private _confirmDeleteId: string | null = null;
   @state() private _createHour = 7;
   @state() private _createMinute = 30;
-  @state() private _createLabel = '';
+  @state() private _createDays: string[] = [];
+  @state() private _createAlarmType: 'default' | 'music' = 'default';
+  @state() private _createMusicProvider = '';
+  @state() private _createMusicEntity = '';
   @state() private _createTargetPlayer = '';
   @state() private _saving = false;
 
@@ -194,7 +206,7 @@ export class M3EAlarmCard extends LitElement {
     }
     if (this._config.auto_detect) {
       for (const [id, ent] of Object.entries(hass.states)) {
-        if (isAlexaAlarmSensor(ent)) ids.add(id);
+        if (isAlexaAlarmSensor(ent, hass)) ids.add(id);
       }
     }
     return Array.from(ids);
@@ -206,9 +218,9 @@ export class M3EAlarmCard extends LitElement {
     const seen = new Map<string, string>();
     for (const sid of sensors) {
       const ent = this.hass.states[sid];
-      if (!ent) continue;
+      if (!ent || !isAlexaAlarmSensor(ent, this.hass)) continue;
       const mpId = resolveMediaPlayerId(this.hass, sid);
-      if (!seen.has(mpId)) {
+      if (this.hass.states[mpId] && !seen.has(mpId)) {
         seen.set(mpId, cleanAlarmDeviceName(ent));
       }
     }
@@ -226,7 +238,10 @@ export class M3EAlarmCard extends LitElement {
       changedProps.has('_confirmDeleteId') ||
       changedProps.has('_createHour') ||
       changedProps.has('_createMinute') ||
-      changedProps.has('_createLabel') ||
+      changedProps.has('_createDays') ||
+      changedProps.has('_createAlarmType') ||
+      changedProps.has('_createMusicProvider') ||
+      changedProps.has('_createMusicEntity') ||
       changedProps.has('_createTargetPlayer') ||
       changedProps.has('_saving') ||
       changedProps.has(PENDING_PROP)
@@ -388,6 +403,20 @@ export class M3EAlarmCard extends LitElement {
     }
   }
 
+  private _toggleCreateDay(day: string): void {
+    const presets = new Set(['everyday', 'weekdays', 'weekends', 'today', 'tomorrow']);
+    if (presets.has(day)) {
+      this._createDays = this._createDays.includes(day) ? [] : [day];
+      return;
+    }
+    const base = this._createDays.filter((d) => !presets.has(d));
+    if (base.includes(day)) {
+      this._createDays = base.filter((d) => d !== day);
+    } else {
+      this._createDays = [...base, day];
+    }
+  }
+
   private async _createAlarm(): Promise<void> {
     if (!this.hass || this._saving) return;
     const target = this._createTargetPlayer || this._getAlexaPlayers()[0]?.entityId;
@@ -398,8 +427,17 @@ export class M3EAlarmCard extends LitElement {
       entity_id: target,
       time: timeStr,
     };
-    if (this._createLabel.trim()) {
-      payload.label = this._createLabel.trim();
+    if (this._createDays.length > 0) {
+      payload.days = [...this._createDays];
+    }
+    if (this._createAlarmType === 'music') {
+      payload.alarm_type = 'music';
+      if (this._createMusicProvider.trim()) {
+        payload.music_provider = this._createMusicProvider.trim();
+      }
+      if (this._createMusicEntity.trim()) {
+        payload.music_entity = this._createMusicEntity.trim();
+      }
     }
     this._saving = true;
     try {
@@ -432,7 +470,10 @@ export class M3EAlarmCard extends LitElement {
     if (mode === 'create') {
       const players = this._getAlexaPlayers();
       this._createTargetPlayer = alarm?.mediaPlayerId || players[0]?.entityId || '';
-      this._createLabel = '';
+      this._createDays = [];
+      this._createAlarmType = 'default';
+      this._createMusicProvider = '';
+      this._createMusicEntity = '';
     }
     this._popupOpen = true;
     this._isClosing = false;
@@ -593,7 +634,9 @@ export class M3EAlarmCard extends LitElement {
             </button>
           </div>
 
-          <div class="footer">${alarm.deviceName}</div>
+          <div class="footer">
+            ${alarm.label ? alarm.deviceName : 'Alexa'}
+          </div>
         </ha-card>
       </div>
     `;
@@ -601,21 +644,12 @@ export class M3EAlarmCard extends LitElement {
 
   private _renderAddSlide(it: boolean) {
     return html`
-      <div class="carousel-slide is-half">
-        <ha-card
-          class="alarm-root add-alarm-card ${this._pressedId === '__add__' ? 'is-pressed' : ''}"
-          role="button"
-          tabindex="0"
+      <div class="carousel-slide is-add-slot">
+        <button
+          type="button"
+          class="transparent-add-btn"
+          title=${it ? 'Nuova sveglia Alexa' : 'New Alexa alarm'}
           aria-label=${it ? 'Nuova sveglia Alexa' : 'New Alexa alarm'}
-          @pointerdown=${() => {
-            this._pressedId = '__add__';
-          }}
-          @pointerup=${() => {
-            this._pressedId = null;
-          }}
-          @pointerleave=${() => {
-            this._pressedId = null;
-          }}
           @click=${(e: MouseEvent) => {
             if (this._dragMoved) {
               this._dragMoved = false;
@@ -625,15 +659,10 @@ export class M3EAlarmCard extends LitElement {
             void this._openPopup('create', null, rect);
           }}
         >
-          <div class="state-layer" aria-hidden="true"></div>
-          <div class="add-card-inner">
-            <span class="add-fab-circle">
-              <ha-icon icon="mdi:alarm-plus"></ha-icon>
-            </span>
-            <span class="add-title">${it ? 'Nuova sveglia' : 'New alarm'}</span>
-            <span class="add-sub">Alexa Media Player</span>
-          </div>
-        </ha-card>
+          <span class="add-fab-circle">
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </span>
+        </button>
       </div>
     `;
   }
@@ -710,22 +739,7 @@ export class M3EAlarmCard extends LitElement {
               </span>
             </div>
 
-            ${!isCreate
-              ? html`
-                  <button
-                    type="button"
-                    class="icon-circle-btn tonal"
-                    title=${it ? 'Nuova sveglia' : 'New alarm'}
-                    aria-label=${it ? 'Nuova sveglia' : 'New alarm'}
-                    @click=${() => {
-                      this._popupMode = 'create';
-                      this._createTargetPlayer = alarm?.mediaPlayerId || players[0]?.entityId || '';
-                    }}
-                  >
-                    <ha-icon icon="mdi:plus"></ha-icon>
-                  </button>
-                `
-              : html`<span class="header-spacer"></span>`}
+            <span class="header-spacer"></span>
           </header>
 
           ${isCreate
@@ -803,18 +817,59 @@ export class M3EAlarmCard extends LitElement {
                 </div>
 
                 <div class="settings-card">
-                  <label class="field-row">
-                    <span class="field-label">${it ? 'Etichetta (opzionale)' : 'Label (optional)'}</span>
-                    <input
-                      type="text"
-                      class="m3-input"
-                      .value=${this._createLabel}
-                      placeholder=${it ? 'Es. Lavoro, Palestra...' : 'e.g. Work, Gym...'}
-                      @input=${(e: InputEvent) => {
-                        this._createLabel = (e.target as HTMLInputElement).value;
-                      }}
-                    />
-                  </label>
+                  <div class="field-row">
+                    <span class="field-label">${it ? 'Ripetizione' : 'Repeat'}</span>
+                    <div class="device-chips">
+                      ${(
+                        [
+                          { id: '', label: it ? 'Una volta' : 'Once' },
+                          { id: 'everyday', label: it ? 'Ogni giorno' : 'Every day' },
+                          { id: 'weekdays', label: it ? 'Lun–Ven' : 'Weekdays' },
+                          { id: 'weekends', label: it ? 'Weekend' : 'Weekends' },
+                        ] as const
+                      ).map((preset) => {
+                        const selected =
+                          preset.id === ''
+                            ? this._createDays.length === 0
+                            : this._createDays.includes(preset.id);
+                        return html`
+                          <button
+                            type="button"
+                            class="device-chip ${selected ? 'is-selected' : ''}"
+                            @click=${() => {
+                              this._createDays = preset.id ? [preset.id] : [];
+                            }}
+                          >
+                            ${preset.label}
+                          </button>
+                        `;
+                      })}
+                    </div>
+                    <div class="weekday-row">
+                      ${(
+                        [
+                          { id: 'mon', it: 'L', en: 'M' },
+                          { id: 'tue', it: 'M', en: 'T' },
+                          { id: 'wed', it: 'M', en: 'W' },
+                          { id: 'thu', it: 'G', en: 'T' },
+                          { id: 'fri', it: 'V', en: 'F' },
+                          { id: 'sat', it: 'S', en: 'S' },
+                          { id: 'sun', it: 'D', en: 'S' },
+                        ] as const
+                      ).map((d) => {
+                        const active = this._createDays.includes(d.id);
+                        return html`
+                          <button
+                            type="button"
+                            class="day-circle ${active ? 'is-selected' : ''}"
+                            @click=${() => this._toggleCreateDay(d.id)}
+                          >
+                            ${it ? d.it : d.en}
+                          </button>
+                        `;
+                      })}
+                    </div>
+                  </div>
 
                   ${players.length > 0
                     ? html`
@@ -836,6 +891,59 @@ export class M3EAlarmCard extends LitElement {
                             )}
                           </div>
                         </div>
+                      `
+                    : nothing}
+
+                  <div class="field-row">
+                    <span class="field-label">${it ? 'Tipo sveglia' : 'Alarm type'}</span>
+                    <div class="device-chips">
+                      <button
+                        type="button"
+                        class="device-chip ${this._createAlarmType === 'default' ? 'is-selected' : ''}"
+                        @click=${() => {
+                          this._createAlarmType = 'default';
+                        }}
+                      >
+                        ${it ? 'Predefinita' : 'Default'}
+                      </button>
+                      <button
+                        type="button"
+                        class="device-chip ${this._createAlarmType === 'music' ? 'is-selected' : ''}"
+                        @click=${() => {
+                          this._createAlarmType = 'music';
+                        }}
+                      >
+                        ${it ? 'Musica' : 'Music'}
+                      </button>
+                    </div>
+                  </div>
+
+                  ${this._createAlarmType === 'music'
+                    ? html`
+                        <label class="field-row">
+                          <span class="field-label">${it ? 'Provider musicale' : 'Music provider'}</span>
+                          <input
+                            type="text"
+                            class="m3-input"
+                            .value=${this._createMusicProvider}
+                            placeholder="Spotify, Amazon Music, TuneIn..."
+                            @input=${(e: InputEvent) => {
+                              this._createMusicProvider = (e.target as HTMLInputElement).value;
+                            }}
+                          />
+                        </label>
+                        <label class="field-row">
+                          <span class="field-label">${it ? 'Stazione / Brano' : 'Station / Content'}</span>
+                          <input
+                            type="text"
+                            class="m3-input"
+                            .value=${this._createMusicEntity}
+                            placeholder=${it ? 'Nome playlist o stazione' : 'Playlist or station name'}
+                            @input=${(e: InputEvent) => {
+                              this._createMusicEntity = (e.target as HTMLInputElement).value;
+                            }}
+                          />
+                        </label>
                       `
                     : nothing}
                 </div>
@@ -931,7 +1039,7 @@ export class M3EAlarmCard extends LitElement {
         ${count === 0
           ? html`${this._renderEmptySlide(it)}${this._renderAddSlide(it)}`
           : count === 1
-            ? this._renderAlarmTile(alarms[0], true)
+            ? html`${this._renderAlarmTile(alarms[0], true)}${this._renderAddSlide(it)}`
             : html`
                 ${alarms.map((a) => this._renderAlarmTile(a, false))}
                 ${this._renderAddSlide(it)}
@@ -979,12 +1087,40 @@ export class M3EAlarmCard extends LitElement {
       }
 
       .carousel-slide.is-full {
-        width: 100%;
+        flex: 1 1 auto;
+        min-width: 0;
       }
 
       .carousel-slide.is-half {
         width: calc(50% - 5px);
         min-width: 220px;
+      }
+
+      .carousel-slide.is-add-slot {
+        width: 58px;
+        flex: 0 0 58px;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .transparent-add-btn {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 120px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .transparent-add-btn:active .add-fab-circle {
+        border-radius: 9999px;
+        transform: scale(0.9);
       }
 
       @media (max-width: 520px) {
@@ -1489,6 +1625,38 @@ export class M3EAlarmCard extends LitElement {
         background: var(--md-sys-color-primary-container);
         color: var(--md-sys-color-on-primary-container);
         border-radius: 9999px;
+      }
+
+      .weekday-row {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+        margin-top: 4px;
+      }
+
+      .day-circle {
+        appearance: none;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface-variant);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .day-circle.is-selected {
+        border-color: var(--md-sys-color-primary);
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        border-radius: 12px;
       }
     `,
   ];
