@@ -28,6 +28,8 @@ import {
 import { formatRelativeTimestamp, resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { t } from '../utils/i18n';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
 import { executeRemoteCommand, type RemoteActionKey } from '../utils/remote-commands';
 import {
   remoteCustomControlStyles,
@@ -259,6 +261,7 @@ export class M3EStatusCard extends LitElement {
   @query('.dialog-surface') private _dialogSurfaceEl?: HTMLElement;
 
   private _prevStates: Record<string, HassEntity | undefined> = {};
+  private readonly _pending = new PendingActionController(this);
   private _longPressTimer: number | null = null;
   private _longPressTriggered = false;
   private _relativeTimer: number | null = null;
@@ -405,6 +408,18 @@ export class M3EStatusCard extends LitElement {
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (changedProps.has('hass') && this._config && this.hass) {
+      const primary = this.hass.states[this._config.entity];
+      this._pending.sync(`entity:${this._config.entity}`, String(primary?.state ?? ''));
+      this._pending.sync('counter:decrement', String(primary?.state ?? ''));
+      this._pending.sync('counter:reset', String(primary?.state ?? ''));
+      this._pending.sync('counter:increment', String(primary?.state ?? ''));
+      if (this._resolvedPopupType === 'power_strip') {
+        for (const out of this._getPowerStripEntities()) {
+          this._pending.sync(`entity:${out.entity_id}`, String(out.state ?? ''));
+        }
+      }
+    }
     if (
       changedProps.has('_config') ||
       changedProps.has('_pressed') ||
@@ -428,7 +443,8 @@ export class M3EStatusCard extends LitElement {
       changedProps.has('_padOffsetX') ||
       changedProps.has('_padOffsetY') ||
       changedProps.has('_padActive') ||
-      changedProps.has('_padTapPulse')
+      changedProps.has('_padTapPulse') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
@@ -1682,6 +1698,7 @@ export class M3EStatusCard extends LitElement {
     if (!this.hass) return;
     const domain = ent.entity_id.split('.')[0];
     const isOn = ent.state === 'on';
+    this._pending.start(`entity:${ent.entity_id}`, String(ent.state ?? ''));
     this.hass.callService(domain, isOn ? 'turn_off' : 'turn_on', {
       entity_id: ent.entity_id,
     });
@@ -1706,6 +1723,7 @@ export class M3EStatusCard extends LitElement {
     if (!this.hass || !this._config) return;
     this._pendingNumAnimDir =
       service === 'increment' ? 'up' : service === 'decrement' ? 'down' : 'reset';
+    this._pending.start(`counter:${service}`, String(this._entity?.state ?? ''));
     void this.hass.callService('counter', service, {
       entity_id: this._config.entity,
     });
@@ -1746,9 +1764,13 @@ export class M3EStatusCard extends LitElement {
             ?disabled=${isUnavailable || atMin}
             @click=${() => this._callCounterService('decrement')}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M19 13H5v-2h14v2Z" />
-            </svg>
+            ${this._pending.isPending('counter:decrement')
+              ? html`<m3e-loading-indicator size="18"></m3e-loading-indicator>`
+              : html`
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M19 13H5v-2h14v2Z" />
+                  </svg>
+                `}
             <span>${isIt ? 'Decrementa' : 'Decrement'}</span>
           </button>
 
@@ -1758,12 +1780,16 @@ export class M3EStatusCard extends LitElement {
             ?disabled=${isUnavailable}
             @click=${() => this._callCounterService('reset')}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z"
-              />
-            </svg>
+            ${this._pending.isPending('counter:reset')
+              ? html`<m3e-loading-indicator size="18"></m3e-loading-indicator>`
+              : html`
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z"
+                    />
+                  </svg>
+                `}
             <span>${isIt ? 'Azzera' : 'Reset'}</span>
           </button>
 
@@ -1773,9 +1799,13 @@ export class M3EStatusCard extends LitElement {
             ?disabled=${isUnavailable || atMax}
             @click=${() => this._callCounterService('increment')}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z" />
-            </svg>
+            ${this._pending.isPending('counter:increment')
+              ? html`<m3e-loading-indicator size="18"></m3e-loading-indicator>`
+              : html`
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z" />
+                  </svg>
+                `}
             <span>${isIt ? 'Incrementa' : 'Increment'}</span>
           </button>
         </div>
@@ -2928,7 +2958,9 @@ export class M3EStatusCard extends LitElement {
                     }}
                   >
                     <span class="ps-tile-icon" aria-hidden="true">
-                      ${renderM3EntityIcon(ent, isOn)}
+                      ${this._pending.isPending(`entity:${ent.entity_id}`)
+                        ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+                        : renderM3EntityIcon(ent, isOn)}
                     </span>
                     <span class="ps-tile-meta">
                       <span class="ps-tile-title">${label}</span>

@@ -10,6 +10,8 @@ import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { renderMediaBrandBadge } from '../utils/media-brand';
 import type { M3EMediaPopup } from '../components/m3e-media-popup';
 import '../components/m3e-media-popup';
+import '../components/m3e-loading-indicator';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 
 const SUPPORT_SEEK = 2;
 const SUPPORT_PREVIOUS = 16;
@@ -42,6 +44,7 @@ export class M3EMediaPlayerCard extends LitElement {
 
   @query('.media-player-card') private _cardEl?: HTMLElement;
   @query('m3e-media-popup') private _popupEl?: M3EMediaPopup;
+  private readonly _pending = new PendingActionController(this);
 
   private _lastArtworkUrl = '';
   private _tickTimer: number | null = null;
@@ -179,13 +182,15 @@ export class M3EMediaPlayerCard extends LitElement {
       changedProps.has('_scrubbing') ||
       changedProps.has('_scrubPct') ||
       changedProps.has('_activeEntityId') ||
-      changedProps.has('_pressed')
+      changedProps.has('_pressed') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
 
     if (changedProps.has('hass') && this.hass) {
       const next = this.hass.states[this._currentEntityId];
+      this._pending.sync('play', String(next?.state ?? ''));
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (next !== this._prevEntity || oldHass?.themes?.darkMode !== this.hass.themes?.darkMode) {
         this._prevEntity = next;
@@ -474,23 +479,28 @@ export class M3EMediaPlayerCard extends LitElement {
               class="play-fab ${isPlaying ? 'is-playing' : 'is-paused'}"
               aria-label=${isPlaying ? 'Pausa' : 'Riproduci'}
               ?disabled=${isUnavailable}
-              @click=${(e: Event) => this._callService('media_play_pause', {}, e)}
+              @click=${(e: Event) => {
+                this._pending.start('play', String(entity?.state ?? ''));
+                this._callService('media_play_pause', {}, e);
+              }}
             >
-              ${isPlaying
-                ? html`
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                      <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                    </svg>
-                  `
-                : html`
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
-                      />
-                    </svg>
-                  `}
+              ${this._pending.isPending('play')
+                ? html`<m3e-loading-indicator size="24"></m3e-loading-indicator>`
+                : isPlaying
+                  ? html`
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                        <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                      </svg>
+                    `
+                  : html`
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                        />
+                      </svg>
+                    `}
             </button>
           </div>
 

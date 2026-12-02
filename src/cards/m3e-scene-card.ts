@@ -4,6 +4,8 @@ import { m3eBaseStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant, M3ESceneCardConfig } from '../types/home-assistant';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { t } from '../utils/i18n';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
 
 const ACTIVATED_DURATION_MS = 2200;
 
@@ -16,6 +18,7 @@ export class M3ESceneCard extends LitElement {
 
   private _resetTimer: number | null = null;
   private _prevEntityState?: HassEntity;
+  private readonly _pending = new PendingActionController(this);
 
   public static getStubConfig(hass?: HomeAssistant): M3ESceneCardConfig {
     const firstScene = hass
@@ -151,7 +154,8 @@ export class M3ESceneCard extends LitElement {
     if (
       changedProps.has('_config') ||
       changedProps.has('_pressed') ||
-      changedProps.has('_activated')
+      changedProps.has('_activated') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
@@ -192,6 +196,7 @@ export class M3ESceneCard extends LitElement {
       this.hass.callService('homeassistant', 'turn_on', { entity_id: entityId });
     }
 
+    this._pending.triggerStateless('trigger', 650);
     this._activated = true;
     if (this._resetTimer !== null) {
       window.clearTimeout(this._resetTimer);
@@ -289,7 +294,11 @@ export class M3ESceneCard extends LitElement {
       >
         <div class="state-layer" aria-hidden="true"></div>
         <div class="tile-inner">
-          <span class="scene-icon">${this._renderIcon(customIcon, this._activated)}</span>
+          <span class="scene-icon">
+            ${this._pending.isPending('trigger')
+              ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+              : this._renderIcon(customIcon, this._activated)}
+          </span>
           <div class="tile-meta">
             <span class="tile-title">${name}</span>
             ${subtitle ? html`<span class="tile-subtitle">${subtitle}</span>` : nothing}

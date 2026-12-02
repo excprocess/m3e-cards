@@ -31,10 +31,16 @@ export interface StartPendingOptions {
  * - Auto-clears after `timeoutMs` (default 6000ms) if the device is unreachable.
  */
 export class PendingActionController implements ReactiveController {
-  private readonly _host: ReactiveControllerHost;
+  private readonly _host: ReactiveControllerHost & {
+    requestUpdate(name?: PropertyKey, oldValue?: unknown): void;
+  };
   private readonly _entries = new Map<string, PendingEntry>();
 
-  constructor(host: ReactiveControllerHost) {
+  constructor(
+    host: ReactiveControllerHost & {
+      requestUpdate(name?: PropertyKey, oldValue?: unknown): void;
+    },
+  ) {
     this._host = host;
     host.addController(this);
   }

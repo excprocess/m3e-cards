@@ -13,6 +13,8 @@ import {
 } from '../utils/ha-card-features';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { t } from '../utils/i18n';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
 import '../editors/m3e-toggle-card-editor';
 
 const LONG_PRESS_MS = 420;
@@ -33,6 +35,7 @@ export class M3EToggleCard extends LitElement {
   private _longPressTriggered = false;
   private _prevEntityState?: HassEntity;
   private _dragStartY: number | null = null;
+  private readonly _pending = new PendingActionController(this);
 
   public static getStubConfig(hass?: HomeAssistant): M3EToggleCardConfig {
     const firstSwitch = hass
@@ -101,11 +104,16 @@ export class M3EToggleCard extends LitElement {
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (changedProps.has('hass') && this._config && this.hass) {
+      const next = this.hass.states[this._config.entity];
+      this._pending.sync('toggle', String(next?.state ?? ''));
+    }
     if (
       changedProps.has('_config') ||
       changedProps.has('_pressed') ||
       changedProps.has('_popupOpen') ||
-      changedProps.has('_featuresLoaded')
+      changedProps.has('_featuresLoaded') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
@@ -150,6 +158,7 @@ export class M3EToggleCard extends LitElement {
     if (!this.hass || !this._config || this._isUnavailable) return;
     const entityId = this._config.entity;
     const domain = entityId.split('.')[0];
+    this._pending.start('toggle', String(this._entity?.state ?? ''));
 
     if (domain === 'lock') {
       this.hass.callService('lock', this._isOn ? 'lock' : 'unlock', { entity_id: entityId });
@@ -175,6 +184,7 @@ export class M3EToggleCard extends LitElement {
     if (turnOn === this._isOn) return;
     const entityId = this._config.entity;
     const domain = entityId.split('.')[0];
+    this._pending.start('toggle', String(this._entity?.state ?? ''));
     if (domain === 'lock') {
       this.hass.callService('lock', turnOn ? 'unlock' : 'lock', { entity_id: entityId });
       return;
@@ -432,7 +442,11 @@ export class M3EToggleCard extends LitElement {
       >
         <div class="state-layer" aria-hidden="true"></div>
         <div class="tile-inner">
-          <span class="tile-icon">${this._renderIcon(icon)}</span>
+          <span class="tile-icon">
+            ${this._pending.isPending('toggle')
+              ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+              : this._renderIcon(icon)}
+          </span>
           <div class="tile-meta">
             <span class="tile-title">${name}</span>
             ${label ? html`<span class="tile-subtitle">${label}</span>` : nothing}
@@ -553,12 +567,16 @@ export class M3EToggleCard extends LitElement {
                     }}
                   >
                     <div class="switch-thumb">
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
-                        />
-                      </svg>
+                      ${this._pending.isPending('toggle')
+                        ? html`<m3e-loading-indicator size="28"></m3e-loading-indicator>`
+                        : html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+                              />
+                            </svg>
+                          `}
                     </div>
                   </div>
 

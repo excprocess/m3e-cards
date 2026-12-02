@@ -14,6 +14,8 @@ import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { renderMediaBrandBadge } from '../utils/media-brand';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { t } from '../utils/i18n';
+import { PendingActionController } from '../utils/pending-action';
+import './m3e-loading-indicator';
 import './m3e-option-selector';
 
 const SUPPORT_VOLUME_SET = 4;
@@ -61,6 +63,7 @@ export class M3EMediaPopup extends LitElement {
   private _lastTrackKey = '';
   private _pendingTrackDir: 'next' | 'prev' = 'next';
   private _castSheetToken: number | null = null;
+  private readonly _pending = new PendingActionController(this);
 
   private _clearCastCloseTimer(): void {
     if (this._castSheetCloseTimer !== null) {
@@ -177,6 +180,13 @@ export class M3EMediaPopup extends LitElement {
 
   protected updated(_changedProps: PropertyValues): void {
     const entity = this._entity;
+    if (entity) {
+      this._pending.sync('play', String(entity.state ?? ''));
+      this._pending.sync('mute', String(entity.attributes.is_volume_muted === true));
+      this._pending.sync('shuffle', String(Boolean(entity.attributes.shuffle)));
+      this._pending.sync('repeat', String(entity.attributes.repeat ?? 'off'));
+      this._pending.sync('source', String(entity.attributes.source ?? ''));
+    }
     const isPlaying = this._open && entity?.state === 'playing';
     if (isPlaying && this._duration > 0 && !this._scrubbing) {
       this._startTicker();
@@ -308,11 +318,13 @@ export class M3EMediaPopup extends LitElement {
   private _cycleRepeat(): void {
     const cur = String(this._entity?.attributes.repeat ?? 'off').toLowerCase();
     const next = cur === 'off' ? 'all' : cur === 'all' ? 'one' : 'off';
+    this._pending.start('repeat', String(this._entity?.attributes.repeat ?? 'off'));
     this._call('repeat_set', { repeat: next });
   }
 
   private _toggleShuffle(): void {
     const cur = Boolean(this._entity?.attributes.shuffle);
+    this._pending.start('shuffle', String(cur));
     this._call('shuffle_set', { shuffle: !cur });
   }
 
@@ -603,12 +615,16 @@ export class M3EMediaPopup extends LitElement {
                     title=${shuffleOn ? 'Casuale attivo' : 'Attiva casuale'}
                     @click=${() => this._toggleShuffle()}
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41ZM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5Zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13Z"
-                      />
-                    </svg>
+                    ${this._pending.isPending('shuffle')
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : html`
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41ZM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5Zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13Z"
+                            />
+                          </svg>
+                        `}
                   </button>
 
                   <button
@@ -626,23 +642,28 @@ export class M3EMediaPopup extends LitElement {
                     type="button"
                     class="play-hero ${isPlaying ? 'is-playing' : 'is-paused'}"
                     aria-label=${isPlaying ? t(this.hass, 'pause') : t(this.hass, 'play')}
-                    @click=${() => this._call('media_play_pause')}
+                    @click=${() => {
+                      this._pending.start('play', String(entity?.state ?? ''));
+                      this._call('media_play_pause');
+                    }}
                   >
-                    ${isPlaying
-                      ? html`
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                            <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                          </svg>
-                        `
-                      : html`
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              fill="currentColor"
-                              d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
-                            />
-                          </svg>
-                        `}
+                    ${this._pending.isPending('play')
+                      ? html`<m3e-loading-indicator size="28"></m3e-loading-indicator>`
+                      : isPlaying
+                        ? html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                              <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                            </svg>
+                          `
+                        : html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                              />
+                            </svg>
+                          `}
                   </button>
 
                   <button
@@ -668,14 +689,18 @@ export class M3EMediaPopup extends LitElement {
                         : 'Ripetizione spenta'}
                     @click=${() => this._cycleRepeat()}
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d=${repeatMode === 'one'
-                          ? 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Zm-4-2V9h-1l-2 1v1h1.5v4H13Z'
-                          : 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z'}
-                      />
-                    </svg>
+                    ${this._pending.isPending('repeat')
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : html`
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d=${repeatMode === 'one'
+                                ? 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Zm-4-2V9h-1l-2 1v1h1.5v4H13Z'
+                                : 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z'}
+                            />
+                          </svg>
+                        `}
                   </button>
                 </div>
 
@@ -703,19 +728,24 @@ export class M3EMediaPopup extends LitElement {
                             @pointerdown=${(e: Event) => e.stopPropagation()}
                             @click=${(e: Event) => {
                               e.stopPropagation();
+                              this._pending.start('mute', String(isMuted));
                               this._call('volume_mute', { is_volume_muted: !isMuted });
                             }}
                           >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path
-                                fill="currentColor"
-                                d=${isMuted || vol === 0
-                                  ? 'M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z'
-                                  : vol < 50
-                                    ? 'M5 9v6h4l5 5V4L9 9H5Zm11.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z'
-                                    : 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z'}
-                              />
-                            </svg>
+                            ${this._pending.isPending('mute')
+                              ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                              : html`
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                      fill="currentColor"
+                                      d=${isMuted || vol === 0
+                                        ? 'M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z'
+                                        : vol < 50
+                                          ? 'M5 9v6h4l5 5V4L9 9H5Zm11.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z'
+                                          : 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z'}
+                                    />
+                                  </svg>
+                                `}
                           </button>
                           <span class="gh-vol-readout">
                             ${isMuted ? t(this.hass, 'muted') : `${displayVol}%`}

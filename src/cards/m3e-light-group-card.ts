@@ -6,6 +6,8 @@ import type { HassEntity, HomeAssistant, M3ELightGroupCardConfig } from '../type
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
 import './m3e-light-card';
 
 const DRAG_THRESHOLD_PX = 8;
@@ -31,6 +33,7 @@ export class M3ELightGroupCard extends LitElement {
   private _pointerStartY = 0;
   private _hasMoved = false;
   private _prevStates: Record<string, HassEntity | undefined> = {};
+  private readonly _pending = new PendingActionController(this);
 
   public static getStubConfig(hass?: HomeAssistant): M3ELightGroupCardConfig {
     const firstGroup = hass
@@ -163,6 +166,10 @@ export class M3ELightGroupCard extends LitElement {
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (changedProps.has('hass') && this._config && this.hass) {
+      const grp = this.hass.states[this._config.entity];
+      this._pending.sync('group', `${grp?.state ?? ''}|${this._aggregateStats.onCount}`);
+    }
     if (
       changedProps.has('_config') ||
       changedProps.has('_expanded') ||
@@ -171,7 +178,8 @@ export class M3ELightGroupCard extends LitElement {
       changedProps.has('_pressed') ||
       changedProps.has('_dragPct') ||
       changedProps.has('_popupDragging') ||
-      changedProps.has('_popupDragPct')
+      changedProps.has('_popupDragPct') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
@@ -303,6 +311,7 @@ export class M3ELightGroupCard extends LitElement {
     if (this._hasMoved && this._dragPct !== null) {
       this._emitGroupBrightness(this._dragPct);
     } else if (this.hass && this._config) {
+      this._pending.start('group', `${this._groupEntity?.state ?? ''}|${this._aggregateStats.onCount}`);
       this.hass.callService('light', 'toggle', { entity_id: this._config.entity });
     }
     this._resetPointer(el);
@@ -380,6 +389,7 @@ export class M3ELightGroupCard extends LitElement {
 
   private _toggleGroupMaster(turnOn: boolean): void {
     if (!this.hass || !this._config) return;
+    this._pending.start('group', `${this._groupEntity?.state ?? ''}|${this._aggregateStats.onCount}`);
     this.hass.callService('light', turnOn ? 'turn_on' : 'turn_off', {
       entity_id: this._config.entity,
     });
@@ -530,7 +540,11 @@ export class M3ELightGroupCard extends LitElement {
           <div class="state-layer" aria-hidden="true"></div>
 
           <div class="header-content">
-            <span class="group-icon">${this._renderGroupIcon(customIcon)}</span>
+            <span class="group-icon">
+              ${this._pending.isPending('group')
+                ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+                : this._renderGroupIcon(customIcon)}
+            </span>
             <div class="meta">
               <span class="title">${name}</span>
               ${subtitle ? html`<span class="subtitle">${subtitle}</span>` : nothing}

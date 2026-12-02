@@ -14,6 +14,8 @@ import {
 } from '../utils/dialog-motion';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { t } from '../utils/i18n';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
 import '../components/m3e-option-selector';
 
 const DRAG_THRESHOLD_PX = 8;
@@ -255,6 +257,7 @@ export class M3ELightCard extends LitElement {
   }
 
   private _scenesSheetToken: number | null = null;
+  private readonly _pending = new PendingActionController(this);
 
   private _openScenesSheet(): void {
     if (this._scenesSheetCloseTimer !== null) {
@@ -287,6 +290,10 @@ export class M3ELightCard extends LitElement {
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (changedProps.has('hass') && this._config && this.hass) {
+      const next = this.hass.states[this._config.entity];
+      this._pending.sync('toggle', String(next?.state ?? ''));
+    }
     if (
       changedProps.has('_config') ||
       changedProps.has('_dragging') ||
@@ -298,7 +305,8 @@ export class M3ELightCard extends LitElement {
       changedProps.has('_selectedPresetId') ||
       changedProps.has('_scenesSheetOpen') ||
       changedProps.has('_scenesSheetClosing') ||
-      changedProps.has('_activeSceneId')
+      changedProps.has('_activeSceneId') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
@@ -611,6 +619,7 @@ export class M3ELightCard extends LitElement {
 
   private _toggleLight(): void {
     if (!this.hass || !this._config || this._isUnavailable) return;
+    this._pending.start('toggle', String(this._entity?.state ?? ''));
     this.hass.callService('light', 'toggle', {
       entity_id: this._config.entity,
     });
@@ -962,7 +971,11 @@ export class M3ELightCard extends LitElement {
         <div class="state-layer" aria-hidden="true"></div>
 
         <div class="tile-content">
-          <span class="bulb-icon">${this._renderBulbIcon(customIcon, isOn)}</span>
+          <span class="bulb-icon">
+            ${this._pending.isPending('toggle')
+              ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+              : this._renderBulbIcon(customIcon, isOn)}
+          </span>
           <div class="meta">
             <span class="title">${name}</span>
             ${subtitle ? html`<span class="subtitle">${subtitle}</span>` : nothing}
@@ -1047,12 +1060,16 @@ export class M3ELightCard extends LitElement {
                       @click=${this._toggleLight}
                       aria-label="${isOn ? t(this.hass, 'turn_off') : t(this.hass, 'turn_on')} ${name}"
                     >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
-                        />
-                      </svg>
+                      ${this._pending.isPending('toggle')
+                        ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                        : html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+                              />
+                            </svg>
+                          `}
                     </button>
                   </div>
                 </header>

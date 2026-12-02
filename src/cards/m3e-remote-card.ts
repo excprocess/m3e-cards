@@ -21,7 +21,9 @@ import {
   renderRemoteCustomControls,
   type RemoteSelectorRequest,
 } from '../utils/remote-custom-controls';
+import '../components/m3e-loading-indicator';
 import '../components/m3e-option-selector';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 
 const CHEVRON_UP_SVG = html`
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -70,6 +72,7 @@ export class M3ERemoteCard extends LitElement {
   private _padHoldTimer: number | null = null;
   private _padRepeatTimer: number | null = null;
   private _padPulseTimer: number | null = null;
+  private readonly _pending = new PendingActionController(this);
   private _prevStates: Record<string, HassEntity | undefined> = {};
 
   public static getStubConfig(hass?: HomeAssistant): M3ERemoteCardConfig {
@@ -133,6 +136,16 @@ export class M3ERemoteCard extends LitElement {
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (changedProps.has('hass') && this.hass && this._config) {
+      const status = this._statusEntity;
+      const media = this._mediaEntity ?? this._entity;
+      this._pending.sync('power', String(status?.state ?? ''));
+      this._pending.sync('mute', String(media?.attributes.is_volume_muted === true));
+      this._pending.sync('play', String(media?.state ?? ''));
+      this._pending.sync('pause', String(media?.state ?? ''));
+      this._pending.sync('source', String(media?.attributes.source ?? ''));
+      this._pending.sync('sound_mode', String(media?.attributes.sound_mode ?? ''));
+    }
     if (
       changedProps.has('_config') ||
       changedProps.has('_padOffsetX') ||
@@ -140,7 +153,8 @@ export class M3ERemoteCard extends LitElement {
       changedProps.has('_padActive') ||
       changedProps.has('_padTapPulse') ||
       changedProps.has('_pressed') ||
-      changedProps.has('_selectorSheet')
+      changedProps.has('_selectorSheet') ||
+      changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
@@ -490,14 +504,21 @@ export class M3ERemoteCard extends LitElement {
                     class="power-btn ${isPowerOn ? 'is-on' : ''}"
                     aria-label=${isPowerOn ? t(this.hass, 'off') : t(this.hass, 'on')}
                     aria-pressed=${String(isPowerOn)}
-                    @click=${() => this._triggerKey(isPowerOn ? 'power_off' : 'power_on')}
+                    @click=${() => {
+                      this._pending.start('power', String(statusEnt?.state ?? ''));
+                      this._triggerKey(isPowerOn ? 'power_off' : 'power_on');
+                    }}
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.16.98-4.09 2.58-5.41L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
-                      />
-                    </svg>
+                    ${this._pending.isPending('power')
+                      ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+                      : html`
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.16.98-4.09 2.58-5.41L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+                            />
+                          </svg>
+                        `}
                   </button>
                 `
               : nothing}
@@ -664,25 +685,30 @@ export class M3ERemoteCard extends LitElement {
                           class="vol-btn is-mute ${isMuted ? 'is-muted' : ''}"
                           aria-label=${isMuted ? t(this.hass, 'unmute') : t(this.hass, 'mute')}
                           aria-pressed=${String(isMuted)}
-                          @click=${() => this._triggerKey(isMuted ? 'unmute' : 'mute')}
+                          @click=${() => {
+                            this._pending.start('mute', String(isMuted));
+                            this._triggerKey(isMuted ? 'unmute' : 'mute');
+                          }}
                         >
-                          ${isMuted
-                            ? html`
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path
-                                    fill="currentColor"
-                                    d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"
-                                  />
-                                </svg>
-                              `
-                            : html`
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                  <path
-                                    fill="currentColor"
-                                    d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z"
-                                  />
-                                </svg>
-                              `}
+                          ${this._pending.isPending('mute')
+                            ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                            : isMuted
+                              ? html`
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                      fill="currentColor"
+                                      d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z"
+                                    />
+                                  </svg>
+                                `
+                              : html`
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                      fill="currentColor"
+                                      d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z"
+                                    />
+                                  </svg>
+                                `}
                         </button>
                         <button
                           type="button"
@@ -770,14 +796,21 @@ export class M3ERemoteCard extends LitElement {
                   class="transport-circle ${isPlaying ? 'is-active' : ''}"
                   aria-label=${t(this.hass, 'play')}
                   aria-pressed=${String(isPlaying)}
-                  @click=${() => this._triggerKey('play')}
+                  @click=${() => {
+                    this._pending.start('play', String(media?.state ?? ''));
+                    this._triggerKey('play');
+                  }}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path
-                      fill="currentColor"
-                      d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
-                    />
-                  </svg>
+                  ${this._pending.isPending('play')
+                    ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                    : html`
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                          />
+                        </svg>
+                      `}
                 </button>
 
                 <button
@@ -785,12 +818,19 @@ export class M3ERemoteCard extends LitElement {
                   class="transport-circle ${isPaused ? 'is-active' : ''}"
                   aria-label=${t(this.hass, 'pause')}
                   aria-pressed=${String(isPaused)}
-                  @click=${() => this._triggerKey('pause')}
+                  @click=${() => {
+                    this._pending.start('pause', String(media?.state ?? ''));
+                    this._triggerKey('pause');
+                  }}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                    <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                  </svg>
+                  ${this._pending.isPending('pause')
+                    ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                    : html`
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                          <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                        </svg>
+                      `}
                 </button>
 
                 <button
