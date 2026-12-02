@@ -155,12 +155,14 @@ export class M3EGlanceCardEditor extends LitElement {
             mode: 'dropdown',
             options: isIt
               ? [
+                  { value: 'popup', label: 'Apri popup M3E' },
                   { value: 'more-info', label: 'Dettagli entità (More-info)' },
                   { value: 'toggle', label: 'Toggle stato' },
                   { value: 'navigate', label: 'Naviga / Apri Pop-up (#hash)' },
                   { value: 'none', label: 'Nessuna azione' },
                 ]
               : [
+                  { value: 'popup', label: 'Open M3E popup' },
                   { value: 'more-info', label: 'More info' },
                   { value: 'toggle', label: 'Toggle' },
                   { value: 'navigate', label: 'Navigate / Open Popup (#hash)' },

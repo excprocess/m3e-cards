@@ -110,6 +110,7 @@ export type M3EStatusPopupType =
   | 'container'
   | 'counter'
   | 'input_number'
+  | 'input_datetime'
   | 'sensor'
   | 'climate'
   | 'remote'
@@ -134,7 +135,7 @@ export interface M3EAssistCardConfig extends LovelaceCardConfig {
   start_listening?: boolean;
 }
 
-export type M3EGlanceTapAction = 'more-info' | 'toggle' | 'navigate' | 'none';
+export type M3EGlanceTapAction = 'popup' | 'more-info' | 'toggle' | 'navigate' | 'none';
 
 export interface M3EGlanceItemConfig {
   /** Home Assistant entity ID */
@@ -486,7 +487,7 @@ export interface M3EStatusBadgeConfig extends LovelaceCardConfig {
   alert_operator?: 'equals' | 'not_equals' | 'above' | 'below' | 'changed';
   /** Target state/attribute value(s) (comma-separated) or numeric threshold for Alert mode */
   alert_value?: string;
-  tap_action?: 'more-info' | 'toggle' | 'navigate' | 'none';
+  tap_action?: 'popup' | 'more-info' | 'toggle' | 'navigate' | 'none';
   navigation_path?: string;
   /** Enable Material 3 Expressive progress fill / ring on the badge */
   progress_enabled?: boolean;

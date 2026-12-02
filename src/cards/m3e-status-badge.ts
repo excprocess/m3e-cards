@@ -1,9 +1,11 @@
 import { LitElement, css, html, nothing, PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant, M3EStatusBadgeConfig } from '../types/home-assistant';
 import { renderM3EntityIcon } from '../utils/icons';
 import { executeNavigationTarget } from '../utils/navigation';
+import './m3e-status-card';
+import type { M3EStatusCard } from './m3e-status-card';
 import {
   formatRelativeTimestamp,
   resolveEntityName,
@@ -39,6 +41,9 @@ export class M3EStatusBadge extends LitElement {
   @state() private _pressed = false;
   @state() private _tick = 0;
   @state() private _alertPulse = false;
+  @state() private _popupMounted = false;
+  @query('.m3e-badge') private _badgeEl?: HTMLButtonElement;
+  @query('m3e-status-card') private _popupHost?: M3EStatusCard;
 
   private _prevEntity?: HassEntity;
   private _prevProgressEntity?: HassEntity;
@@ -286,6 +291,7 @@ export class M3EStatusBadge extends LitElement {
                 select: {
                   mode: 'dropdown',
                   options: [
+                    { value: 'popup', label: 'Apri popup M3E' },
                     { value: 'more-info', label: 'Dettagli Home Assistant (More-info)' },
                     { value: 'toggle', label: 'Toggle stato' },
                     { value: 'navigate', label: 'Naviga / Apri Pop-up (#hash)' },
@@ -338,11 +344,13 @@ export class M3EStatusBadge extends LitElement {
       changedProps.has('_config') ||
       changedProps.has('_pressed') ||
       changedProps.has('_tick') ||
-      changedProps.has('_alertPulse')
+      changedProps.has('_alertPulse') ||
+      changedProps.has('_popupMounted')
     ) {
       return true;
     }
     if (changedProps.has('hass') && this.hass) {
+      if (this._popupMounted) return true;
       const next = this.hass.states[this._config.entity];
       const nextProgress = this._config.progress_entity
         ? this.hass.states[this._config.progress_entity]
@@ -505,10 +513,32 @@ export class M3EStatusBadge extends LitElement {
     return unit ? `${raw} ${unit}` : raw;
   }
 
+  private async _openDelegatedPopup(): Promise<void> {
+    if (!this.hass || !this._config?.entity) return;
+    this._popupMounted = true;
+    await this.updateComplete;
+    const host = this._popupHost;
+    if (!host) return;
+    host.hass = this.hass;
+    host.setConfig({
+      type: 'custom:m3e-status-card',
+      entity: this._config.entity,
+      ...(this._config.name ? { name: this._config.name } : {}),
+      ...(this._config.active_state ? { active_state: this._config.active_state } : {}),
+    });
+    await host.updateComplete;
+    await host.openPopup(this._badgeEl?.getBoundingClientRect());
+  }
+
   private _onTap(): void {
     if (!this.hass || !this._config) return;
     const action = this._config.tap_action ?? 'more-info';
     if (action === 'none') return;
+
+    if (action === 'popup') {
+      void this._openDelegatedPopup();
+      return;
+    }
 
     if (action === 'toggle') {
       const domain = this._config.entity.split('.')[0];
@@ -682,7 +712,18 @@ export class M3EStatusBadge extends LitElement {
       </button>
     `;
 
-    return commonHandlers;
+    return html`
+      ${commonHandlers}
+      ${this._popupMounted
+        ? html`
+            <m3e-status-card
+              .popupOnly=${true}
+              .hass=${this.hass}
+              style="display: contents;"
+            ></m3e-status-card>
+          `
+        : nothing}
+    `;
   }
 
   static styles = [

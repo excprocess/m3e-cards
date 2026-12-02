@@ -42,6 +42,8 @@ import '../components/m3e-media-popup';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
 import '../components/m3e-timeline-track';
+import '../components/m3e-clock-picker';
+import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
 import '../components/m3e-option-selector';
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
@@ -218,6 +220,11 @@ export class M3EStatusCard extends LitElement {
   @property({ type: Boolean }) public popupOnly = false;
   @state() private _config?: M3EStatusCardConfig;
   @state() private _pressed = false;
+  @state() private _dtHour = 7;
+  @state() private _dtMinute = 30;
+  @state() private _dtDate = '';
+  @state() private _dtMode: ClockDialMode = 'h';
+  @state() private _dtSaving = false;
   @state() private _popupOpen = false;
 
   // Climate dial interaction state
@@ -841,6 +848,7 @@ export class M3EStatusCard extends LitElement {
     if (id.startsWith('input_select.') || id.startsWith('select.')) return 'selector';
     if (id.startsWith('counter.')) return 'counter';
     if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
+    if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
@@ -1169,6 +1177,9 @@ export class M3EStatusCard extends LitElement {
     this._activeSheet = null;
     this._remoteSelectorSheet = null;
     this._clearContainerTimers();
+    if (this._resolvedPopupType === 'input_datetime') {
+      this._syncDatetimeFromEntity();
+    }
     this._popupOpen = true;
     await this.updateComplete;
 
@@ -1668,6 +1679,137 @@ export class M3EStatusCard extends LitElement {
       return html`<svg viewBox="0 0 24 24" class="mini-svg"><path fill="currentColor" d="M15.67 4H14V2h-4v2H8.33A1.33 1.33 0 0 0 7 5.33v15.33A1.34 1.34 0 0 0 8.33 22h7.33A1.34 1.34 0 0 0 17 20.67V5.33A1.33 1.33 0 0 0 15.67 4Z"/></svg>`;
     }
     return html`<svg viewBox="0 0 24 24" class="mini-svg"><path fill="currentColor" d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0Zm-3-9a1 1 0 0 1 1 1v4h-2V5a1 1 0 0 1 1-1Z"/></svg>`;
+  }
+
+  private _syncDatetimeFromEntity(): void {
+    const entity = this._entity;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    let h = now.getHours();
+    let m = now.getMinutes();
+    let dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    if (entity) {
+      const attrs = entity.attributes;
+      if (typeof attrs.hour === 'number' && Number.isFinite(attrs.hour)) {
+        h = attrs.hour;
+      }
+      if (typeof attrs.minute === 'number' && Number.isFinite(attrs.minute)) {
+        m = attrs.minute;
+      }
+      if (
+        typeof attrs.year === 'number' &&
+        typeof attrs.month === 'number' &&
+        typeof attrs.day === 'number'
+      ) {
+        dateStr = `${attrs.year}-${pad(attrs.month)}-${pad(attrs.day)}`;
+      }
+
+      const raw = String(entity.state ?? '').trim();
+      const timeMatch = raw.match(/(\d{1,2}):(\d{2})/);
+      if (timeMatch && typeof attrs.hour !== 'number') {
+        h = Math.min(23, Math.max(0, Number(timeMatch[1])));
+        m = Math.min(59, Math.max(0, Number(timeMatch[2])));
+      }
+      const dateMatch = raw.match(/(\d{4}-\d{2}-\d{2})/);
+      if (dateMatch && typeof attrs.year !== 'number') {
+        dateStr = dateMatch[1];
+      }
+    }
+
+    this._dtHour = ((Math.floor(h) % 24) + 24) % 24;
+    this._dtMinute = ((Math.floor(m) % 60) + 60) % 60;
+    this._dtDate = dateStr;
+    this._dtMode = 'h';
+    this._dtSaving = false;
+  }
+
+  private async _saveInputDatetime(): Promise<void> {
+    const entity = this._entity;
+    if (!this.hass || !entity || this._dtSaving) return;
+    const domain = entity.entity_id.split('.')[0];
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timeVal = `${pad(this._dtHour)}:${pad(this._dtMinute)}:00`;
+    const hasTime = domain === 'time' || entity.attributes.has_time !== false;
+    const hasDate = domain === 'input_datetime' && entity.attributes.has_date === true;
+
+    this._dtSaving = true;
+    try {
+      navigator.vibrate?.(6);
+      if (domain === 'time') {
+        await this.hass.callService('time', 'set_value', {
+          entity_id: entity.entity_id,
+          time: timeVal,
+        });
+      } else {
+        const data: Record<string, unknown> = { entity_id: entity.entity_id };
+        if (hasDate && this._dtDate) data.date = this._dtDate;
+        if (hasTime) data.time = timeVal;
+        await this.hass.callService('input_datetime', 'set_datetime', data);
+      }
+      this.closePopup();
+    } finally {
+      this._dtSaving = false;
+    }
+  }
+
+  private _renderInputDatetimePopup() {
+    const entity = this._entity;
+    const domain = entity?.entity_id.split('.')[0] ?? 'input_datetime';
+    const hasTime = domain === 'time' || entity?.attributes.has_time !== false;
+    const hasDate = domain === 'input_datetime' && entity?.attributes.has_date === true;
+    const isIt = (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+
+    return html`
+      <div class="dt-popup-body">
+        ${hasDate
+          ? html`
+              <label class="dt-date-group">
+                <span class="dt-date-label">${isIt ? 'Data' : 'Date'}</span>
+                <input
+                  type="date"
+                  class="dt-date-input"
+                  .value=${this._dtDate}
+                  @input=${(e: Event) => {
+                    this._dtDate = (e.target as HTMLInputElement).value;
+                  }}
+                />
+              </label>
+            `
+          : nothing}
+        ${hasTime
+          ? html`
+              <m3e-clock-picker
+                .hour=${this._dtHour}
+                .minute=${this._dtMinute}
+                .mode=${this._dtMode}
+                @time-changed=${(e: CustomEvent<ClockPickerChangeDetail>) => {
+                  this._dtHour = e.detail.hour;
+                  this._dtMinute = e.detail.minute;
+                }}
+                @mode-changed=${(e: CustomEvent<{ mode: ClockDialMode }>) => {
+                  this._dtMode = e.detail.mode;
+                }}
+              ></m3e-clock-picker>
+            `
+          : nothing}
+
+        <button
+          type="button"
+          class="dt-save-btn"
+          ?disabled=${this._dtSaving}
+          @click=${() => void this._saveInputDatetime()}
+        >
+          <svg viewBox="0 0 24 24" class="dt-save-icon" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+            />
+          </svg>
+          <span>${isIt ? 'Salva' : 'Save'}</span>
+        </button>
+      </div>
+    `;
   }
 
   private _renderHistoryChart() {
@@ -4278,7 +4420,9 @@ export class M3EStatusCard extends LitElement {
                         ? this._renderCounterPopup()
                         : popupType === 'input_number'
                           ? this._renderInputNumberPopup()
-                          : popupType === 'selector'
+                          : popupType === 'input_datetime'
+                            ? this._renderInputDatetimePopup()
+                            : popupType === 'selector'
                             ? this._renderSelectorPopup()
                         : popupType === 'sensor' || popupType === 'custom'
                           ? this._renderSensorPopup(icon)
@@ -6758,6 +6902,94 @@ export class M3EStatusCard extends LitElement {
       .timeline-popup-wrap {
         width: 100%;
         padding-top: 4px;
+      }
+
+      /* Input Datetime / Time M3 24h Clock Popup */
+      .dt-popup-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 18px;
+        width: 100%;
+        padding-top: 4px;
+      }
+
+      .dt-date-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .dt-date-label {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        padding-left: 4px;
+      }
+
+      .dt-date-input {
+        width: 100%;
+        height: 48px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high, #2b2930);
+        color: var(--md-sys-color-on-surface, #e6e1e5);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        box-sizing: border-box;
+        outline: none;
+        color-scheme: dark;
+      }
+
+      .dt-date-input:focus-visible {
+        box-shadow: 0 0 0 2px var(--md-sys-color-primary, #a8c7fa);
+      }
+
+      .dt-save-btn {
+        appearance: none;
+        border: 0;
+        width: 100%;
+        height: 52px;
+        border-radius: 26px;
+        background: var(--md-sys-color-primary, #a8c7fa);
+        color: var(--md-sys-color-on-primary, #062e6f);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 160ms ease;
+      }
+
+      .dt-save-btn:hover:not(:disabled) {
+        filter: brightness(1.06);
+      }
+
+      .dt-save-btn:active:not(:disabled) {
+        transform: scale(0.97);
+        border-radius: 14px;
+      }
+
+      .dt-save-btn:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      .dt-save-icon {
+        width: 20px;
+        height: 20px;
       }
     `,
   ];

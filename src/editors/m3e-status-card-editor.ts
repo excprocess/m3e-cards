@@ -42,6 +42,7 @@ export class M3EStatusCardEditor extends LitElement {
     if (id.startsWith('input_select.') || id.startsWith('select.')) return 'selector';
     if (id.startsWith('counter.')) return 'counter';
     if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
+    if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
@@ -120,6 +121,7 @@ export class M3EStatusCardEditor extends LitElement {
               { value: 'container', label: 'Container / Docker (Portainer)' },
               { value: 'counter', label: 'Counter (3 pulsanti M3)' },
               { value: 'input_number', label: 'Input Number (Slider M3 nativo)' },
+              { value: 'input_datetime', label: 'Input Datetime / Orario (Orologio M3 24h)' },
               { value: 'power_strip', label: 'Power Strip (Multipresa a 2 colonne)' },
               { value: 'selector', label: 'Selettore (Scelta opzioni M3 Expressive)' },
               { value: 'custom', label: 'Personalizzata (stato/attributi liberi)' },

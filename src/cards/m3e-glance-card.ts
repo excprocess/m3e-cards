@@ -9,6 +9,8 @@ import type {
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import { renderM3EntityIcon } from '../utils/icons';
 import { executeNavigationTarget } from '../utils/navigation';
+import './m3e-status-card';
+import type { M3EStatusCard } from './m3e-status-card';
 import '../editors/m3e-glance-card-editor';
 
 const ACTIVE_STATES = new Set([
@@ -33,7 +35,9 @@ const ACTIVE_STATES = new Set([
 export class M3EGlanceCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3EGlanceCardConfig;
+  @state() private _popupItem?: M3EGlanceItemConfig;
   @query('.glance-strip') private _stripEl?: HTMLDivElement;
+  @query('m3e-status-card') private _popupHost?: M3EStatusCard;
 
   private _isMouseDragging = false;
   private _dragMoved = false;
@@ -113,8 +117,9 @@ export class M3EGlanceCard extends LitElement {
 
   protected shouldUpdate(changedProps: Map<string, unknown>): boolean {
     if (!this._config) return false;
-    if (changedProps.has('_config')) return true;
+    if (changedProps.has('_config') || changedProps.has('_popupItem')) return true;
     if (changedProps.has('hass')) {
+      if (this._popupItem) return true;
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (!oldHass || !this.hass) return true;
       for (const item of this._config.items) {
@@ -241,7 +246,23 @@ export class M3EGlanceCard extends LitElement {
     this._isMouseDragging = false;
   }
 
-  private _onItemTap(item: M3EGlanceItemConfig): void {
+  private async _openDelegatedPopup(item: M3EGlanceItemConfig, originRect?: DOMRect): Promise<void> {
+    if (!this.hass || !item.entity) return;
+    this._popupItem = item;
+    await this.updateComplete;
+    const host = this._popupHost;
+    if (!host) return;
+    host.hass = this.hass;
+    host.setConfig({
+      type: 'custom:m3e-status-card',
+      entity: item.entity,
+      ...(item.name ? { name: item.name } : {}),
+    });
+    await host.updateComplete;
+    await host.openPopup(originRect);
+  }
+
+  private _onItemTap(item: M3EGlanceItemConfig, ev?: Event): void {
     if (this._dragMoved) {
       this._dragMoved = false;
       return;
@@ -250,6 +271,12 @@ export class M3EGlanceCard extends LitElement {
 
     const action = item.tap_action ?? 'more-info';
     if (action === 'none') return;
+
+    if (action === 'popup') {
+      const targetEl = ev?.currentTarget as HTMLElement | null;
+      void this._openDelegatedPopup(item, targetEl?.getBoundingClientRect());
+      return;
+    }
 
     if (action === 'navigate' && item.navigation_path) {
       executeNavigationTarget(this, this.hass, item.navigation_path);
@@ -306,7 +333,7 @@ export class M3EGlanceCard extends LitElement {
                 <button
                   type="button"
                   class="glance-item ${isUnavailable ? 'is-dimmed' : ''} ${clickable ? 'is-clickable' : ''}"
-                  @click=${() => this._onItemTap(item)}
+                  @click=${(ev: Event) => this._onItemTap(item, ev)}
                 >
                   <span class="icon-circle" aria-hidden="true">
                     ${item.icon
@@ -323,11 +350,21 @@ export class M3EGlanceCard extends LitElement {
       </div>
     `;
 
+    const popupHost = this._popupItem
+      ? html`
+          <m3e-status-card
+            .popupOnly=${true}
+            .hass=${this.hass}
+            style="display: contents;"
+          ></m3e-status-card>
+        `
+      : nothing;
+
     if (transparent) {
-      return content;
+      return html`${content}${popupHost}`;
     }
 
-    return html`<ha-card>${content}</ha-card>`;
+    return html`<ha-card>${content}</ha-card>${popupHost}`;
   }
 
   static styles = [
