@@ -20,6 +20,7 @@ import './cards/m3e-thermostat-card';
 import './cards/m3e-timeline-card';
 import './cards/m3e-timer-card';
 import './cards/m3e-toggle-card';
+import './cards/m3e-transit-card';
 import './features/m3e-timeline-feature';
 import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge';
 
@@ -47,6 +48,7 @@ export { M3EThermostatCard } from './cards/m3e-thermostat-card';
 export { M3ETimelineCard } from './cards/m3e-timeline-card';
 export { M3eTimerCard } from './cards/m3e-timer-card';
 export { M3EToggleCard } from './cards/m3e-toggle-card';
+export { M3eTransitCard } from './cards/m3e-transit-card';
 export { M3ETimelineFeature } from './features/m3e-timeline-feature';
 export type {
   HomeAssistant,
@@ -79,6 +81,7 @@ export type {
   M3ETimelineFeatureConfig,
   M3ETimerCardConfig,
   M3EToggleCardConfig,
+  M3ETransitCardConfig,
 } from './types/home-assistant';
 
 import type { HomeAssistant, LovelaceCardConfig } from './types/home-assistant';
@@ -476,6 +479,35 @@ registerCard({
         folder_sensor: entityId,
         carousel_layout: 'multi_browse',
         action_mode: 'cast',
+      },
+    };
+  },
+});
+
+registerCard({
+  type: 'm3e-transit-card',
+  name: 'Transit Departures (GTFS)',
+  description:
+    'Material 3 Expressive public transit departures board supporting both GTFS Realtime (bcpearce) and GTFS2 (vingerha), with auto stop grouping, line filters, live status, and vehicle map popup.',
+  preview: true,
+  getEntitySuggestion: (hass, entityId) => {
+    if (!entityId.startsWith('sensor.')) return null;
+    const ent = hass?.states?.[entityId];
+    if (!ent) return null;
+    const a = ent.attributes as Record<string, unknown>;
+    const isTransit =
+      Array.isArray(a.next_departures) ||
+      Array.isArray(a.departures) ||
+      ((a.unit_of_measurement === 'min' || a.device_class === 'duration') &&
+        (a.route_id !== undefined || a.trip_id !== undefined)) ||
+      entityId.toLowerCase().includes('gtfs');
+    if (!isTransit) return null;
+    return {
+      config: {
+        type: 'custom:m3e-transit-card',
+        entities: [entityId],
+        auto_group_stop: true,
+        max_departures: 6,
       },
     };
   },

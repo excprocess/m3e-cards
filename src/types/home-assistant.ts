@@ -644,6 +644,27 @@ export interface M3ETimerCardConfig extends LovelaceCardConfig {
   custom_action_data?: Record<string, unknown>;
 }
 
+export interface M3ETransitCardConfig extends LovelaceCardConfig {
+  /** One or more GTFS2 / GTFS Realtime sensor entities (e.g. Arrival 1..N or gtfs2 stop sensors) */
+  entities: string[];
+  /** Optional single entity shorthand (normalized into entities[]) */
+  entity?: string;
+  /** Automatically include sibling arrival sensors from the same stop device (gtfs-realtime) */
+  auto_group_stop?: boolean;
+  /** Optional custom stop title */
+  name?: string;
+  /** Optional custom MDI icon */
+  icon?: string;
+  /** Maximum upcoming departures to display (default: 6) */
+  max_departures?: number;
+  /** Show recently departed trips toggle (default: false) */
+  show_previous?: boolean;
+  /** Wide card press scale variant (default: true) */
+  wide?: boolean;
+  /** Optional transparent background bypassing Material You Utilities card_type (default: false) */
+  transparent?: boolean;
+}
+
 export interface M3EAlarmCardConfig extends LovelaceCardConfig {
   /** Optional primary alarm sensor entity (Alexa sensor.*_next_alarm) */
   entity?: string;
