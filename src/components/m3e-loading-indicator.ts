@@ -127,8 +127,8 @@ export class M3ELoadingIndicator extends LitElement {
     }
 
     .loader-root.is-contained {
-      background: var(--md-sys-color-primary-container, #2e4379);
-      color: var(--md-sys-color-on-primary-container, #dae2ff);
+      background: var(--m3e-loader-container, var(--md-sys-color-primary-container, #2e4379));
+      color: var(--m3e-loader-color, var(--md-sys-color-on-primary-container, #dae2ff));
       padding: calc(var(--m3e-loader-size, 48px) * 0.1);
       box-sizing: border-box;
     }

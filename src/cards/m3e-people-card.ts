@@ -33,6 +33,7 @@ export class M3EPeopleCard extends LitElement {
   @state() private _haMapReady =
     typeof customElements !== 'undefined' && Boolean(customElements.get('ha-map'));
   @state() private _haMapChecked = false;
+  @state() private _mapTilesLoaded = false;
   @state() private _toastMsg: string | null = null;
 
   @query('.people-container') private _containerEl?: HTMLDivElement;
@@ -41,6 +42,8 @@ export class M3EPeopleCard extends LitElement {
 
   private readonly _pending = new PendingActionController(this);
   private _toastTimer: number | null = null;
+  private _mapPollTimer: number | null = null;
+  private _mapFallbackTimer: number | null = null;
   private _isMouseDragging = false;
   private _dragMoved = false;
   private _dragStartX = 0;
@@ -104,6 +107,7 @@ export class M3EPeopleCard extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._clearMapTimers();
     if (this._toastTimer !== null) {
       window.clearTimeout(this._toastTimer);
       this._toastTimer = null;
@@ -111,6 +115,7 @@ export class M3EPeopleCard extends LitElement {
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
       this._popupOpen = false;
       this._activeItem = null;
+      this._mapTilesLoaded = false;
     });
   }
 
@@ -122,6 +127,7 @@ export class M3EPeopleCard extends LitElement {
       changedProps.has('_activeItem') ||
       changedProps.has('_haMapReady') ||
       changedProps.has('_haMapChecked') ||
+      changedProps.has('_mapTilesLoaded') ||
       changedProps.has('_toastMsg') ||
       changedProps.has(PENDING_PROP)
     ) {
@@ -202,7 +208,102 @@ export class M3EPeopleCard extends LitElement {
         return { lat: slat, lon: slon, mapEntityId: sourceId };
       }
     }
+    // Fallback for Home / named Zone persons whose tracker doesn't publish raw GPS (e.g. Wi-Fi/router)
+    const stateRaw = String(entity.state ?? '').trim();
+    const stateLow = stateRaw.toLowerCase();
+    if (
+      stateRaw &&
+      stateLow !== 'unavailable' &&
+      stateLow !== 'unknown' &&
+      stateLow !== 'not_home' &&
+      stateLow !== 'away' &&
+      this.hass?.states
+    ) {
+      let zoneEnt: HassEntity | undefined;
+      if (stateLow === 'home') {
+        zoneEnt = this.hass.states['zone.home'];
+      } else {
+        const slug = `zone.${stateLow.replace(/\s+/g, '_')}`;
+        zoneEnt = this.hass.states[slug];
+        if (!zoneEnt) {
+          for (const [id, st] of Object.entries(this.hass.states)) {
+            if (!id.startsWith('zone.')) continue;
+            const fn = String(st.attributes.friendly_name ?? '').trim().toLowerCase();
+            if (fn === stateLow) {
+              zoneEnt = st;
+              break;
+            }
+          }
+        }
+      }
+      if (zoneEnt) {
+        const zlat = Number(zoneEnt.attributes.latitude);
+        const zlon = Number(zoneEnt.attributes.longitude);
+        if (Number.isFinite(zlat) && Number.isFinite(zlon)) {
+          return { lat: zlat, lon: zlon, mapEntityId: zoneEnt.entity_id };
+        }
+      }
+    }
     return null;
+  }
+
+  private _clearMapTimers(): void {
+    if (this._mapPollTimer !== null) {
+      window.clearInterval(this._mapPollTimer);
+      this._mapPollTimer = null;
+    }
+    if (this._mapFallbackTimer !== null) {
+      window.clearTimeout(this._mapFallbackTimer);
+      this._mapFallbackTimer = null;
+    }
+  }
+
+  private _nudgeHaMap(): void {
+    window.dispatchEvent(new Event('resize'));
+    const haMap = this.renderRoot.querySelector('ha-map') as
+      | (HTMLElement & {
+          leafletMap?: { invalidateSize?: (animate?: boolean) => void };
+          fitMap?: (opts?: unknown) => void;
+        })
+      | null;
+    try {
+      haMap?.leafletMap?.invalidateSize?.(false);
+      haMap?.fitMap?.();
+    } catch {
+      // ignore internal Leaflet timing errors
+    }
+  }
+
+  private _watchMapReady(): void {
+    this._clearMapTimers();
+    this._mapTilesLoaded = false;
+
+    const checkLoaded = (): boolean => {
+      const haMap = this.renderRoot.querySelector('ha-map');
+      const root = haMap?.shadowRoot;
+      if (root) {
+        const loadedTile = root.querySelector('.leaflet-tile-loaded');
+        if (loadedTile) {
+          this._mapTilesLoaded = true;
+          this._clearMapTimers();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    window.setTimeout(() => this._nudgeHaMap(), 120);
+    window.setTimeout(() => this._nudgeHaMap(), 360);
+
+    this._mapPollTimer = window.setInterval(() => {
+      checkLoaded();
+    }, 120);
+
+    // Safety fallback so the loading indicator never stays stuck
+    this._mapFallbackTimer = window.setTimeout(() => {
+      this._mapTilesLoaded = true;
+      this._clearMapTimers();
+    }, 1800);
   }
 
   private async _ensureHaMapLoaded(): Promise<void> {
@@ -253,6 +354,7 @@ export class M3EPeopleCard extends LitElement {
   private async _openMapPopup(item: M3EPeopleItemConfig, originRect?: DOMRect): Promise<void> {
     this._activeItem = item;
     this._popupOpen = true;
+    this._mapTilesLoaded = false;
     this._toastMsg = null;
     void this._ensureHaMapLoaded();
     await this.updateComplete;
@@ -266,20 +368,21 @@ export class M3EPeopleCard extends LitElement {
       originRect,
       onRequestClose: () => this._closeMapPopup(),
       onForceReset: () => {
+        this._clearMapTimers();
         this._popupOpen = false;
         this._activeItem = null;
+        this._mapTilesLoaded = false;
       },
     });
-    // Trigger Leaflet resize once dialog opening transition settles so tiles fill 100% edge-to-edge
-    window.setTimeout(() => {
-      window.dispatchEvent(new Event('resize'));
-    }, 280);
+    this._watchMapReady();
   }
 
   private _closeMapPopup(): void {
+    this._clearMapTimers();
     closeModalDialog(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
       this._popupOpen = false;
       this._activeItem = null;
+      this._mapTilesLoaded = false;
       this._toastMsg = null;
     });
   }
@@ -543,13 +646,20 @@ export class M3EPeopleCard extends LitElement {
                             title=${name}
                             loading="lazy"
                             referrerpolicy="no-referrer"
+                            @load=${() => {
+                              this._mapTilesLoaded = true;
+                              this._clearMapTimers();
+                            }}
                           ></iframe>
                         `
-                      : html`
-                          <div class="map-loading-overlay">
-                            <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
-                          </div>
-                        `}
+                      : nothing}
+                  ${!this._mapTilesLoaded
+                    ? html`
+                        <div class="map-loading-overlay" aria-hidden="true">
+                          <m3e-loading-indicator size="42" variant="contained"></m3e-loading-indicator>
+                        </div>
+                      `
+                    : nothing}
                 </div>
 
                 <header class="popup-header">
@@ -924,7 +1034,7 @@ export class M3EPeopleCard extends LitElement {
         width: 100%;
         height: min(76dvh, 620px);
         min-height: 420px;
-        background: #0c0e13;
+        background: var(--md-sys-color-surface-container, #1d2026);
         touch-action: none;
       }
 
@@ -948,9 +1058,15 @@ export class M3EPeopleCard extends LitElement {
       .map-loading-overlay {
         position: absolute;
         inset: 0;
+        z-index: 1;
         display: grid;
         place-items: center;
-        background: var(--md-sys-color-surface-container-lowest, #0c0e13);
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #1d2026) 72%,
+          transparent
+        );
+        pointer-events: none;
       }
 
       .popup-header {

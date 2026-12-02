@@ -287,6 +287,7 @@ export class M3EHistoryChart extends LitElement {
   @state() private _range: HistoryRange = 'D';
   @state() private _offset = 0;
   @state() private _loading = false;
+  @state() private _showLoading = false;
   @state() private _series: SeriesData[] = [];
   @state() private _isolatedEntityId: string | null = null;
   @state() private _spec?: WindowSpec;
@@ -297,6 +298,7 @@ export class M3EHistoryChart extends LitElement {
 
   private _fetchSeq = 0;
   private _lastQueryKey = '';
+  private _loadingDelayTimer: number | null = null;
   private _ro?: ResizeObserver;
   private _scrubPointerId: number | null = null;
   private _scrubStartX = 0;
@@ -723,6 +725,22 @@ export class M3EHistoryChart extends LitElement {
     return { accent, onAccent, singleLine, cumulative };
   }
 
+  private _setLoading(active: boolean): void {
+    this._loading = active;
+    if (this._loadingDelayTimer !== null) {
+      window.clearTimeout(this._loadingDelayTimer);
+      this._loadingDelayTimer = null;
+    }
+    if (!active) {
+      this._showLoading = false;
+      return;
+    }
+    this._loadingDelayTimer = window.setTimeout(() => {
+      this._loadingDelayTimer = null;
+      if (this._loading) this._showLoading = true;
+    }, 220);
+  }
+
   private async _fetchData(): Promise<void> {
     if (!this.hass || this.entityIds.length === 0) return;
 
@@ -730,7 +748,7 @@ export class M3EHistoryChart extends LitElement {
     const ids = [...this.entityIds];
     const spec = buildWindowSpec(this._range, this._offset, this.hass);
     this._spec = spec;
-    this._loading = true;
+    this._setLoading(true);
 
     const nowMs = Date.now();
     const startIso = new Date(spec.start).toISOString();
@@ -808,7 +826,7 @@ export class M3EHistoryChart extends LitElement {
       }));
     } finally {
       if (seq === this._fetchSeq) {
-        this._loading = false;
+        this._setLoading(false);
       }
     }
   }
@@ -1116,13 +1134,13 @@ export class M3EHistoryChart extends LitElement {
 
         <!-- 3. Clean Line + Dot SVG Chart -->
         <div
-          class="chart-area ${this._loading ? 'is-loading' : ''}"
+          class="chart-area ${this._showLoading ? 'is-loading' : ''}"
           @pointerdown=${this._onAreaPointerDown}
           @pointermove=${this._onAreaPointerMove}
           @pointerup=${this._onAreaPointerEnd}
           @pointercancel=${this._onAreaPointerEnd}
         >
-          ${this._loading
+          ${this._showLoading
             ? html`
                 <div class="chart-loading-overlay" aria-hidden="true">
                   <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
@@ -1531,6 +1549,12 @@ export class M3EHistoryChart extends LitElement {
       place-items: center;
       pointer-events: none;
       z-index: 2;
+      --m3e-loader-container: color-mix(
+        in srgb,
+        var(--chart-accent, #76c8f7) 22%,
+        var(--md-sys-color-surface-container-high, #262932)
+      );
+      --m3e-loader-color: var(--chart-accent, #76c8f7);
     }
 
     .chart-svg {

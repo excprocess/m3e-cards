@@ -609,6 +609,41 @@ export interface M3EGalleryFolderConfig {
   image_list?: Array<string | Record<string, unknown>>;
 }
 
+export interface M3ETimerCardConfig extends LovelaceCardConfig {
+  /** Optional primary timer entity (timer.*, Alexa sensor.*_next_timer, Google Home sensor.*_timers, Assist sensor/satellite) */
+  entity?: string;
+  /** Optional additional timer entities to monitor */
+  entities?: string[];
+  /** Automatically discover active timers across HA timers, Voice Assist, Alexa Media Player, and Google Home */
+  auto_detect?: boolean;
+  /** Include native Home Assistant timer.* entities in auto-detect (default: true) */
+  include_ha_timers?: boolean;
+  /** Include Home Assistant Voice Assistant / Assist Satellite timers in auto-detect (default: true) */
+  include_voice_assist?: boolean;
+  /** Include Alexa Media Player next_timer sensors in auto-detect (default: true) */
+  include_alexa?: boolean;
+  /** Include Google Home timers sensors in auto-detect (default: true) */
+  include_google_home?: boolean;
+  /** Optional custom card title */
+  name?: string;
+  /** Optional custom MDI icon */
+  icon?: string;
+  /** Tap action on card body: 'more-info' (default), 'toggle', 'none' */
+  tap_action?: 'more-info' | 'toggle' | 'none';
+  /** Wide card press scale variant */
+  wide?: boolean;
+  /** Custom action button label (for Alexa / Google Home / Voice timers without native cancel, or custom override) */
+  custom_action_label?: string;
+  /** Custom action button MDI icon */
+  custom_action_icon?: string;
+  /** Custom action entity (script.*, button.*, input_button.*, automation.*, scene.*, switch.*) */
+  custom_action_entity?: string;
+  /** Custom HA service (domain.service) to invoke */
+  custom_action_service?: string;
+  /** Optional service data payload (supports {{entity_id}}, {{timer_name}}, {{device_name}}) */
+  custom_action_data?: Record<string, unknown>;
+}
+
 export interface M3ETimelineCardConfig extends LovelaceCardConfig {
   /** Home Assistant entity ID to visualize as a segmented timeline track */
   entity: string;

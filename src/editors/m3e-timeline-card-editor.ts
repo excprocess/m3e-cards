@@ -11,10 +11,8 @@ export class M3ETimelineCardEditor extends LitElement {
   public setConfig(config: M3ETimelineCardConfig): void {
     this._config = {
       hours_to_show: 24,
-      orientation: 'horizontal',
       track_height: 14,
       show_time_axis: true,
-      show_legend: true,
       tap_action: 'more-info',
       transparent: false,
       ...config,
@@ -118,20 +116,7 @@ export class M3ETimelineCardEditor extends LitElement {
           },
         ],
       },
-      {
-        name: 'orientation',
-        selector: {
-          select: {
-            mode: 'dropdown',
-            options: [
-              { value: 'horizontal', label: isIt ? 'Orizzontale (sinistra → destra)' : 'Horizontal (left → right)' },
-              { value: 'vertical', label: isIt ? 'Verticale (alto → basso)' : 'Vertical (top → bottom)' },
-            ],
-          },
-        },
-      },
       { name: 'show_time_axis', selector: { boolean: {} } },
-      { name: 'show_legend', selector: { boolean: {} } },
       { name: 'active_states', selector: { text: {} } },
     ];
 
@@ -158,9 +143,7 @@ export class M3ETimelineCardEditor extends LitElement {
       icon: this._config.icon ?? '',
       hours_to_show: this._config.hours_to_show ?? 24,
       track_height: this._config.track_height ?? 14,
-      orientation: this._config.orientation ?? 'horizontal',
       show_time_axis: this._config.show_time_axis !== false,
-      show_legend: this._config.show_legend !== false,
       active_states: Array.isArray(this._config.active_states)
         ? this._config.active_states.join(', ')
         : (this._config.active_states ?? ''),

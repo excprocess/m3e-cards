@@ -57,7 +57,6 @@ export class M3ETimelineCard extends LitElement {
       type: 'custom:m3e-timeline-card',
       entity: entity ?? 'binary_sensor.motion',
       hours_to_show: 24,
-      orientation: 'horizontal',
       track_height: 14,
       show_time_axis: true,
       show_legend: true,
@@ -76,7 +75,6 @@ export class M3ETimelineCard extends LitElement {
     }
     this._config = {
       hours_to_show: 24,
-      orientation: 'horizontal',
       track_height: 14,
       show_time_axis: true,
       show_legend: true,
@@ -87,14 +85,11 @@ export class M3ETimelineCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return this._config?.orientation === 'vertical' ? 4 : 2;
+    return 4;
   }
 
   public getGridOptions() {
-    if (this._config?.orientation === 'vertical') {
-      return { columns: 4, min_columns: 3, rows: 4, min_rows: 3 };
-    }
-    return { columns: 12, min_columns: 6, rows: 'auto' as const, min_rows: 2 };
+    return { columns: 4, min_columns: 3, rows: 4, min_rows: 3 };
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
@@ -178,7 +173,6 @@ export class M3ETimelineCard extends LitElement {
     const ent = this._entity;
     const isIt = this._isIt;
     const isActive = this._isEntityActive(ent);
-    const vertical = this._config.orientation === 'vertical';
     const title = resolveEntityName(this.hass, ent, this._config.name) || this._config.entity;
     const formattedState =
       this.hass && ent && typeof this.hass.formatEntityState === 'function'
@@ -195,7 +189,7 @@ export class M3ETimelineCard extends LitElement {
 
     return html`
       <ha-card
-        class="timeline-card ${vertical ? 'is-vertical' : 'is-horizontal'} ${this._config.transparent ? 'is-transparent' : ''} ${this._pressed ? 'is-pressed' : ''}"
+        class="timeline-card is-vertical ${this._config.transparent ? 'is-transparent' : ''} ${this._pressed ? 'is-pressed' : ''}"
       >
         <div
           class="card-header ${clickable ? 'is-clickable' : ''}"
@@ -227,21 +221,6 @@ export class M3ETimelineCard extends LitElement {
             <span class="card-title">${title}</span>
             <span class="card-sub">${subtitle}</span>
           </div>
-
-          ${this._config.show_legend !== false && !vertical
-            ? html`
-                <div class="legend-pills" aria-hidden="true">
-                  <span class="legend-item">
-                    <span class="legend-dot is-active"></span>
-                    <span>On</span>
-                  </span>
-                  <span class="legend-item">
-                    <span class="legend-dot is-inactive"></span>
-                    <span>Off</span>
-                  </span>
-                </div>
-              `
-            : nothing}
         </div>
 
         <div class="track-wrap">
@@ -249,7 +228,7 @@ export class M3ETimelineCard extends LitElement {
             .hass=${this.hass}
             .entityId=${this._config.entity}
             .hoursToShow=${Number(this._config.hours_to_show) || 24}
-            .orientation=${vertical ? 'vertical' : 'horizontal'}
+            .orientation=${'vertical'}
             .trackHeight=${Number(this._config.track_height) || 14}
             .showTimeAxis=${this._config.show_time_axis !== false}
             .activeStates=${this._parseActiveStates()}

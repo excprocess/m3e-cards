@@ -236,6 +236,7 @@ export class M3EHistoryCard extends LitElement {
   @state() private _range: BarHistoryRange = 'M';
   @state() private _offset = 0;
   @state() private _loading = false;
+  @state() private _showLoading = false;
   @state() private _values: Array<number | null> = [];
   @state() private _spec?: BarWindowSpec;
   @state() private _plotWidth = 320;
@@ -251,6 +252,7 @@ export class M3EHistoryCard extends LitElement {
   private _cache = new Map<string, Array<number | null>>();
   private _fetchSeq = 0;
   private _lastQueryKey = '';
+  private _loadingDelayTimer: number | null = null;
   private _pendingAnimDir: -1 | 0 | 1 = 0;
   private _ro?: ResizeObserver;
   private _outgoingAnim?: Animation;
@@ -488,6 +490,7 @@ export class M3EHistoryCard extends LitElement {
       changedProps.has('_range') ||
       changedProps.has('_offset') ||
       changedProps.has('_loading') ||
+      changedProps.has('_showLoading') ||
       changedProps.has('_values') ||
       changedProps.has('_spec') ||
       changedProps.has('_plotWidth') ||
@@ -621,7 +624,7 @@ export class M3EHistoryCard extends LitElement {
       // Instant synchronous swap for 0ms silky carousel transition
       this._spec = buildBarWindowSpec(nextRange, clampedOffset, this.hass);
       this._values = [...cached];
-      this._loading = false;
+      this._setLoading(false);
       this._lastQueryKey = nextKey;
       this._pendingAnimDir = dir;
     } else {
@@ -991,6 +994,22 @@ export class M3EHistoryCard extends LitElement {
     });
   }
 
+  private _setLoading(active: boolean): void {
+    this._loading = active;
+    if (this._loadingDelayTimer !== null) {
+      window.clearTimeout(this._loadingDelayTimer);
+      this._loadingDelayTimer = null;
+    }
+    if (!active) {
+      this._showLoading = false;
+      return;
+    }
+    this._loadingDelayTimer = window.setTimeout(() => {
+      this._loadingDelayTimer = null;
+      if (this._loading) this._showLoading = true;
+    }, 220);
+  }
+
   private async _loadBarWindow(range: BarHistoryRange, offset: number): Promise<void> {
     if (!this.hass || !this._config?.entity) return;
 
@@ -1000,7 +1019,7 @@ export class M3EHistoryCard extends LitElement {
     const { agg, isAdditive, isDuration, unit } = this._getEffectiveMode(this._entity);
 
     this._spec = spec;
-    this._loading = true;
+    this._setLoading(true);
 
     try {
       const values = await this._fetchDailyBuckets(
@@ -1014,7 +1033,7 @@ export class M3EHistoryCard extends LitElement {
       if (seq !== this._fetchSeq) return;
       this._cache.set(key, values);
       this._values = values;
-      this._loading = false;
+      this._setLoading(false);
 
       // Silent prefetch of adjacent previous window for zero-latency swiping
       const prevKey = this._cacheKey(range, offset - 1);
@@ -1034,7 +1053,7 @@ export class M3EHistoryCard extends LitElement {
     } catch {
       if (seq !== this._fetchSeq) return;
       this._values = spec.bucketStarts.map(() => null);
-      this._loading = false;
+      this._setLoading(false);
     }
   }
 
@@ -1546,7 +1565,7 @@ export class M3EHistoryCard extends LitElement {
 
         <!-- 3. Dual-Layer Carousel Capsule Bar Chart -->
         <div
-          class="chart-stage ${this._loading && !this._prevSlide ? 'is-loading' : ''}"
+          class="chart-stage ${this._showLoading && !this._prevSlide ? 'is-loading' : ''}"
           @pointerdown=${this._onStagePointerDown}
           @pointermove=${this._onStagePointerMove}
           @pointerup=${this._onStagePointerEnd}
@@ -1556,7 +1575,7 @@ export class M3EHistoryCard extends LitElement {
             ? html`<div class="chart-layer outgoing">${this._renderCapsuleSvg(this._prevSlide, false)}</div>`
             : nothing}
           <div class="chart-layer incoming">${this._renderCapsuleSvg(activeSlide, true)}</div>
-          ${this._loading && !this._prevSlide
+          ${this._showLoading && !this._prevSlide
             ? html`
                 <div class="chart-loading-overlay" aria-hidden="true">
                   <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
@@ -1884,6 +1903,12 @@ export class M3EHistoryCard extends LitElement {
         place-items: center;
         pointer-events: none;
         z-index: 2;
+        --m3e-loader-container: color-mix(
+          in srgb,
+          var(--bar-color, #2ce0d0) 22%,
+          var(--md-sys-color-surface-container-high, #262932)
+        );
+        --m3e-loader-color: var(--bar-color, #2ce0d0);
       }
 
       .chart-layer {

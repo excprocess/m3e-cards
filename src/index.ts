@@ -17,6 +17,7 @@ import './cards/m3e-status-card';
 import './cards/m3e-tabs-card';
 import './cards/m3e-thermostat-card';
 import './cards/m3e-timeline-card';
+import './cards/m3e-timer-card';
 import './cards/m3e-toggle-card';
 import './features/m3e-timeline-feature';
 import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge';
@@ -42,6 +43,7 @@ export { M3EStatusCard } from './cards/m3e-status-card';
 export { M3ETabsCard } from './cards/m3e-tabs-card';
 export { M3EThermostatCard } from './cards/m3e-thermostat-card';
 export { M3ETimelineCard } from './cards/m3e-timeline-card';
+export { M3eTimerCard } from './cards/m3e-timer-card';
 export { M3EToggleCard } from './cards/m3e-toggle-card';
 export { M3ETimelineFeature } from './features/m3e-timeline-feature';
 export type {
@@ -72,6 +74,7 @@ export type {
   M3EThermostatCardConfig,
   M3ETimelineCardConfig,
   M3ETimelineFeatureConfig,
+  M3ETimerCardConfig,
   M3EToggleCardConfig,
 } from './types/home-assistant';
 
@@ -476,10 +479,35 @@ registerCard({
 });
 
 registerCard({
+  type: 'm3e-timer-card',
+  name: 'Timer Card',
+  description:
+    'Google Clock–inspired Material 3 Expressive timer card with circular ring countdown, auto-detect for HA timers, Voice Assistant, Alexa Media Player, and Google Home timers, assigned timer labels, and custom stop actions.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    const low = entityId.toLowerCase();
+    if (
+      !low.startsWith('timer.') &&
+      !low.endsWith('_next_timer') &&
+      !low.endsWith('_timers')
+    ) {
+      return null;
+    }
+    return {
+      config: {
+        type: 'custom:m3e-timer-card',
+        entity: entityId,
+        tap_action: 'more-info',
+      },
+    };
+  },
+});
+
+registerCard({
   type: 'm3e-timeline-card',
   name: 'Timeline Track',
   description:
-    'Material 3 Expressive segmented timeline track with separated capsule pills, guaranteed micro-pulse dots, interactive scrubber tooltip, and horizontal/vertical orientations.',
+    'Material 3 Expressive vertical segmented timeline track with separated capsule pills, guaranteed micro-pulse dots, and interactive scrubber tooltip.',
   preview: true,
   getEntitySuggestion: (_hass, entityId) => {
     const dom = getDomain(entityId);
@@ -491,7 +519,6 @@ registerCard({
         type: 'custom:m3e-timeline-card',
         entity: entityId,
         hours_to_show: 24,
-        orientation: 'horizontal',
       },
     };
   },
