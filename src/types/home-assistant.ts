@@ -609,6 +609,45 @@ export interface M3EGalleryFolderConfig {
   image_list?: Array<string | Record<string, unknown>>;
 }
 
+export interface M3ETimelineCardConfig extends LovelaceCardConfig {
+  /** Home Assistant entity ID to visualize as a segmented timeline track */
+  entity: string;
+  /** Optional custom card title (defaults to entity friendly_name) */
+  name?: EntityNameConfig;
+  /** Optional custom MDI icon override */
+  icon?: string;
+  /** Hours of history to show (default: 24) */
+  hours_to_show?: number;
+  /** Orientation: 'horizontal' (default) or 'vertical' */
+  orientation?: 'horizontal' | 'vertical';
+  /** Track bar thickness in px (default: 14, range 8..24) */
+  track_height?: number;
+  /** Show compact time labels along the track (default: true) */
+  show_time_axis?: boolean;
+  /** Show compact active/inactive legend in header (default: true) */
+  show_legend?: boolean;
+  /** Optional custom active state values (comma-separated or string[]) */
+  active_states?: string | string[];
+  /** Tap action on card header: 'more-info' (default), 'toggle', 'none' */
+  tap_action?: 'more-info' | 'toggle' | 'none';
+  /** Optional transparent background bypassing Material You Utilities card_type (default: false) */
+  transparent?: boolean;
+}
+
+export interface M3ETimelineFeatureConfig {
+  type: 'custom:m3e-timeline-feature';
+  /** Optional entity override (defaults to parent card entity from context/stateObj) */
+  entity?: string;
+  /** Hours of history to show (default: 24) */
+  hours_to_show?: number;
+  /** Track bar thickness in px (default: 12) */
+  track_height?: number;
+  /** Show compact time labels below the track (default: false) */
+  show_time_axis?: boolean;
+  /** Optional custom active state values */
+  active_states?: string | string[];
+}
+
 export interface M3EGalleryActionConfig {
   service?: string;
   perform_action?: string;

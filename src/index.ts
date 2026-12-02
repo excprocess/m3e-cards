@@ -16,7 +16,9 @@ import './cards/m3e-gallery-card';
 import './cards/m3e-status-card';
 import './cards/m3e-tabs-card';
 import './cards/m3e-thermostat-card';
+import './cards/m3e-timeline-card';
 import './cards/m3e-toggle-card';
+import './features/m3e-timeline-feature';
 import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge';
 
 initM3ENavigationPickerBridge();
@@ -39,7 +41,9 @@ export { M3EStatusBadge } from './cards/m3e-status-badge';
 export { M3EStatusCard } from './cards/m3e-status-card';
 export { M3ETabsCard } from './cards/m3e-tabs-card';
 export { M3EThermostatCard } from './cards/m3e-thermostat-card';
+export { M3ETimelineCard } from './cards/m3e-timeline-card';
 export { M3EToggleCard } from './cards/m3e-toggle-card';
+export { M3ETimelineFeature } from './features/m3e-timeline-feature';
 export type {
   HomeAssistant,
   HassEntity,
@@ -66,6 +70,8 @@ export type {
   M3ETabItemConfig,
   M3ETabsCardConfig,
   M3EThermostatCardConfig,
+  M3ETimelineCardConfig,
+  M3ETimelineFeatureConfig,
   M3EToggleCardConfig,
 } from './types/home-assistant';
 
@@ -88,10 +94,18 @@ interface CustomCardEntry {
   ) => CustomCardEntitySuggestion | CustomCardEntitySuggestion[] | null;
 }
 
+interface CustomCardFeatureEntry {
+  type: string;
+  name: string;
+  configurable?: boolean;
+  isSupported?: (arg1: unknown, arg2?: unknown) => boolean;
+}
+
 declare global {
   interface Window {
     customCards?: CustomCardEntry[];
     customBadges?: CustomCardEntry[];
+    customCardFeatures?: CustomCardFeatureEntry[];
   }
 }
 
@@ -460,6 +474,44 @@ registerCard({
     };
   },
 });
+
+registerCard({
+  type: 'm3e-timeline-card',
+  name: 'Timeline Track',
+  description:
+    'Material 3 Expressive segmented timeline track with separated capsule pills, guaranteed micro-pulse dots, interactive scrubber tooltip, and horizontal/vertical orientations.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    const dom = getDomain(entityId);
+    if (!['binary_sensor', 'person', 'device_tracker', 'switch', 'light', 'climate', 'lock', 'cover'].includes(dom)) {
+      return null;
+    }
+    return {
+      config: {
+        type: 'custom:m3e-timeline-card',
+        entity: entityId,
+        hours_to_show: 24,
+        orientation: 'horizontal',
+      },
+    };
+  },
+});
+
+if (typeof window !== 'undefined') {
+  window.customCardFeatures = window.customCardFeatures || [];
+  if (!window.customCardFeatures.some((f) => f.type === 'm3e-timeline-feature')) {
+    window.customCardFeatures.push({
+      type: 'm3e-timeline-feature',
+      name: 'M3E Timeline Track',
+      configurable: true,
+      isSupported: (arg1: unknown, arg2?: unknown) => {
+        const ctx = arg2 as { entity_id?: string } | undefined;
+        const st = arg1 as { entity_id?: string } | undefined;
+        return Boolean(ctx?.entity_id || st?.entity_id);
+      },
+    });
+  }
+}
 
 const statusBadgeEntry: CustomCardEntry = {
   type: 'm3e-status-badge',
