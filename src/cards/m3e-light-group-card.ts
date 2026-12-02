@@ -19,6 +19,8 @@ export class M3ELightGroupCard extends LitElement {
   @state() private _dragging = false;
   @state() private _pressed = false;
   @state() private _dragPct: number | null = null;
+  @state() private _popupDragging = false;
+  @state() private _popupDragPct: number | null = null;
 
   @query('dialog.group-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.dialog-surface') private _dialogSurfaceEl?: HTMLElement;
@@ -167,7 +169,9 @@ export class M3ELightGroupCard extends LitElement {
       changedProps.has('_popupOpen') ||
       changedProps.has('_dragging') ||
       changedProps.has('_pressed') ||
-      changedProps.has('_dragPct')
+      changedProps.has('_dragPct') ||
+      changedProps.has('_popupDragging') ||
+      changedProps.has('_popupDragPct')
     ) {
       return true;
     }
@@ -199,7 +203,9 @@ export class M3ELightGroupCard extends LitElement {
       children.length > 0 ? onChildren.length : group?.state === 'on' ? 1 : 0;
 
     let avgPct = 0;
-    if (this._dragging && this._dragPct !== null) {
+    if (this._popupDragging && this._popupDragPct !== null) {
+      avgPct = this._popupDragPct;
+    } else if (this._dragging && this._dragPct !== null) {
       avgPct = this._dragPct;
     } else if (onChildren.length > 0) {
       const pcts = onChildren.map((e) =>
@@ -213,7 +219,12 @@ export class M3ELightGroupCard extends LitElement {
       avgPct = typeof b === 'number' ? Math.max(1, Math.round((b / 255) * 100)) : 100;
     }
 
-    const isOn = this._dragging && this._dragPct !== null ? this._dragPct > 0 : onCount > 0;
+    const isOn =
+      this._popupDragging && this._popupDragPct !== null
+        ? this._popupDragPct > 0
+        : this._dragging && this._dragPct !== null
+          ? this._dragPct > 0
+          : onCount > 0;
     const isUnavailable =
       !group || group.state === 'unavailable' || group.state === 'unknown';
 
@@ -374,6 +385,76 @@ export class M3ELightGroupCard extends LitElement {
     });
   }
 
+  private _computeVerticalPct(clientY: number, el: HTMLElement): number {
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= 0) return 0;
+    const raw = (rect.bottom - clientY) / rect.height;
+    const pct = Math.round(Math.max(0, Math.min(1, raw)) * 100);
+    return Math.max(1, pct);
+  }
+
+  private _onCapsulePointerDown = (e: PointerEvent): void => {
+    if (this._aggregateStats.isUnavailable || (e.pointerType === 'mouse' && e.button !== 0)) {
+      return;
+    }
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._popupDragging = true;
+    this._popupDragPct = this._computeVerticalPct(e.clientY, el);
+  };
+
+  private _onCapsulePointerMove = (e: PointerEvent): void => {
+    if (!this._popupDragging) return;
+    e.preventDefault();
+    const pct = this._computeVerticalPct(e.clientY, e.currentTarget as HTMLElement);
+    if (pct !== this._popupDragPct) {
+      this._popupDragPct = pct;
+    }
+  };
+
+  private _onCapsulePointerUp = (e: PointerEvent): void => {
+    if (!this._popupDragging) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+    if (this._popupDragPct !== null) {
+      this._emitGroupBrightness(this._popupDragPct);
+    }
+    this._popupDragging = false;
+    this._popupDragPct = null;
+  };
+
+  private _onCapsuleKeyDown = (e: KeyboardEvent): void => {
+    const { isUnavailable, isOn, avgPct } = this._aggregateStats;
+    if (isUnavailable) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      this._toggleGroupMaster(!isOn);
+    } else {
+      const step = e.shiftKey ? 10 : 5;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        this._emitGroupBrightness(Math.min(100, avgPct + step));
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        this._emitGroupBrightness(Math.max(0, avgPct - step));
+      }
+    }
+  };
+
+  private _renderSunIcon() {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm-1-5h2v3h-2V2Zm0 17h2v3h-2v-3ZM2 11h3v2H2v-2Zm17 0h3v2h-3v-2ZM4.93 6.34l1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12Zm10.61 10.61 1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12ZM17.66 4.93l1.41 1.41-2.12 2.12-1.41-1.41 2.12-2.12ZM6.34 19.07l-1.41-1.41 2.12-2.12 1.41 1.41-2.12 2.12Z"
+        />
+      </svg>
+    `;
+  }
+
   private _renderGroupIcon(customIcon?: string) {
     if (customIcon && typeof customElements !== 'undefined' && customElements.get('ha-icon')) {
       return html`<ha-icon .icon=${customIcon}></ha-icon>`;
@@ -529,6 +610,7 @@ export class M3ELightGroupCard extends LitElement {
         ? html`
             <dialog
               class="group-dialog"
+              style=${accentCss}
               @click=${(e: MouseEvent) => {
                 if (e.target === this._dialogEl) this._closePopup();
               }}
@@ -572,6 +654,55 @@ export class M3ELightGroupCard extends LitElement {
                           <span class="m3-header-switch-thumb" aria-hidden="true"></span>
                         </button>
                       </header>
+
+                      <div class="capsule-stage">
+                        <div
+                          class="capsule-wrapper ${isOn ? 'is-on' : 'is-off'} ${this._popupDragging ? 'is-dragging' : ''}"
+                          style="--fill-pct: ${isOn ? avgPct : 0}%;"
+                        >
+                          <div
+                            class="drag-tooltip ${this._popupDragging ? 'visible' : ''}"
+                            aria-hidden="true"
+                          >
+                            ${avgPct}%
+                          </div>
+
+                          <div
+                            class="capsule-slider"
+                            role="slider"
+                            tabindex="0"
+                            aria-label="${name} brightness"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow=${avgPct}
+                            aria-valuetext=${isOn ? `${avgPct}%` : 'Off'}
+                            @pointerdown=${this._onCapsulePointerDown}
+                            @pointermove=${this._onCapsulePointerMove}
+                            @pointerup=${this._onCapsulePointerUp}
+                            @pointercancel=${this._onCapsulePointerUp}
+                            @keydown=${this._onCapsuleKeyDown}
+                          >
+                            <div class="capsule-fill"></div>
+
+                            <div class="sun-layer sun-base" aria-hidden="true">
+                              ${this._renderSunIcon()}
+                            </div>
+
+                            ${isOn
+                              ? html`
+                                  <div class="sun-layer sun-filled" aria-hidden="true">
+                                    ${this._renderSunIcon()}
+                                  </div>
+                                `
+                              : nothing}
+                          </div>
+                        </div>
+
+                        <div class="readout">
+                          <span class="readout-value">${isOn ? `${avgPct}%` : 'Off'}</span>
+                          <span class="readout-label ${isOn ? '' : 'hidden'}">Brightness</span>
+                        </div>
+                      </div>
 
                       <div class="popup-child-grid">
                         ${childIds.map(
@@ -1018,6 +1149,157 @@ export class M3ELightGroupCard extends LitElement {
         width: 24px;
         height: 24px;
         background: var(--md-sys-color-on-primary, #1f2b5a);
+      }
+
+      /* Vertical Capsule Brightness Slider (identical to m3e-light-card) */
+      .capsule-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        padding-block: 4px;
+      }
+
+      .capsule-wrapper {
+        position: relative;
+        width: clamp(148px, 42vw, 176px);
+        height: clamp(230px, 38dvh, 320px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .drag-tooltip {
+        position: absolute;
+        right: calc(100% + 14px);
+        bottom: clamp(8px, calc(var(--fill-pct, 0%) - 19px), calc(100% - 44px));
+        padding: 9px 16px;
+        border-radius: var(--m3e-corner-full);
+        background: var(--md-sys-color-inverse-surface, #f2f0f4);
+        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        pointer-events: none;
+        opacity: 0;
+        transform: scale(0.75) translateX(6px);
+        transition:
+          opacity var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .drag-tooltip.visible {
+        opacity: 1;
+        transform: scale(1) translateX(0);
+      }
+
+      .capsule-slider {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        cursor: ns-resize;
+        user-select: none;
+        touch-action: none;
+        outline: none;
+        border-radius: 88px;
+        transform: scale(1);
+        background: color-mix(
+          in srgb,
+          var(--m3e-group-accent, #ffe066) 22%,
+          var(--md-sys-color-surface-container-highest, #303036)
+        );
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          transform var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .capsule-wrapper.is-off .capsule-slider {
+        border-radius: 28px;
+        transform: scale(0.94, 0.96);
+        background: var(--md-sys-color-surface-container-highest, #303036);
+        cursor: pointer;
+      }
+
+      .capsule-slider:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #4c5c92);
+        outline-offset: 4px;
+      }
+
+      .capsule-fill {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: var(--fill-pct, 0%);
+        background: var(--m3e-group-accent, #ffe066);
+        opacity: 1;
+        transition:
+          height var(--m3e-spring-spatial-default),
+          opacity var(--m3e-spring-effects-fast),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .capsule-wrapper.is-off .capsule-fill {
+        opacity: 0;
+      }
+
+      .capsule-wrapper.is-dragging .capsule-fill,
+      .capsule-wrapper.is-dragging .sun-filled {
+        transition: background-color var(--m3e-spring-effects-default);
+      }
+
+      .sun-layer {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 24px;
+        pointer-events: none;
+      }
+
+      .sun-layer svg {
+        width: 28px;
+        height: 28px;
+      }
+
+      .sun-base {
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        opacity: 0.85;
+      }
+
+      .sun-filled {
+        color: #3d2f00;
+        clip-path: inset(calc(100% - var(--fill-pct, 0%)) 0 0 0);
+        transition: clip-path var(--m3e-spring-spatial-default);
+      }
+
+      .readout {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        min-height: 48px;
+      }
+
+      .readout-value {
+        font-size: 24px;
+        font-weight: 500;
+        line-height: 30px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .readout-label {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .readout-label.hidden {
+        opacity: 0;
       }
 
       .popup-child-grid {
