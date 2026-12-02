@@ -3273,8 +3273,8 @@ export class M3EStatusCard extends LitElement {
     const cpuTone = getRingTone(cpuPctClamped, cpuNum !== null);
     const memTone = getRingTone(memPctClamped, memPctNum !== null || memUsedNum !== null, oomOn);
 
-    const ringCirc = 2 * Math.PI * 40;
-    const ringOffset = (pct: number) => (ringCirc * (1 - pct / 100)).toFixed(2);
+    const semiCirc = Math.PI * 40;
+    const semiOffset = (pct: number) => (semiCirc * (1 - pct / 100)).toFixed(2);
 
     // Actions resolution
     const btnAvail = (b?: HassEntity) =>
@@ -3432,53 +3432,31 @@ export class M3EStatusCard extends LitElement {
                         class="c-ring-widget is-${cpuTone}"
                         @click=${() => c.cpuPct && this._openEntityMoreInfo(c.cpuPct.entity_id)}
                       >
-                        <div class="c-ring-svg-wrap">
-                          <svg class="c-ring-svg" viewBox="0 0 92 92" aria-hidden="true">
-                            <circle
+                        <div class="c-semi-wrap">
+                          <svg class="c-semi-svg" viewBox="0 0 100 60" aria-hidden="true">
+                            <path
                               class="c-ring-track"
-                              cx="46"
-                              cy="46"
-                              r="40"
-                              fill="none"
-                              stroke-width="6"
-                            />
-                            <circle
-                              class="c-ring-arc ${cpuPctClamped <= 0 ? 'is-empty' : ''}"
-                              cx="46"
-                              cy="46"
-                              r="40"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
                               fill="none"
                               stroke-width="6"
                               stroke-linecap="round"
-                              transform="rotate(-90 46 46)"
-                              stroke-dasharray=${ringCirc.toFixed(2)}
-                              stroke-dashoffset=${ringOffset(cpuPctClamped)}
+                            />
+                            <path
+                              class="c-ring-arc ${cpuPctClamped <= 0 ? 'is-empty' : ''}"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
+                              fill="none"
+                              stroke-width="6"
+                              stroke-linecap="round"
+                              stroke-dasharray=${semiCirc.toFixed(2)}
+                              stroke-dashoffset=${semiOffset(cpuPctClamped)}
                             />
                           </svg>
-                          <div class="c-ring-center" aria-hidden="true">
-                            <svg class="c-ring-duotone" viewBox="0 0 32 32">
-                              <rect
-                                x="8"
-                                y="8"
-                                width="16"
-                                height="16"
-                                rx="4"
-                                class="c-duo-plate"
-                              />
-                              <path
-                                class="c-duo-pins"
-                                d="M12 4v3m4-3v3m4-3v3M12 25v3m4-3v3m4-3v3M4 12h3m-3 4h3m-3 4h3M25 12h3m-3 4h3m-3 4h3"
-                              />
-                              <rect
-                                x="12.5"
-                                y="12.5"
-                                width="7"
-                                height="7"
-                                rx="1.5"
-                                class="c-duo-core"
-                              />
-                            </svg>
-                          </div>
+                          <svg class="c-semi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M15 9H9v6h6V9Zm-2 4h-2v-2h2v2Zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2Zm-4 6H7V7h10v10Z"
+                            />
+                          </svg>
                         </div>
                         <span class="c-ring-label">
                           CPU: ${cpuNum !== null ? `${cpuNum}%` : '—'}
@@ -3497,48 +3475,31 @@ export class M3EStatusCard extends LitElement {
                           if (target) this._openEntityMoreInfo(target.entity_id);
                         }}
                       >
-                        <div class="c-ring-svg-wrap">
-                          <svg class="c-ring-svg" viewBox="0 0 92 92" aria-hidden="true">
-                            <circle
+                        <div class="c-semi-wrap">
+                          <svg class="c-semi-svg" viewBox="0 0 100 60" aria-hidden="true">
+                            <path
                               class="c-ring-track"
-                              cx="46"
-                              cy="46"
-                              r="40"
-                              fill="none"
-                              stroke-width="6"
-                            />
-                            <circle
-                              class="c-ring-arc ${memPctClamped <= 0 ? 'is-empty' : ''}"
-                              cx="46"
-                              cy="46"
-                              r="40"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
                               fill="none"
                               stroke-width="6"
                               stroke-linecap="round"
-                              transform="rotate(-90 46 46)"
-                              stroke-dasharray=${ringCirc.toFixed(2)}
-                              stroke-dashoffset=${ringOffset(memPctClamped)}
+                            />
+                            <path
+                              class="c-ring-arc ${memPctClamped <= 0 ? 'is-empty' : ''}"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
+                              fill="none"
+                              stroke-width="6"
+                              stroke-linecap="round"
+                              stroke-dasharray=${semiCirc.toFixed(2)}
+                              stroke-dashoffset=${semiOffset(memPctClamped)}
                             />
                           </svg>
-                          <div class="c-ring-center" aria-hidden="true">
-                            <svg class="c-ring-duotone" viewBox="0 0 32 32">
-                              <rect
-                                x="4.5"
-                                y="9"
-                                width="23"
-                                height="12.5"
-                                rx="2.5"
-                                class="c-duo-plate"
-                              />
-                              <rect x="7.5" y="12" width="4" height="6.5" rx="1" class="c-duo-core" />
-                              <rect x="14" y="12" width="4" height="6.5" rx="1" class="c-duo-core" />
-                              <rect x="20.5" y="12" width="4" height="6.5" rx="1" class="c-duo-core" />
-                              <path
-                                class="c-duo-pins"
-                                d="M8 21.5v3m4-3v3m8-3v3m4-3v3"
-                              />
-                            </svg>
-                          </div>
+                          <svg class="c-semi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M2 7c0-1.1.9-2 2-2h16c1.1 0 2 .9 2 2v8c0 1.1-.9 2-2 2h-1v2h-2v-2h-3v2h-2v-2H8v2H6v-2H4c-1.1 0-2-.9-2-2V7Zm2 0v8h16V7H4Zm2 2h3v4H6V9Zm4.5 0h3v4h-3V9ZM15 9h3v4h-3V9Z"
+                            />
+                          </svg>
                         </div>
                         <span class="c-ring-label">
                           RAM:
@@ -6050,20 +6011,20 @@ export class M3EStatusCard extends LitElement {
         --c-ring-color: var(--md-sys-color-surface-container-highest, #34353e);
       }
 
-      .c-ring-svg-wrap {
+      .c-semi-wrap {
         position: relative;
-        width: 92px;
-        height: 92px;
+        width: 100px;
+        height: 60px;
         display: flex;
-        align-items: center;
+        align-items: flex-end;
         justify-content: center;
       }
 
-      .c-ring-svg {
+      .c-semi-svg {
         position: absolute;
         inset: 0;
-        width: 92px;
-        height: 92px;
+        width: 100px;
+        height: 60px;
         overflow: visible;
       }
 
@@ -6083,39 +6044,12 @@ export class M3EStatusCard extends LitElement {
         opacity: 0;
       }
 
-      .c-ring-center {
+      .c-semi-icon {
         position: relative;
-        width: 54px;
-        height: 54px;
-        border-radius: 50%;
-        background: var(--md-sys-color-surface-container, #1f2027);
-        border: 1px solid
-          color-mix(in srgb, var(--md-sys-color-outline-variant, #44474f) 45%, transparent);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .c-ring-duotone {
-        width: 30px;
-        height: 30px;
-      }
-
-      .c-duo-plate {
-        fill: var(--md-sys-color-primary-container, #2e4379);
-        stroke: var(--md-sys-color-primary, #b1c5ff);
-        stroke-width: 1.5;
-      }
-
-      .c-duo-core {
-        fill: var(--md-sys-color-primary, #b1c5ff);
-      }
-
-      .c-duo-pins {
-        fill: none;
-        stroke: var(--md-sys-color-on-surface-variant, #c4c6d0);
-        stroke-width: 1.6;
-        stroke-linecap: round;
+        width: 26px;
+        height: 26px;
+        margin-bottom: 6px;
+        color: var(--md-sys-color-on-surface, #e3e2e9);
       }
 
       .c-ring-widget.is-error .c-duo-plate {

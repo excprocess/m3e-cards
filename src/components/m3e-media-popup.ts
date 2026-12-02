@@ -593,32 +593,31 @@ export class M3EMediaPopup extends LitElement {
                   </div>
                 </div>
 
-                <!-- 5-Button Expressive Transport Row -->
+                <!-- M3 Expressive 5-Button Transport Cluster (Toggle Squircle Morph + Tonal Skip + Filled Hero Play) -->
                 <div class="transport-row">
                   <button
                     type="button"
                     class="ctrl-btn toggle-ctrl ${shuffleOn ? 'is-active' : ''}"
-                    aria-label="Casuale"
+                    aria-label=${t(this.hass, 'shuffle')}
                     aria-pressed=${String(shuffleOn)}
                     title=${shuffleOn ? 'Casuale attivo' : 'Attiva casuale'}
                     @click=${() => this._toggleShuffle()}
                   >
-                    <svg viewBox="0 0 24 24">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         fill="currentColor"
                         d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41ZM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5Zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13Z"
                       />
                     </svg>
-                    <span class="active-dot" aria-hidden="true"></span>
                   </button>
 
                   <button
                     type="button"
-                    class="ctrl-btn is-prev"
-                    aria-label="Precedente"
+                    class="ctrl-btn skip-ctrl is-prev"
+                    aria-label=${t(this.hass, 'previous')}
                     @click=${() => this._skipTrack('prev')}
                   >
-                    <svg viewBox="0 0 24 24">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
                     </svg>
                   </button>
@@ -626,18 +625,18 @@ export class M3EMediaPopup extends LitElement {
                   <button
                     type="button"
                     class="play-hero ${isPlaying ? 'is-playing' : 'is-paused'}"
-                    aria-label=${isPlaying ? 'Pausa' : 'Riproduci'}
+                    aria-label=${isPlaying ? t(this.hass, 'pause') : t(this.hass, 'play')}
                     @click=${() => this._call('media_play_pause')}
                   >
                     ${isPlaying
                       ? html`
-                          <svg viewBox="0 0 24 24">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
                             <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
                             <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
                           </svg>
                         `
                       : html`
-                          <svg viewBox="0 0 24 24">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path
                               fill="currentColor"
                               d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
@@ -648,11 +647,11 @@ export class M3EMediaPopup extends LitElement {
 
                   <button
                     type="button"
-                    class="ctrl-btn is-next"
-                    aria-label="Successivo"
+                    class="ctrl-btn skip-ctrl is-next"
+                    aria-label=${t(this.hass, 'next')}
                     @click=${() => this._skipTrack('next')}
                   >
-                    <svg viewBox="0 0 24 24">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
                     </svg>
                   </button>
@@ -660,7 +659,7 @@ export class M3EMediaPopup extends LitElement {
                   <button
                     type="button"
                     class="ctrl-btn toggle-ctrl ${repeatMode !== 'off' ? 'is-active' : ''}"
-                    aria-label="Ripeti"
+                    aria-label=${t(this.hass, 'repeat')}
                     aria-pressed=${String(repeatMode !== 'off')}
                     title=${repeatMode === 'one'
                       ? 'Ripeti brano'
@@ -669,7 +668,7 @@ export class M3EMediaPopup extends LitElement {
                         : 'Ripetizione spenta'}
                     @click=${() => this._cycleRepeat()}
                   >
-                    <svg viewBox="0 0 24 24">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
                       <path
                         fill="currentColor"
                         d=${repeatMode === 'one'
@@ -677,83 +676,70 @@ export class M3EMediaPopup extends LitElement {
                           : 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z'}
                       />
                     </svg>
-                    <span class="active-dot" aria-hidden="true"></span>
                   </button>
                 </div>
 
-                <!-- Authentic M3 Expressive Volume Slider (50px Pill Track + Gap + Vertical Handle + Stop Dot) -->
+                <!-- Google Home Native Full-Pill Volume Slider (with Mute button preserved on the left) -->
                 ${supportsVolume
                   ? html`
-                      <div class="m3-vol-row">
-                        <button
-                          type="button"
-                          class="m3-mute-btn ${isMuted ? 'is-muted' : ''}"
-                          aria-label=${isMuted ? 'Riattiva audio' : 'Muto'}
-                          @click=${() =>
-                            this._call('volume_mute', { is_volume_muted: !isMuted })}
-                        >
-                          <svg viewBox="0 0 24 24">
-                            <path
-                              fill="currentColor"
-                              d=${isMuted || vol === 0
-                                ? 'M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z'
-                                : vol < 50
-                                  ? 'M5 9v6h4l5 5V4L9 9H5Zm11.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z'
-                                  : 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z'}
-                            />
-                          </svg>
-                        </button>
-
-                        <div
-                          class="m3-vol-track ${this._volDragging ? 'is-dragging' : ''}"
-                          role="slider"
-                          aria-label="Volume"
-                          aria-valuemin="0"
-                          aria-valuemax="100"
-                          aria-valuenow=${displayVol}
-                          @pointerdown=${this._onVolDown}
-                          @pointermove=${this._onVolMove}
-                          @pointerup=${this._onVolUp}
-                          @pointercancel=${this._onVolUp}
-                        >
-                          ${this._volDragging
-                            ? html`<span class="m3-vol-tooltip" style="left: ${displayVol}%;">${displayVol}%</span>`
-                            : nothing}
-                          <div
-                            class="m3-vol-active"
-                            style="width: max(0px, calc(${displayVol}% - 6px));"
-                          ></div>
-                          <div class="m3-vol-handle" style="left: ${displayVol}%;"></div>
-                          <div
-                            class="m3-vol-inactive"
-                            style="left: calc(${displayVol}% + 6px);"
+                      <div
+                        class="gh-vol-pill ${this._volDragging ? 'is-dragging' : ''} ${isMuted ? 'is-muted' : ''}"
+                        role="slider"
+                        aria-label="Volume"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow=${displayVol}
+                        @pointerdown=${this._onVolDown}
+                        @pointermove=${this._onVolMove}
+                        @pointerup=${this._onVolUp}
+                        @pointercancel=${this._onVolUp}
+                      >
+                        <div class="gh-vol-fill" style="width: ${displayVol}%;"></div>
+                        <div class="gh-vol-content">
+                          <button
+                            type="button"
+                            class="gh-vol-mute-btn ${isMuted ? 'is-muted' : ''}"
+                            aria-label=${isMuted ? t(this.hass, 'unmute') : t(this.hass, 'mute')}
+                            @pointerdown=${(e: Event) => e.stopPropagation()}
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              this._call('volume_mute', { is_volume_muted: !isMuted });
+                            }}
                           >
-                            ${displayVol < 96
-                              ? html`<span class="m3-vol-stop" aria-hidden="true"></span>`
-                              : nothing}
-                          </div>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d=${isMuted || vol === 0
+                                  ? 'M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z'
+                                  : vol < 50
+                                    ? 'M5 9v6h4l5 5V4L9 9H5Zm11.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z'
+                                    : 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z'}
+                              />
+                            </svg>
+                          </button>
+                          <span class="gh-vol-readout">
+                            ${isMuted ? t(this.hass, 'muted') : `${displayVol}%`}
+                          </span>
                         </div>
-
-                        <span class="m3-vol-readout">${isMuted ? 'Muto' : `${vol}%`}</span>
                       </div>
                     `
                   : nothing}
 
-                <!-- M3 Expressive Compact Pill Source / Output Selector -->
-                <button
-                  type="button"
-                  class="cast-pill-btn ${isUnavailable ? 'is-disabled' : ''}"
-                  ?disabled=${isUnavailable}
-                  @click=${() => {
-                    if (hasCastOptions) {
-                      this._openCastSheet();
-                    } else {
-                      this._openMoreInfo();
-                    }
-                  }}
-                >
-                  <span class="cast-pill-left">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                <!-- Google Home Native Centered Dynamic-Width Source / Output Pill -->
+                <div class="cast-pill-wrap">
+                  <button
+                    type="button"
+                    class="cast-pill-btn ${isUnavailable ? 'is-disabled' : ''}"
+                    ?disabled=${isUnavailable}
+                    @click=${() => {
+                      if (hasCastOptions) {
+                        this._openCastSheet();
+                      } else {
+                        this._openMoreInfo();
+                      }
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" class="cast-pill-icon" aria-hidden="true">
                       <path
                         fill="currentColor"
                         d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
@@ -762,18 +748,8 @@ export class M3EMediaPopup extends LitElement {
                     <span class="cast-pill-label">
                       ${currentSource || deviceName}
                     </span>
-                  </span>
-                  ${hasCastOptions
-                    ? html`
-                        <svg viewBox="0 0 24 24" class="cast-pill-chevron" aria-hidden="true">
-                          <path
-                            fill="currentColor"
-                            d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"
-                          />
-                        </svg>
-                      `
-                    : nothing}
-                </button>
+                  </button>
+                </div>
               </div>
 
               <!-- Cast / Source Bottom Sheet (direct sibling of .dialog-surface so height is independent of parent popup) -->
@@ -1287,117 +1263,118 @@ export class M3EMediaPopup extends LitElement {
         padding: 4px 6px;
       }
 
+      /* =====================================================================
+         M3 EXPRESSIVE TRANSPORT ROW (Toggle Squircle + Tonal Skip + Filled Hero)
+         ===================================================================== */
       .ctrl-btn {
         position: relative;
-        width: 48px;
-        height: 48px;
+        overflow: hidden;
+        width: 44px;
+        height: 44px;
         border: 0;
-        border-radius: 50%;
-        background: transparent;
+        border-radius: 22px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         display: grid;
         place-items: center;
         cursor: pointer;
         padding: 0;
         transition:
+          border-radius var(--m3e-spring-bouncy),
           transform var(--m3e-spring-spatial-fast),
           color var(--m3e-spring-effects-fast),
           background-color var(--m3e-spring-effects-fast);
         -webkit-tap-highlight-color: transparent;
       }
 
-      .ctrl-btn:hover {
-        background: color-mix(in srgb, currentColor 10%, transparent);
-      }
-
-      /* M3 Expressive Center-Bounce Tonal Fill for Shuffle & Repeat */
-      .ctrl-btn.toggle-ctrl::before {
+      .ctrl-btn::before {
         content: '';
         position: absolute;
         inset: 0;
-        border-radius: 50%;
-        background: var(--md-sys-color-primary-container, #364067);
-        transform: scale(0);
+        background: currentColor;
         opacity: 0;
-        transition:
-          transform var(--m3e-spring-bouncy),
-          opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
       }
 
-      .ctrl-btn.toggle-ctrl.is-active::before {
-        transform: scale(1);
-        opacity: 1;
+      .ctrl-btn:hover::before {
+        opacity: 0.08;
       }
 
-      .ctrl-btn.toggle-ctrl svg {
-        position: relative;
-        z-index: 1;
-        transition: transform var(--m3e-spring-bouncy);
-      }
-
-      .ctrl-btn.toggle-ctrl.is-active {
-        color: var(--md-sys-color-on-primary-container, #dce2ff);
-      }
-
-      .ctrl-btn.toggle-ctrl.is-active svg {
-        transform: scale(1.08);
-      }
-
-      .ctrl-btn.toggle-ctrl:active {
-        transform: scale(0.88);
-      }
-
-      .active-dot {
-        position: absolute;
-        bottom: 5px;
-        left: 50%;
-        width: 5px;
-        height: 5px;
-        border-radius: 50%;
-        background: var(--md-sys-color-primary, #bac3ff);
-        transform: translateX(-50%) scale(0);
-        transition: transform var(--m3e-spring-bouncy);
-        z-index: 1;
-      }
-
-      .ctrl-btn.toggle-ctrl.is-active .active-dot {
-        transform: translateX(-50%) scale(1);
-      }
-
-      .ctrl-btn.is-prev:active {
-        transform: translateX(-5px) scale(0.9);
-      }
-
-      .ctrl-btn.is-next:active {
-        transform: translateX(5px) scale(0.9);
+      .ctrl-btn:active::before {
+        opacity: 0.12;
       }
 
       .ctrl-btn svg {
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
+      }
+
+      /* Toggle Icon Buttons (Shuffle & Repeat): Round (off) -> Squircle 12px + Tonal Fill (on) */
+      .ctrl-btn.toggle-ctrl.is-active {
+        border-radius: 12px;
+        background: var(--md-sys-color-tertiary-container, #573e5c);
+        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
+      }
+
+      .ctrl-btn.toggle-ctrl:active {
+        border-radius: 10px;
+        transform: scale(0.9);
+      }
+
+      /* Tonal Medium-Emphasis Skip Buttons (Previous / Next) */
+      .ctrl-btn.skip-ctrl {
+        width: 52px;
+        height: 52px;
+        border-radius: 26px;
+        background: var(--md-sys-color-secondary-container, #3b4858);
+        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
+      }
+
+      .ctrl-btn.skip-ctrl svg {
         width: 24px;
         height: 24px;
       }
 
+      .ctrl-btn.is-prev:active {
+        border-radius: 14px;
+        transform: translateX(-4px) scale(0.92);
+      }
+
+      .ctrl-btn.is-next:active {
+        border-radius: 14px;
+        transform: translateX(4px) scale(0.92);
+      }
+
+      /* High-Emphasis Filled Hero Play/Pause (Circle when paused -> Squircle when playing) */
       .play-hero {
-        width: 74px;
-        height: 74px;
+        position: relative;
+        overflow: hidden;
+        width: 72px;
+        height: 72px;
         border: 0;
-        border-radius: 50%;
-        background: var(--md-sys-color-primary-container, #dfe2ed);
-        color: var(--md-sys-color-on-primary-container, #1b1b1f);
+        border-radius: 36px;
+        background: var(--mp-accent, var(--md-sys-color-primary, #a8c7fa));
+        color: var(--mp-on-accent, var(--md-sys-color-on-primary, #062e6f));
         display: grid;
         place-items: center;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           border-radius var(--m3e-spring-bouncy),
-          transform var(--m3e-spring-spatial-fast);
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-default);
       }
 
       .play-hero.is-playing {
-        border-radius: 24px;
+        border-radius: 22px;
       }
 
       .play-hero:active {
-        transform: scale(0.9);
+        border-radius: 16px;
+        transform: scale(0.93);
       }
 
       .play-hero svg {
@@ -1406,172 +1383,129 @@ export class M3EMediaPopup extends LitElement {
       }
 
       /* =====================================================================
-         M3 EXPRESSIVE VOLUME SLIDER (50px Pill Track + Gap + Vertical Handle + Stop Dot)
+         GOOGLE HOME NATIVE FULL-PILL VOLUME SLIDER (Mute preserved on left)
          ===================================================================== */
-      .m3-vol-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
+      .gh-vol-pill {
+        position: relative;
+        width: 100%;
+        height: 60px;
+        border-radius: 9999px;
+        overflow: hidden;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-primary-container, #284777) 42%,
+          var(--md-sys-color-surface-container-high, #24252d)
+        );
+        color: var(--md-sys-color-on-primary-container, #d6e3ff);
+        cursor: ew-resize;
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
       }
 
-      .m3-mute-btn {
-        flex: 0 0 44px;
-        width: 44px;
-        height: 44px;
-        border: 0;
-        border-radius: 50%;
+      .gh-vol-pill.is-muted {
         background: var(--md-sys-color-surface-container-high, #24252d);
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-        display: grid;
-        place-items: center;
-        cursor: pointer;
-        padding: 0;
-        transition:
-          background-color var(--m3e-spring-effects-fast),
-          color var(--m3e-spring-effects-fast),
-          transform var(--m3e-spring-spatial-fast);
       }
 
-      .m3-mute-btn:hover {
-        background: color-mix(in srgb, currentColor 10%, var(--md-sys-color-surface-container-high, #24252d));
-      }
-
-      .m3-mute-btn.is-muted {
-        background: var(--md-sys-color-error-container, #93000a);
-        color: var(--md-sys-color-on-error-container, #ffdad6);
-      }
-
-      .m3-mute-btn:active {
-        transform: scale(0.92);
-      }
-
-      .m3-mute-btn svg {
-        width: 22px;
-        height: 22px;
-      }
-
-      .m3-vol-track {
-        position: relative;
-        flex: 1 1 auto;
-        height: 50px;
-        display: flex;
-        align-items: center;
-        cursor: ew-resize;
-        touch-action: none;
-        user-select: none;
-      }
-
-      .m3-vol-active {
+      .gh-vol-fill {
         position: absolute;
+        inset-block: 0;
         left: 0;
-        top: 50%;
-        height: 24px;
-        transform: translateY(-50%);
-        border-radius: 9999px 6px 6px 9999px;
-        background: var(--mp-accent, var(--md-sys-color-primary, #bac3ff));
+        border-radius: 0;
+        background: var(--md-sys-color-primary-container, #284777);
         pointer-events: none;
         transition: width 140ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .m3-vol-track.is-dragging .m3-vol-active {
+      .gh-vol-pill.is-dragging .gh-vol-fill {
         transition: none;
       }
 
-      .m3-vol-handle {
-        position: absolute;
-        top: 50%;
-        width: 5px;
-        height: 36px;
-        border-radius: 9999px;
-        transform: translate(-50%, -50%);
-        background: var(--mp-accent, var(--md-sys-color-primary, #bac3ff));
+      .gh-vol-content {
+        position: relative;
+        z-index: 1;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 18px 0 8px;
         pointer-events: none;
-        transition:
-          left 140ms cubic-bezier(0.2, 0, 0, 1),
-          width var(--m3e-spring-spatial-fast),
-          height var(--m3e-spring-spatial-fast);
       }
 
-      .m3-vol-track.is-dragging .m3-vol-handle {
-        transition:
-          width var(--m3e-spring-spatial-fast),
-          height var(--m3e-spring-spatial-fast);
-        width: 4px;
+      .gh-vol-mute-btn {
+        pointer-events: auto;
+        width: 44px;
         height: 44px;
-      }
-
-      .m3-vol-inactive {
-        position: absolute;
-        right: 0;
-        top: 50%;
-        height: 24px;
-        transform: translateY(-50%);
-        border-radius: 6px 9999px 9999px 6px;
-        background: var(--md-sys-color-surface-container-high, #282932);
-        pointer-events: none;
-        transition: left 140ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-vol-track.is-dragging .m3-vol-inactive {
-        transition: none;
-      }
-
-      .m3-vol-stop {
-        position: absolute;
-        right: 9px;
-        top: 50%;
-        width: 4px;
-        height: 4px;
+        border: 0;
         border-radius: 50%;
-        transform: translateY(-50%);
-        background: var(--mp-accent, var(--md-sys-color-primary, #bac3ff));
-        opacity: 0.75;
+        background: transparent;
+        color: inherit;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
       }
 
-      .m3-vol-tooltip {
-        position: absolute;
-        bottom: calc(100% + 4px);
-        transform: translateX(-50%);
-        padding: 5px 12px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-inverse-surface, #e3e2e6);
-        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
-        font-size: 13px;
-        font-weight: 600;
+      .gh-vol-mute-btn:hover {
+        background: color-mix(in srgb, currentColor 12%, transparent);
+      }
+
+      .gh-vol-mute-btn:active {
+        transform: scale(0.9);
+      }
+
+      .gh-vol-mute-btn.is-muted {
+        color: var(--md-sys-color-error, #ffb4ab);
+      }
+
+      .gh-vol-mute-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .gh-vol-readout {
+        font-size: 15px;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
-        pointer-events: none;
-        animation: m3e-fade-in 120ms ease;
+        color: inherit;
       }
 
-      .m3-vol-readout {
-        flex: 0 0 42px;
-        text-align: right;
-        font-size: 14px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-      }
-
-      /* M3 Expressive Compact Pill Source / Output Selector */
-      .cast-pill-btn {
+      /* =====================================================================
+         GOOGLE HOME NATIVE CENTERED DYNAMIC-WIDTH SOURCE / OUTPUT PILL
+         ===================================================================== */
+      .cast-pill-wrap {
+        display: flex;
+        justify-content: center;
         width: 100%;
-        height: 50px;
-        padding: 0 18px 0 20px;
-        border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant, #44464f) 55%, transparent);
+      }
+
+      .cast-pill-btn {
+        width: fit-content;
+        max-width: 100%;
+        height: 52px;
+        padding: 0 22px;
+        border: 0;
         border-radius: 9999px;
         background: var(--md-sys-color-surface-container-high, #24252d);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         font: inherit;
-        font-size: 14.5px;
+        font-size: 15px;
         font-weight: 500;
-        display: flex;
+        display: inline-flex;
         align-items: center;
-        justify-content: space-between;
+        justify-content: center;
         gap: 10px;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
-          background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-          transform 180ms cubic-bezier(0.2, 0, 0, 1);
+          background-color var(--m3e-spring-effects-fast),
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast);
       }
 
       .cast-pill-btn:hover:not(:disabled) {
@@ -1579,7 +1513,8 @@ export class M3EMediaPopup extends LitElement {
       }
 
       .cast-pill-btn:active:not(:disabled) {
-        transform: scale(0.98);
+        border-radius: 16px;
+        transform: scale(0.97);
       }
 
       .cast-pill-btn.is-disabled {
@@ -1587,14 +1522,7 @@ export class M3EMediaPopup extends LitElement {
         cursor: not-allowed;
       }
 
-      .cast-pill-left {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        min-width: 0;
-      }
-
-      .cast-pill-left svg {
+      .cast-pill-icon {
         width: 20px;
         height: 20px;
         flex-shrink: 0;
@@ -1605,13 +1533,6 @@ export class M3EMediaPopup extends LitElement {
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-      }
-
-      .cast-pill-chevron {
-        width: 20px;
-        height: 20px;
-        flex-shrink: 0;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       /* =====================================================================
