@@ -577,6 +577,12 @@ export interface M3EStatusCardConfig extends LovelaceCardConfig {
   features?: LovelaceCardFeatureConfig[];
   /** Position of Card Features: bottom (stacked sub-row) or inline */
   features_position?: M3EFeaturesPosition;
+  /** History window in hours for the Timeline Track in the sensor popup (default: 24, range 1-168) */
+  timeline_hours?: number;
+  /** Track thickness in pixels for the Timeline Track in the sensor popup (default: 14, range 8-24) */
+  timeline_track_height?: number;
+  /** Show time axis labels under the Timeline Track in the sensor popup (default: true) */
+  timeline_show_time_axis?: boolean;
 }
 
 export interface M3EHistoryCardConfig extends LovelaceCardConfig {

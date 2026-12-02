@@ -41,6 +41,7 @@ import type { M3EMediaPopup } from '../components/m3e-media-popup';
 import '../components/m3e-media-popup';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
+import '../components/m3e-timeline-track';
 import '../components/m3e-option-selector';
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
@@ -1671,16 +1672,51 @@ export class M3EStatusCard extends LitElement {
 
   private _renderHistoryChart() {
     if (!this._popupOpen) return nothing;
-    const resolved = this._resolveHistoryTarget();
-    if (!resolved) return nothing;
+    const entity = this._entity;
+    const isBinaryLike = Boolean(
+      entity &&
+        (entity.entity_id.startsWith('binary_sensor.') ||
+          entity.entity_id.startsWith('lock.') ||
+          entity.entity_id.startsWith('cover.')),
+    );
+
+    if (!isBinaryLike) {
+      const resolved = this._resolveHistoryTarget();
+      if (resolved) {
+        return html`
+          <m3e-history-chart
+            .hass=${this.hass}
+            .entityIds=${resolved.entityIds}
+            .metricKind=${resolved.metricKind}
+            .unit=${resolved.unit}
+          ></m3e-history-chart>
+        `;
+      }
+    }
+
+    if (!entity) return nothing;
+
+    const parsedActiveStates = this._config?.active_state
+      ? this._config.active_state
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
 
     return html`
-      <m3e-history-chart
-        .hass=${this.hass}
-        .entityIds=${resolved.entityIds}
-        .metricKind=${resolved.metricKind}
-        .unit=${resolved.unit}
-      ></m3e-history-chart>
+      <div class="timeline-popup-wrap">
+        <m3e-timeline-track
+          .hass=${this.hass}
+          .entityId=${entity.entity_id}
+          .hoursToShow=${Number(this._config?.timeline_hours) || 24}
+          .trackHeight=${Number(this._config?.timeline_track_height) || 14}
+          .showTimeAxis=${this._config?.timeline_show_time_axis !== false}
+          .navigable=${true}
+          .activeStates=${parsedActiveStates && parsedActiveStates.length > 0
+            ? parsedActiveStates
+            : undefined}
+        ></m3e-timeline-track>
+      </div>
     `;
   }
 
@@ -6717,6 +6753,11 @@ export class M3EStatusCard extends LitElement {
         font-variant-numeric: tabular-nums;
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         margin-top: -8px;
+      }
+
+      .timeline-popup-wrap {
+        width: 100%;
+        padding-top: 4px;
       }
     `,
   ];

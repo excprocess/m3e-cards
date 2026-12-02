@@ -105,6 +105,22 @@ function formatClock(ms: number): string {
   return `${hh}:${mm}`;
 }
 
+function formatShortDate(ms: number, isIt: boolean): string {
+  return new Intl.DateTimeFormat(isIt ? 'it-IT' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(ms));
+}
+
+function formatWindowSpan(hours: number, isIt: boolean): string {
+  if (hours >= 24 && hours % 24 === 0) {
+    const days = hours / 24;
+    if (days === 1) return '24h';
+    return `${days}${isIt ? 'g' : 'd'} (${hours}h)`;
+  }
+  return `${hours}h`;
+}
+
 export function formatDurationShort(ms: number, isIt: boolean): string {
   const totalSec = Math.max(0, Math.round(ms / 1000));
   if (totalSec < 60) return `${totalSec}s`;
@@ -130,6 +146,7 @@ export class M3ETimelineTrack extends LitElement {
   @property({ type: Number }) public gap = 3.5;
   @property({ type: Boolean }) public showTimeAxis = true;
   @property({ type: Boolean }) public compact = false;
+  @property({ type: Boolean }) public navigable = false;
   @property({ attribute: false }) public activeStates?: string[];
 
   @state() private _segments: TimelineSegment[] = [];
@@ -137,6 +154,8 @@ export class M3ETimelineTrack extends LitElement {
   @state() private _windowStart = Date.now() - 24 * 3600 * 1000;
   @state() private _windowEnd = Date.now();
   @state() private _activeIndex: number | null = null;
+  @state() private _offset = 0;
+  @state() private _activeMs = 0;
 
   private _fetchToken = 0;
   private _refreshTimer: number | null = null;
@@ -159,14 +178,20 @@ export class M3ETimelineTrack extends LitElement {
   private _startRefreshTimer(): void {
     if (this._refreshTimer !== null) window.clearInterval(this._refreshTimer);
     this._refreshTimer = window.setInterval(() => {
-      if (this.hass && this.entityId) {
+      if (this.hass && this.entityId && this._offset === 0) {
         void this._fetchHistory(true);
       }
     }, 60_000);
   }
 
   protected updated(changedProps: PropertyValues): void {
-    const key = `${this.entityId}|${this.hoursToShow}|${(this.activeStates ?? []).join(',')}`;
+    if (
+      (changedProps.has('entityId') || changedProps.has('hoursToShow')) &&
+      this._offset !== 0
+    ) {
+      this._offset = 0;
+    }
+    const key = `${this.entityId}|${this.hoursToShow}|${this._offset}|${(this.activeStates ?? []).join(',')}`;
     if (
       this.hass &&
       this.entityId &&
@@ -175,7 +200,13 @@ export class M3ETimelineTrack extends LitElement {
     ) {
       this._lastFetchedKey = key;
       void this._fetchHistory(false);
-    } else if (changedProps.has('hass') && this.hass && this.entityId && this._segments.length > 0) {
+    } else if (
+      this._offset === 0 &&
+      changedProps.has('hass') &&
+      this.hass &&
+      this.entityId &&
+      this._segments.length > 0
+    ) {
       // Live-update the tail segment if the entity's current state changed
       const curState = String(this.hass.states[this.entityId]?.state ?? '').trim();
       const last = this._segments[this._segments.length - 1];
@@ -219,8 +250,9 @@ export class M3ETimelineTrack extends LitElement {
     if (!this.hass || !this.entityId) return;
     const token = ++this._fetchToken;
     const hours = Math.max(0.5, Math.min(168, Number(this.hoursToShow) || 24));
-    const endMs = Date.now();
-    const startMs = endMs - hours * 3600 * 1000;
+    const winMs = hours * 3600 * 1000;
+    const endMs = Date.now() + this._offset * winMs;
+    const startMs = endMs - winMs;
 
     if (!silent) {
       this._loading = true;
@@ -259,15 +291,16 @@ export class M3ETimelineTrack extends LitElement {
     if (token !== this._fetchToken) return;
 
     const segments = this._buildSegments(rawEntries, startMs, endMs);
-    this._windowStart = startMs;
-    this._windowEnd = endMs;
-    this._segments = segments;
-    this._loading = false;
-
     const activeMs = segments.reduce(
       (acc, seg) => (seg.kind === 'active' ? acc + (seg.end - seg.start) : acc),
       0,
     );
+    this._windowStart = startMs;
+    this._windowEnd = endMs;
+    this._segments = segments;
+    this._activeMs = activeMs;
+    this._loading = false;
+
     this.dispatchEvent(
       new CustomEvent<TimelineSummaryDetail>('m3e-timeline-summary', {
         detail: { activeMs, totalMs: endMs - startMs, segmentCount: segments.length },
@@ -417,17 +450,49 @@ export class M3ETimelineTrack extends LitElement {
     }
   };
 
+  private _stepOffset(delta: number): void {
+    const next = Math.min(0, this._offset + delta);
+    if (next === this._offset) return;
+    navigator.vibrate?.(4);
+    this._activeIndex = null;
+    this._offset = next;
+  }
+
+  private _resetToPresent(): void {
+    if (this._offset === 0) return;
+    navigator.vibrate?.(5);
+    this._activeIndex = null;
+    this._offset = 0;
+  }
+
+  private _formatPeriodLabel(): string {
+    const isIt = this._isIt;
+    const hours = Math.max(0.5, Math.min(168, Number(this.hoursToShow) || 24));
+    if (this._offset === 0) {
+      if (hours === 24) return isIt ? 'Oggi' : 'Today';
+      return isIt ? `Ultime ${formatWindowSpan(hours, true)}` : `Last ${formatWindowSpan(hours, false)}`;
+    }
+    if (hours === 24 && this._offset === -1) {
+      return isIt ? 'Ieri' : 'Yesterday';
+    }
+    const startDate = formatShortDate(this._windowStart, isIt);
+    const endDate = formatShortDate(this._windowEnd, isIt);
+    if (startDate === endDate) {
+      return `${startDate} · ${formatClock(this._windowStart)}–${formatClock(this._windowEnd)}`;
+    }
+    return `${startDate} – ${endDate}`;
+  }
+
   private _buildTimeTicks(): string[] {
     const isIt = this._isIt;
     const span = this._windowEnd - this._windowStart;
+    const isMultiDay = span > 26 * 3600 * 1000;
+    const fmt = (ms: number) => (isMultiDay ? formatShortDate(ms, isIt) : formatClock(ms));
+    const endLabel = this._offset === 0 ? (isIt ? 'Ora' : 'Now') : fmt(this._windowEnd);
     if (this.compact) {
-      return [formatClock(this._windowStart), isIt ? 'Ora' : 'Now'];
+      return [fmt(this._windowStart), endLabel];
     }
-    return [
-      formatClock(this._windowStart),
-      formatClock(this._windowStart + span * 0.5),
-      isIt ? 'Ora' : 'Now',
-    ];
+    return [fmt(this._windowStart), fmt(this._windowStart + span * 0.5), endLabel];
   }
 
   protected render() {
@@ -446,29 +511,97 @@ export class M3ETimelineTrack extends LitElement {
       this._activeIndex !== null ? this._segments[this._activeIndex] : undefined;
     const isIt = this._isIt;
     const ticks = this._buildTimeTicks();
+    const hours = Math.max(0.5, Math.min(168, Number(this.hoursToShow) || 24));
+    const windowMeta = isIt
+      ? `Finestra: ${formatWindowSpan(hours, true)}`
+      : `Window: ${formatWindowSpan(hours, false)}`;
+    const activeSummary =
+      this._activeMs > 0
+        ? isIt
+          ? `${formatDurationShort(this._activeMs, true)} attivo`
+          : `${formatDurationShort(this._activeMs, false)} active`
+        : isIt
+          ? 'Nessuna attività'
+          : 'No activity';
 
     return html`
       <div
-        class="timeline-root ${vertical ? 'is-vertical' : 'is-horizontal'} ${this.compact ? 'is-compact' : ''}"
+        class="timeline-root ${vertical ? 'is-vertical' : 'is-horizontal'} ${this.compact ? 'is-compact' : ''} ${this.navigable ? 'is-navigable' : ''}"
         style="--track-thickness: ${thickness}px; --track-gap: ${gapPx}px; --seg-min: ${minSegPx}px;"
       >
-        ${activeSeg
+        ${this.navigable
           ? html`
-              <div class="scrub-tooltip" role="status">
-                <span class="tooltip-dot kind-${activeSeg.kind} var-${activeSeg.variantIndex}"></span>
-                <span class="tooltip-state">${this._formatStateLabel(activeSeg.state)}</span>
-                <span class="tooltip-sep">·</span>
-                <span class="tooltip-time">
-                  ${formatClock(activeSeg.start)}–${formatClock(activeSeg.end)}
-                  (${formatDurationShort(activeSeg.end - activeSeg.start, isIt)})
-                </span>
+              <div class="nav-header">
+                <div class="period-info">
+                  <span class="period-label">${this._formatPeriodLabel()}</span>
+                  <span class="window-meta">
+                    ${windowMeta}${count > 0 ? html` · ${activeSummary}` : nothing}
+                  </span>
+                </div>
+                <div class="nav-group">
+                  <button
+                    type="button"
+                    class="nav-btn"
+                    aria-label=${isIt ? 'Periodo precedente' : 'Previous period'}
+                    @click=${() => this._stepOffset(-1)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12l4.58-4.59Z"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="nav-btn"
+                    ?disabled=${this._offset === 0}
+                    aria-label=${isIt ? 'Periodo successivo' : 'Next period'}
+                    @click=${() => this._stepOffset(1)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6Z"
+                      />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="nav-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
+                    ?disabled=${this._offset === 0}
+                    aria-label=${isIt ? 'Torna al presente' : 'Jump to present'}
+                    @click=${() => this._resetToPresent()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
+                      />
+                    </svg>
+                  </button>
+                </div>
               </div>
             `
           : nothing}
 
         <div class="track-and-axis">
+          ${activeSeg
+            ? html`
+                <div class="scrub-tooltip" role="status">
+                  <span class="tooltip-dot kind-${activeSeg.kind} var-${activeSeg.variantIndex}"></span>
+                  <span class="tooltip-state">${this._formatStateLabel(activeSeg.state)}</span>
+                  <span class="tooltip-sep">·</span>
+                  <span class="tooltip-time">
+                    ${formatClock(activeSeg.start)}–${formatClock(activeSeg.end)}
+                    (${formatDurationShort(activeSeg.end - activeSeg.start, isIt)})
+                  </span>
+                </div>
+              `
+            : nothing}
+
           <div
-            class="timeline-track ${this._loading && count === 0 ? 'is-loading' : ''}"
+            class="timeline-track ${this._loading ? 'is-loading' : ''}"
             role="img"
             aria-label=${this.entityId}
             @pointerdown=${this._onTrackPointerDown}
@@ -526,6 +659,101 @@ export class M3ETimelineTrack extends LitElement {
         -webkit-tap-highlight-color: transparent;
       }
 
+      .timeline-root.is-navigable {
+        gap: 12px;
+      }
+
+      /* History Navigation Header (matches m3e-history-chart) */
+      .nav-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .period-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .period-label {
+        font-size: 1.05rem;
+        font-weight: 500;
+        line-height: 1.25;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .window-meta {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.25;
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color, #9aa0a6));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .nav-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .nav-btn {
+        width: 36px;
+        height: 36px;
+        border: 0;
+        padding: 0;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container-high, #23262a);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          opacity 180ms ease,
+          background-color 180ms ease,
+          color 180ms ease,
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform var(--m3e-spring-spatial-fast, 200ms cubic-bezier(0.2, 0, 0, 1));
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .nav-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      .nav-btn.is-highlighted {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-primary, #a8c7fa) 22%,
+          var(--md-sys-color-surface-container-high, #23262a)
+        );
+        color: var(--md-sys-color-primary, #a8c7fa);
+      }
+
+      .nav-btn:not(:disabled):hover {
+        filter: brightness(1.08);
+      }
+
+      .nav-btn:not(:disabled):active {
+        transform: scale(0.92);
+        border-radius: 12px;
+      }
+
+      .nav-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+
       .timeline-root.is-vertical {
         height: 100%;
         min-height: 180px;
@@ -578,6 +806,7 @@ export class M3ETimelineTrack extends LitElement {
 
       /* Track + Axis Wrapper */
       .track-and-axis {
+        position: relative;
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -603,6 +832,11 @@ export class M3ETimelineTrack extends LitElement {
         cursor: pointer;
         touch-action: pan-y;
         position: relative;
+        transition: opacity 180ms ease;
+      }
+
+      .timeline-track.is-loading {
+        opacity: 0.52;
       }
 
       .is-vertical .timeline-track {

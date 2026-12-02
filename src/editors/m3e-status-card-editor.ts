@@ -283,6 +283,43 @@ export class M3EStatusCardEditor extends LitElement {
         },
         { name: 'secondary_entity', selector: { entity: {} } },
         { name: 'extra_entities', selector: { entity: { multiple: true } } },
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          title: 'Timeline Track (cronologia nel popup)',
+          icon: 'mdi:chart-timeline-variant',
+          schema: [
+            {
+              name: 'timeline_hours',
+              selector: {
+                number: {
+                  min: 1,
+                  max: 168,
+                  step: 1,
+                  mode: 'box',
+                  unit_of_measurement: 'h',
+                },
+              },
+            },
+            {
+              name: 'timeline_track_height',
+              selector: {
+                number: {
+                  min: 8,
+                  max: 24,
+                  step: 1,
+                  mode: 'slider',
+                  unit_of_measurement: 'px',
+                },
+              },
+            },
+            {
+              name: 'timeline_show_time_axis',
+              selector: { boolean: {} },
+            },
+          ],
+        },
       );
     } else if (type === 'power_strip' || type === 'container') {
       schema.push({ name: 'extra_entities', selector: { entity: { multiple: true } } });
@@ -458,6 +495,9 @@ export class M3EStatusCardEditor extends LitElement {
           ? 'Prese della multipresa (vuoto = auto-rileva dallo stesso dispositivo)'
           : 'Pillole entità aggiuntive nel popup (max 10)',
       outdoor_entity: 'Temperatura esterna',
+      timeline_hours: 'History window (ore)',
+      timeline_track_height: 'Track thickness (px)',
+      timeline_show_time_axis: 'Show labels (etichette orarie)',
       media_controls_action: 'Azione pulsante "Media & Controls"',
       features_position: 'Posizione Features',
       remote_entity: 'Entità Remote / Trasmettitore (opzionale)',
@@ -615,6 +655,16 @@ export class M3EStatusCardEditor extends LitElement {
           }
         : this._config;
 
+    const contentData =
+      this._resolvedType() === 'sensor'
+        ? {
+            ...this._config,
+            timeline_hours: this._config.timeline_hours ?? 24,
+            timeline_track_height: this._config.timeline_track_height ?? 14,
+            timeline_show_time_axis: this._config.timeline_show_time_axis !== false,
+          }
+        : this._config;
+
     return html`
       <div class="editor-root">
         <ha-form
@@ -631,7 +681,7 @@ export class M3EStatusCardEditor extends LitElement {
           <div class="panel-body">
             <ha-form
               .hass=${this.hass}
-              .data=${this._config}
+              .data=${contentData}
               .schema=${this._buildContentSchema()}
               .computeLabel=${this._computeLabel}
               @value-changed=${this._onValueChanged}
