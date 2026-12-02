@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>M3E Native Time &amp; Timer Pickers — Live Comparison</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #111318;
+        --surface: #1b1d23;
+        --surface-high: #262932;
+        --surface-highest: #31343f;
+        --primary: #a8c7fa;
+        --on-primary: #062e6f;
+        --primary-container: #284777;
+        --on-primary-container: #d6e3ff;
+        --secondary-container: #3b4858;
+        --on-secondary-container: #d7e3f7;
+        --on-surface: #e2e2e9;
+        --on-surface-variant: #c4c6d0;
+        --outline: #8e9099;
+        --outline-variant: #44474f;
+        --spring-fast: 320ms cubic-bezier(0.2, 0.9, 0.2, 1.15);
+        --spring-smooth: 400ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      body.light {
+        --bg: #eef1f7;
+        --surface: #fafbff;
+        --surface-high: #ebeff7;
+        --surface-highest: #dfe4ef;
+        --primary: #2d5da7;
+        --on-primary: #ffffff;
+        --primary-container: #d6e3ff;
+        --on-primary-container: #001b3e;
+        --secondary-container: #d7e3f7;
+        --on-secondary-container: #111c2b;
+        --on-surface: #1a1c20;
+        --on-surface-variant: #44474f;
+        --outline: #74777f;
+        --outline-variant: #c4c6d0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px 18px 48px;
+        background: var(--bg);
+        color: var(--on-surface);
+        font-family: 'Roboto Flex', system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .top-bar {
+        max-width: 1240px;
+        margin: 0 auto 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .top-bar h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .top-bar p {
+        margin: 4px 0 0;
+        font-size: 13.5px;
+        color: var(--on-surface-variant);
+      }
+
+      .theme-btn {
+        height: 40px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 180ms ease;
+      }
+
+      .theme-btn:active {
+        transform: scale(0.95);
+      }
+
+      .grid {
+        max-width: 1240px;
+        margin: 0 auto;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        gap: 20px;
+        align-items: start;
+      }
+
+      .sheet {
+        background: var(--surface);
+        border-radius: 32px;
+        padding: 20px 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+      }
+
+      .badge {
+        align-self: flex-start;
+        padding: 4px 12px;
+        border-radius: 9999px;
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+
+      .sheet-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .circle-btn {
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 50%;
+        background: var(--surface-high);
+        color: var(--on-surface);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        font-size: 18px;
+      }
+
+      .head-text {
+        text-align: center;
+        flex: 1;
+      }
+
+      .head-title {
+        font-size: 17px;
+        font-weight: 600;
+      }
+
+      .head-sub {
+        font-size: 12.5px;
+        color: var(--on-surface-variant);
+      }
+
+      .cta-pill {
+        height: 50px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--primary);
+        color: var(--on-primary);
+        font: inherit;
+        font-size: 14.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition:
+          transform var(--spring-fast),
+          border-radius var(--spring-fast);
+      }
+
+      .cta-pill:active {
+        transform: scale(0.96);
+        border-radius: 16px;
+      }
+
+      /* =====================================================================
+         1. WHEEL / DRUM PICKER (Android 16 / Pixel Expressive)
+         ===================================================================== */
+      .wheel-stage {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 220px;
+        padding: 0 10px;
+      }
+
+      .wheel-highlight {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        top: 50%;
+        height: 52px;
+        transform: translateY(-50%);
+        border-radius: 26px;
+        background: var(--primary-container);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .wheel-col {
+        position: relative;
+        z-index: 1;
+        width: 82px;
+        height: 220px;
+        overflow-y: auto;
+        scroll-snap-type: y mandatory;
+        scrollbar-width: none;
+        -webkit-mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          black 28%,
+          black 72%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          to bottom,
+          transparent 0%,
+          black 28%,
+          black 72%,
+          transparent 100%
+        );
+      }
+
+      .wheel-col::-webkit-scrollbar {
+        display: none;
+      }
+
+      .wheel-spacer {
+        height: 84px;
+      }
+
+      .wheel-item {
+        height: 52px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        scroll-snap-align: center;
+        font-size: 26px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--on-surface-variant);
+        cursor: pointer;
+        transition:
+          transform var(--spring-fast),
+          color 180ms ease,
+          font-weight 180ms ease;
+        user-select: none;
+      }
+
+      .wheel-item.is-active {
+        color: var(--on-primary-container);
+        font-weight: 700;
+        transform: scale(1.22);
+      }
+
+      .wheel-colon {
+        position: relative;
+        z-index: 1;
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--on-primary-container);
+        padding-bottom: 2px;
+      }
+
+      /* =====================================================================
+         2. GOOGLE CLOCK CIRCULAR KEYPAD (Native Pixel Timer)
+         ===================================================================== */
+      .keypad-display {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: 10px;
+        padding: 12px 8px 6px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kp-group {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 2px;
+        color: var(--on-surface-variant);
+        transition: color 200ms ease, transform var(--spring-fast);
+      }
+
+      .kp-group.has-val {
+        color: var(--primary);
+      }
+
+      .kp-num {
+        font-size: 46px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+
+      .kp-unit {
+        font-size: 16px;
+        font-weight: 500;
+      }
+
+      .keypad-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        max-width: 288px;
+        width: 100%;
+        margin: 0 auto;
+      }
+
+      .kp-key {
+        height: 62px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--surface-high);
+        color: var(--on-surface);
+        font: inherit;
+        font-size: 24px;
+        font-weight: 500;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        transition:
+          transform var(--spring-fast),
+          border-radius var(--spring-fast),
+          background-color 140ms ease;
+      }
+
+      .kp-key:active {
+        transform: scale(0.92);
+        border-radius: 18px;
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+      }
+
+      .kp-key.is-action {
+        background: var(--secondary-container);
+        color: var(--on-secondary-container);
+        font-size: 20px;
+      }
+
+      /* =====================================================================
+         3. MATERIAL 3 CLOCK DIAL (m3.material.io/components/time-pickers)
+         ===================================================================== */
+      .dial-header-boxes {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .dial-box {
+        width: 96px;
+        height: 76px;
+        border: 0;
+        border-radius: 18px;
+        background: var(--surface-high);
+        color: var(--on-surface);
+        font: inherit;
+        font-size: 46px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition:
+          background-color 200ms ease,
+          color 200ms ease,
+          transform var(--spring-fast);
+      }
+
+      .dial-box.is-selected {
+        background: var(--primary-container);
+        color: var(--on-primary-container);
+        transform: scale(1.03);
+      }
+
+      .dial-sep {
+        font-size: 40px;
+        font-weight: 600;
+        color: var(--on-surface-variant);
+      }
+
+      .dial-face {
+        position: relative;
+        width: 248px;
+        height: 248px;
+        margin: 4px auto;
+        border-radius: 50%;
+        background: var(--surface-high);
+        touch-action: none;
+        user-select: none;
+        cursor: pointer;
+      }
+
+      .dial-center-dot {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--primary);
+        transform: translate(-50%, -50%);
+        z-index: 2;
+      }
+
+      .dial-hand {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 2px;
+        height: 92px;
+        background: var(--primary);
+        transform-origin: bottom center;
+        transform: translate(-50%, -100%) rotate(0deg);
+        transition:
+          transform var(--spring-smooth),
+          height var(--spring-smooth);
+        z-index: 1;
+      }
+
+      .dial-hand::before {
+        content: '';
+        position: absolute;
+        top: -20px;
+        left: 50%;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: var(--primary);
+        transform: translateX(-50%);
+      }
+
+      .dial-tick {
+        position: absolute;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 14.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--on-surface);
+        transform: translate(-50%, -50%);
+        z-index: 3;
+        pointer-events: none;
+        transition: color 180ms ease;
+      }
+
+      .dial-tick.is-inner {
+        font-size: 12px;
+        color: var(--on-surface-variant);
+      }
+
+      .dial-tick.is-active {
+        color: var(--on-primary);
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top-bar">
+      <div>
+        <h1>M3E Native Time &amp; Timer Pickers</h1>
+        <p>Prova dal vivo le 3 proposte: scorri le ruote, digita sul tastierino Google Clock o ruota la lancetta M3.</p>
+      </div>
+      <button class="theme-btn" id="themeToggle">Cambia Tema (Chiaro / Scuro)</button>
+    </div>
+
+    <div class="grid">
+      <!-- 1. Wheel / Drum Picker -->
+      <section class="sheet">
+        <span class="badge">Proposta A / C · Wheel M3 (Sveglie)</span>
+        <div class="sheet-head">
+          <button class="circle-btn" aria-label="Chiudi">✕</button>
+          <div class="head-text">
+            <div class="head-title">Nuova sveglia</div>
+            <div class="head-sub">Wheel Picker inerziale Android 16</div>
+          </div>
+          <span style="width: 40px"></span>
+        </div>
+
+        <div class="wheel-stage">
+          <div class="wheel-highlight"></div>
+          <div class="wheel-col" id="wheelHours"></div>
+          <span class="wheel-colon">:</span>
+          <div class="wheel-col" id="wheelMins"></div>
+        </div>
+
+        <button class="cta-pill" id="wheelCta">Crea sveglia · 07:30</button>
+      </section>
+
+      <!-- 2. Google Clock Keypad -->
+      <section class="sheet">
+        <span class="badge">Proposta B / C · Tastierino Google Clock (Timer)</span>
+        <div class="sheet-head">
+          <button class="circle-btn" aria-label="Chiudi">✕</button>
+          <div class="head-text">
+            <div class="head-title">Nuovo timer</div>
+            <div class="head-sub">Inserimento rapido da destra a sinistra</div>
+          </div>
+          <span style="width: 40px"></span>
+        </div>
+
+        <div class="keypad-display" id="kpDisplay">
+          <span class="kp-group" id="kpH"><span class="kp-num">00</span><span class="kp-unit">h</span></span>
+          <span class="kp-group has-val" id="kpM"><span class="kp-num">15</span><span class="kp-unit">m</span></span>
+          <span class="kp-group" id="kpS"><span class="kp-num">00</span><span class="kp-unit">s</span></span>
+        </div>
+
+        <div class="keypad-grid" id="kpGrid"></div>
+
+        <button class="cta-pill" id="kpCta">▶ Crea e avvia · 15:00</button>
+      </section>
+
+      <!-- 3. Material 3 Clock Dial -->
+      <section class="sheet">
+        <span class="badge">Proposta B · Quadrante M3 Time Picker (Sveglie)</span>
+        <div class="sheet-head">
+          <button class="circle-btn" aria-label="Chiudi">✕</button>
+          <div class="head-text">
+            <div class="head-title">Nuova sveglia</div>
+            <div class="head-sub">Specifica ufficiale M3 24h Dial</div>
+          </div>
+          <span style="width: 40px"></span>
+        </div>
+
+        <div class="dial-header-boxes">
+          <button class="dial-box is-selected" id="dialHBox">07</button>
+          <span class="dial-sep">:</span>
+          <button class="dial-box" id="dialMBox">30</button>
+        </div>
+
+        <div class="dial-face" id="dialFace">
+          <div class="dial-center-dot"></div>
+          <div class="dial-hand" id="dialHand"></div>
+        </div>
+
+        <button class="cta-pill" id="dialCta">Crea sveglia · 07:30</button>
+      </section>
+    </div>
+
+    <script>
+      document.getElementById('themeToggle').onclick = () => {
+        document.body.classList.toggle('light');
+      };
+
+      const pad = (n) => String(n).padStart(2, '0');
+
+      /* 1. WHEEL PICKER */
+      function buildWheel(el, count, initial, onChange) {
+        el.innerHTML = '<div class="wheel-spacer"></div>';
+        const items = [];
+        for (let i = 0; i < count; i++) {
+          const d = document.createElement('div');
+          d.className = 'wheel-item';
+          d.textContent = pad(i);
+          d.onclick = () => el.scrollTo({ top: i * 52, behavior: 'smooth' });
+          el.appendChild(d);
+          items.push(d);
+        }
+        el.insertAdjacentHTML('beforeend', '<div class="wheel-spacer"></div>');
+        const sync = () => {
+          const idx = Math.max(0, Math.min(count - 1, Math.round(el.scrollTop / 52)));
+          items.forEach((it, j) => it.classList.toggle('is-active', j === idx));
+          onChange(idx);
+        };
+        el.addEventListener('scroll', sync, { passive: true });
+        el.scrollTop = initial * 52;
+        sync();
+      }
+      let wH = 7, wM = 30;
+      const updateWheelCta = () => {
+        document.getElementById('wheelCta').textContent = `Crea sveglia · ${pad(wH)}:${pad(wM)}`;
+      };
+      buildWheel(document.getElementById('wheelHours'), 24, 7, (v) => { wH = v; updateWheelCta(); });
+      buildWheel(document.getElementById('wheelMins'), 60, 30, (v) => { wM = v; updateWheelCta(); });
+
+      /* 2. GOOGLE CLOCK KEYPAD */
+      let digits = '1500';
+      const kpGrid = document.getElementById('kpGrid');
+      const keys = ['1','2','3','4','5','6','7','8','9','00','0','⌫'];
+      const renderKp = () => {
+        const padded = digits.padStart(6, '0');
+        const h = padded.slice(0, 2), m = padded.slice(2, 4), s = padded.slice(4, 6);
+        const hEl = document.getElementById('kpH');
+        const mEl = document.getElementById('kpM');
+        const sEl = document.getElementById('kpS');
+        hEl.querySelector('.kp-num').textContent = h;
+        mEl.querySelector('.kp-num').textContent = m;
+        sEl.querySelector('.kp-num').textContent = s;
+        hEl.classList.toggle('has-val', Number(h) > 0);
+        mEl.classList.toggle('has-val', Number(h) > 0 || Number(m) > 0);
+        sEl.classList.toggle('has-val', Number(padded) > 0);
+        const display = document.getElementById('kpDisplay');
+        display.animate([{ transform: 'scale(1.03)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'ease-out' });
+        const label = Number(h) > 0 ? `${Number(h)}:${m}:${s}` : `${m}:${s}`;
+        document.getElementById('kpCta').textContent = `▶ Crea e avvia · ${label}`;
+      };
+      keys.forEach((k) => {
+        const b = document.createElement('button');
+        b.className = 'kp-key' + (k === '⌫' ? ' is-action' : '');
+        b.textContent = k;
+        b.onclick = () => {
+          if (k === '⌫') digits = digits.slice(0, -1);
+          else if (digits.length + k.length <= 6) digits = (digits + k).replace(/^0+/, '');
+          renderKp();
+        };
+        kpGrid.appendChild(b);
+      });
+
+      /* 3. MATERIAL 3 24H CLOCK DIAL */
+      let dMode = 'h', dH = 7, dM = 30;
+      const dialFace = document.getElementById('dialFace');
+      const dialHand = document.getElementById('dialHand');
+      const dialHBox = document.getElementById('dialHBox');
+      const dialMBox = document.getElementById('dialMBox');
+
+      function renderDial() {
+        dialFace.querySelectorAll('.dial-tick').forEach((n) => n.remove());
+        dialHBox.textContent = pad(dH);
+        dialMBox.textContent = pad(dM);
+        dialHBox.classList.toggle('is-selected', dMode === 'h');
+        dialMBox.classList.toggle('is-selected', dMode === 'm');
+        document.getElementById('dialCta').textContent = `Crea sveglia · ${pad(dH)}:${pad(dM)}`;
+
+        if (dMode === 'h') {
+          for (let i = 0; i < 24; i++) {
+            const inner = i >= 12 || i === 0;
+            const hr12 = i % 12;
+            const r = inner ? 64 : 98;
+            const angle = (hr12 / 12) * Math.PI * 2 - Math.PI / 2;
+            const t = document.createElement('span');
+            t.className = 'dial-tick' + (inner ? ' is-inner' : '') + (i === dH ? ' is-active' : '');
+            t.textContent = i === 0 ? '00' : String(i);
+            t.style.left = `${124 + r * Math.cos(angle)}px`;
+            t.style.top = `${124 + r * Math.sin(angle)}px`;
+            dialFace.appendChild(t);
+          }
+          const deg = (dH % 12) * 30;
+          const isInner = dH >= 12 || dH === 0;
+          dialHand.style.height = isInner ? '64px' : '98px';
+          dialHand.style.transform = `translate(-50%, -100%) rotate(${deg}deg)`;
+        } else {
+          for (let i = 0; i < 60; i += 5) {
+            const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+            const t = document.createElement('span');
+            t.className = 'dial-tick' + (i === dM ? ' is-active' : '');
+            t.textContent = pad(i);
+            t.style.left = `${124 + 98 * Math.cos(angle)}px`;
+            t.style.top = `${124 + 98 * Math.sin(angle)}px`;
+            dialFace.appendChild(t);
+          }
+          dialHand.style.height = '98px';
+          dialHand.style.transform = `translate(-50%, -100%) rotate(${dM * 6}deg)`;
+        }
+      }
+
+      const pickDial = (e, finalize = false) => {
+        const rect = dialFace.getBoundingClientRect();
+        const x = e.clientX - (rect.left + rect.width / 2);
+        const y = e.clientY - (rect.top + rect.height / 2);
+        let deg = (Math.atan2(y, x) * 180) / Math.PI + 90;
+        if (deg < 0) deg += 360;
+        const dist = Math.hypot(x, y);
+        if (dMode === 'h') {
+          let h12 = Math.round(deg / 30) % 12;
+          const inner = dist < 80;
+          dH = inner ? (h12 === 0 ? 0 : h12 + 12) : (h12 === 0 ? 12 : h12);
+          renderDial();
+          if (finalize) {
+            setTimeout(() => { dMode = 'm'; renderDial(); }, 220);
+          }
+        } else {
+          dM = Math.round(deg / 6) % 60;
+          renderDial();
+        }
+      };
+
+      let dialDown = false;
+      dialFace.onpointerdown = (e) => { dialDown = true; dialFace.setPointerCapture(e.pointerId); pickDial(e, false); };
+      dialFace.onpointermove = (e) => { if (dialDown) pickDial(e, false); };
+      dialFace.onpointerup = (e) => { if (dialDown) { dialDown = false; pickDial(e, true); } };
+      dialHBox.onclick = () => { dMode = 'h'; renderDial(); };
+      dialMBox.onclick = () => { dMode = 'm'; renderDial(); };
+      renderDial();
+    </script>
+  </body>
+</html>

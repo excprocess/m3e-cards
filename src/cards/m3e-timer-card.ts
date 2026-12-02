@@ -151,9 +151,7 @@ export class M3eTimerCard extends LitElement {
   @state() private _editName = '';
   @state() private _editIcon = 'mdi:timer-outline';
   @state() private _editRestore = true;
-  @state() private _editHours = 0;
-  @state() private _editMinutes = 10;
-  @state() private _editSeconds = 0;
+  @state() private _kpDigits = '1000';
   @state() private _durationDirty = false;
   @state() private _saving = false;
 
@@ -277,9 +275,7 @@ export class M3eTimerCard extends LitElement {
       changedProps.has('_editName') ||
       changedProps.has('_editIcon') ||
       changedProps.has('_editRestore') ||
-      changedProps.has('_editHours') ||
-      changedProps.has('_editMinutes') ||
-      changedProps.has('_editSeconds') ||
+      changedProps.has('_kpDigits') ||
       changedProps.has('_durationDirty') ||
       changedProps.has('_saving') ||
       changedProps.has(PENDING_PROP)
@@ -877,6 +873,32 @@ export class M3eTimerCard extends LitElement {
   /* =========================================================================
      POPUP (Create / Edit Native Home Assistant Timer)
      ========================================================================= */
+  private _kpDigitsToSeconds(raw: string): number {
+    const p = raw.padStart(6, '0');
+    const h = Number(p.slice(0, 2)) || 0;
+    const m = Number(p.slice(2, 4)) || 0;
+    const s = Number(p.slice(4, 6)) || 0;
+    return h * 3600 + m * 60 + s;
+  }
+
+  private _secondsToKpDigits(totalSec: number): string {
+    const clamped = Math.max(0, Math.min(359999, Math.round(totalSec)));
+    const h = Math.floor(clamped / 3600);
+    const m = Math.floor((clamped % 3600) / 60);
+    const s = clamped % 60;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(h)}${pad(m)}${pad(s)}`.replace(/^0+/, '');
+  }
+
+  private _onKpKey(key: string): void {
+    if (key === '⌫') {
+      this._kpDigits = this._kpDigits.slice(0, -1);
+    } else if (this._kpDigits.length + key.length <= 6) {
+      this._kpDigits = (this._kpDigits + key).replace(/^0+/, '');
+    }
+    this._durationDirty = true;
+  }
+
   private _seedPopup(mode: 'edit' | 'create', timer?: ResolvedTimer | null): void {
     this._popupMode = mode;
     this._popupTimer = timer ?? null;
@@ -886,9 +908,7 @@ export class M3eTimerCard extends LitElement {
       this._editName = '';
       this._editIcon = 'mdi:timer-outline';
       this._editRestore = true;
-      this._editHours = 0;
-      this._editMinutes = 10;
-      this._editSeconds = 0;
+      this._kpDigits = '1000';
       return;
     }
     const ent = this.hass?.states[timer.entityId];
@@ -900,9 +920,7 @@ export class M3eTimerCard extends LitElement {
     this._editIcon =
       (ent?.attributes.icon as string | undefined) || 'mdi:timer-outline';
     this._editRestore = (ent?.attributes.restore as boolean | undefined) ?? true;
-    this._editHours = Math.floor(baseSec / 3600);
-    this._editMinutes = Math.floor((baseSec % 3600) / 60);
-    this._editSeconds = baseSec % 60;
+    this._kpDigits = this._secondsToKpDigits(baseSec);
   }
 
   private async _openPopup(
@@ -950,7 +968,7 @@ export class M3eTimerCard extends LitElement {
       this._pending.start(`popup:${timer.id}`, timer.state);
       await this.hass.callService('timer', 'pause', { entity_id: timer.entityId });
     } else {
-      const editedSec = this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds;
+      const editedSec = this._kpDigitsToSeconds(this._kpDigits);
       const data: Record<string, unknown> = { entity_id: timer.entityId };
       if (this._durationDirty && editedSec > 0) {
         data.duration = secondsToHms(editedSec);
@@ -982,14 +1000,12 @@ export class M3eTimerCard extends LitElement {
     const timer = this._popupTimer;
     const current =
       this._durationDirty || !timer
-        ? this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds
+        ? this._kpDigitsToSeconds(this._kpDigits)
         : timer.state === 'active' || timer.state === 'paused'
           ? Math.ceil(timer.remainingSec)
           : Math.ceil(timer.durationSec);
     const next = Math.max(1, Math.min(86399, absolute ? deltaSec : current + deltaSec));
-    this._editHours = Math.floor(next / 3600);
-    this._editMinutes = Math.floor((next % 3600) / 60);
-    this._editSeconds = next % 60;
+    this._kpDigits = this._secondsToKpDigits(next);
     this._durationDirty = true;
 
     if (
@@ -1006,33 +1022,10 @@ export class M3eTimerCard extends LitElement {
     }
   }
 
-  private _stepField(field: 'h' | 'm' | 's', delta: number): void {
-    let total = this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds;
-    if (field === 'h') total += delta * 3600;
-    else if (field === 'm') total += delta * 60;
-    else total += delta;
-    total = Math.max(1, Math.min(86399, total));
-    this._editHours = Math.floor(total / 3600);
-    this._editMinutes = Math.floor((total % 3600) / 60);
-    this._editSeconds = total % 60;
-    this._durationDirty = true;
-  }
-
-  private _onFieldInput(field: 'h' | 'm' | 's', raw: string): void {
-    const n = Math.max(0, Math.floor(Number(raw) || 0));
-    if (field === 'h') this._editHours = Math.min(23, n);
-    else if (field === 'm') this._editMinutes = Math.min(59, n);
-    else this._editSeconds = Math.min(59, n);
-    this._durationDirty = true;
-  }
-
   private async _handleSaveHelper(startImmediately = false): Promise<void> {
     if (!this.hass || this._saving) return;
     const it = this._isItalian();
-    const totalSec = Math.max(
-      1,
-      this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds,
-    );
+    const totalSec = Math.max(1, this._kpDigitsToSeconds(this._kpDigits));
     const hms = secondsToHms(totalSec);
     const cleanName = this._editName.trim() || (it ? 'Nuovo Timer' : 'New Timer');
 
@@ -1415,7 +1408,7 @@ export class M3eTimerCard extends LitElement {
     const isActive = !isCreate && timer.state === 'active';
     const isPaused = !isCreate && timer.state === 'paused';
 
-    const editedSec = this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds;
+    const editedSec = this._kpDigitsToSeconds(this._kpDigits);
     const displaySec = isCreate || this._durationDirty ? editedSec : timer.remainingSec;
     const durationSec = isCreate ? Math.max(1, editedSec) : timer.durationSec;
     const displayProgress =
@@ -1448,7 +1441,11 @@ export class M3eTimerCard extends LitElement {
             ? 'Pronto'
             : 'Ready';
 
-    const pad = (n: number) => String(n).padStart(2, '0');
+    const padded = this._kpDigits.padStart(6, '0');
+    const kpH = padded.slice(0, 2);
+    const kpM = padded.slice(2, 4);
+    const kpS = padded.slice(4, 6);
+    const kpKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'];
 
     return html`
       <dialog
@@ -1541,7 +1538,7 @@ export class M3eTimerCard extends LitElement {
               `
             : nothing}
 
-          <!-- Quick M3 Assist Preset Chips -->
+          <!-- Quick M3 Tonal Preset Chips -->
           <div class="quick-chips">
             <button type="button" class="assist-chip" @click=${() => this._adjustSeconds(60)}>
               +1 min
@@ -1557,71 +1554,53 @@ export class M3eTimerCard extends LitElement {
             </button>
           </div>
 
-          <!-- Revamped M3 Expressive Connected HH : MM : SS Time Picker -->
-          <div class="hms-picker">
-            ${(['h', 'm', 's'] as const).map((unit, idx) => {
-              const val =
-                unit === 'h'
-                  ? this._editHours
-                  : unit === 'm'
-                    ? this._editMinutes
-                    : this._editSeconds;
-              const label =
-                unit === 'h' ? (it ? 'Ore' : 'Hours') : unit === 'm' ? 'Min' : 'Sec';
-              return html`
-                ${idx > 0 ? html`<span class="hms-sep">:</span>` : nothing}
-                <div class="hms-column">
+          <!-- Native Google Clock Circular Keypad -->
+          <div class="keypad-wrap">
+            <div class="keypad-display">
+              <span class="kp-group ${Number(kpH) > 0 ? 'has-val' : ''}">
+                <span class="kp-num">${kpH}</span><span class="kp-unit">h</span>
+              </span>
+              <span class="kp-group ${Number(kpH) > 0 || Number(kpM) > 0 ? 'has-val' : ''}">
+                <span class="kp-num">${kpM}</span><span class="kp-unit">m</span>
+              </span>
+              <span class="kp-group ${Number(padded) > 0 ? 'has-val' : ''}">
+                <span class="kp-num">${kpS}</span><span class="kp-unit">s</span>
+              </span>
+            </div>
+
+            <div class="keypad-grid">
+              ${kpKeys.map(
+                (k) => html`
                   <button
                     type="button"
-                    class="hms-cap is-top"
-                    aria-label="+1"
-                    @click=${() => this._stepField(unit, 1)}
+                    class="kp-key ${k === '⌫' ? 'is-action' : ''}"
+                    aria-label=${k === '⌫' ? (it ? 'Cancella' : 'Backspace') : k}
+                    @click=${() => this._onKpKey(k)}
                   >
-                    <ha-icon icon="mdi:plus"></ha-icon>
+                    ${k === '⌫' ? html`<ha-icon icon="mdi:backspace-outline"></ha-icon>` : k}
                   </button>
-                  <div class="hms-readout">
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      class="hms-input"
-                      min="0"
-                      max=${unit === 'h' ? '23' : '59'}
-                      .value=${pad(val)}
-                      @change=${(e: Event) =>
-                        this._onFieldInput(unit, (e.target as HTMLInputElement).value)}
-                    />
-                    <span class="hms-unit">${label}</span>
-                  </div>
-                  <button
-                    type="button"
-                    class="hms-cap is-bottom"
-                    aria-label="-1"
-                    @click=${() => this._stepField(unit, -1)}
-                  >
-                    <ha-icon icon="mdi:minus"></ha-icon>
-                  </button>
-                </div>
-              `;
-            })}
+                `,
+              )}
+            </div>
           </div>
 
-          <!-- Settings Group -->
-          <div class="settings-card">
-            <label class="field-row">
-              <span class="field-label">${it ? 'Nome timer' : 'Timer name'}</span>
+          <!-- Redesigned Borderless M3E Settings Stack -->
+          <div class="m3-settings-stack">
+            <div class="m3-group">
+              <span class="m3-group-label">${it ? 'Nome timer' : 'Timer name'}</span>
               <input
                 type="text"
-                class="m3-input"
+                class="m3-filled-input"
                 .value=${this._editName}
                 placeholder=${it ? 'Es. Pasta, Lavatrice...' : 'e.g. Pasta, Laundry...'}
                 @input=${(e: InputEvent) => {
                   this._editName = (e.target as HTMLInputElement).value;
                 }}
               />
-            </label>
+            </div>
 
-            <div class="field-col">
-              <span class="field-label">${it ? 'Icona' : 'Icon'}</span>
+            <div class="m3-group">
+              <span class="m3-group-label">${it ? 'Icona' : 'Icon'}</span>
               <div class="icon-grid">
                 ${TIMER_ICONS.map(
                   (ic) => html`
@@ -1641,7 +1620,7 @@ export class M3eTimerCard extends LitElement {
             </div>
 
             <div
-              class="switch-row"
+              class="m3-switch-tile"
               @click=${() => {
                 this._editRestore = !this._editRestore;
               }}
@@ -1826,8 +1805,8 @@ export class M3eTimerCard extends LitElement {
       }
 
       .transparent-add-btn:active .add-fab-circle {
-        border-radius: 9999px;
-        transform: scale(0.9);
+        border-radius: 28px;
+        transform: scale(0.91);
       }
 
       @media (max-width: 520px) {
@@ -2066,7 +2045,7 @@ export class M3eTimerCard extends LitElement {
       }
 
       .action-btn.is-pill {
-        border-radius: 9999px;
+        border-radius: 32px;
       }
 
       ha-card.is-active .action-btn {
@@ -2303,7 +2282,7 @@ export class M3eTimerCard extends LitElement {
         width: 100%;
       }
 
-      /* M3E Shape-Coded Buttons: Pill = Primary/Active, Squircle = Secondary/Cancel */
+      /* M3E Shape-Coded Buttons: exact-px border-radius for buttery smooth morph */
       .m3-pill-btn,
       .m3-squircle-btn {
         appearance: none;
@@ -2320,13 +2299,13 @@ export class M3eTimerCard extends LitElement {
         font-size: 14px;
         font-weight: 600;
         transition:
-          border-radius var(--m3e-spring-spatial-fast),
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast);
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 180ms ease;
       }
 
       .m3-pill-btn {
-        border-radius: 9999px;
+        border-radius: 25px;
       }
 
       .m3-pill-btn.is-primary {
@@ -2341,7 +2320,7 @@ export class M3eTimerCard extends LitElement {
 
       .m3-pill-btn:active:not(:disabled) {
         transform: scale(0.96);
-        border-radius: 16px;
+        border-radius: 14px;
       }
 
       .m3-squircle-btn {
@@ -2352,7 +2331,7 @@ export class M3eTimerCard extends LitElement {
 
       .m3-squircle-btn:active:not(:disabled) {
         transform: scale(0.96);
-        border-radius: 12px;
+        border-radius: 11px;
       }
 
       .m3-squircle-btn:disabled,
@@ -2370,153 +2349,150 @@ export class M3eTimerCard extends LitElement {
 
       .assist-chip {
         appearance: none;
-        border: 1px solid var(--md-sys-color-outline-variant);
-        background-color: var(--md-sys-color-surface-container-low);
+        border: 0;
+        background-color: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface);
-        height: 34px;
+        height: 36px;
         padding: 0 14px;
-        border-radius: 10px;
+        border-radius: 12px;
         font-family: inherit;
         font-size: 12.5px;
         font-weight: 600;
         cursor: pointer;
         transition:
-          transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast);
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 160ms ease,
+          color 160ms ease;
       }
 
       .assist-chip:active {
         transform: scale(0.94);
-        border-radius: 9999px;
-        background-color: var(--md-sys-color-secondary-container);
+        border-radius: 18px;
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
       }
 
-      /* Revamped Connected M3 Expressive HH:MM:SS Picker */
-      .hms-picker {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-      }
-
-      .hms-column {
+      /* Google Clock Circular Keypad */
+      .keypad-wrap {
         display: flex;
         flex-direction: column;
-        align-items: stretch;
-        gap: 2px;
-        width: 86px;
+        align-items: center;
+        gap: 12px;
       }
 
-      .hms-cap {
+      .keypad-display {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: 10px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kp-group {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 2px;
+        color: var(--md-sys-color-on-surface-variant);
+        transition: color 180ms ease;
+      }
+
+      .kp-group.has-val {
+        color: var(--md-sys-color-primary);
+      }
+
+      .kp-num {
+        font-size: 40px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+
+      .kp-unit {
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .keypad-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        max-width: 264px;
+        width: 100%;
+      }
+
+      .kp-key {
         appearance: none;
         border: 0;
-        height: 34px;
-        background: var(--md-sys-color-surface-container-highest);
-        color: var(--md-sys-color-primary);
+        height: 54px;
+        border-radius: 27px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        font-family: inherit;
+        font-size: 22px;
+        font-weight: 500;
+        cursor: pointer;
         display: grid;
         place-items: center;
-        cursor: pointer;
         transition:
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast);
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 140ms ease,
+          color 140ms ease;
       }
 
-      .hms-cap.is-top {
-        border-radius: 18px 18px 6px 6px;
-      }
-
-      .hms-cap.is-bottom {
-        border-radius: 6px 6px 18px 18px;
-      }
-
-      .hms-cap:active {
-        transform: scale(0.95);
+      .kp-key:active {
+        transform: scale(0.92);
+        border-radius: 15px;
         background: var(--md-sys-color-primary-container);
         color: var(--md-sys-color-on-primary-container);
       }
 
-      .hms-cap ha-icon {
-        --mdc-icon-size: 18px;
+      .kp-key.is-action {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
       }
 
-      .hms-readout {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 8px 4px 6px;
-        border-radius: 6px;
-        background: var(--md-sys-color-surface-container-high);
+      .kp-key.is-action ha-icon {
+        --mdc-icon-size: 21px;
       }
 
-      .hms-input {
-        width: 100%;
-        border: 0;
-        outline: none;
-        background: transparent;
-        color: var(--md-sys-color-on-surface);
-        font-family: inherit;
-        font-size: 28px;
-        font-weight: 600;
-        line-height: 1.1;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
-        -moz-appearance: textfield;
-      }
-
-      .hms-input::-webkit-inner-spin-button,
-      .hms-input::-webkit-outer-spin-button {
-        -webkit-appearance: none;
-        margin: 0;
-      }
-
-      .hms-unit {
-        font-size: 11px;
-        font-weight: 500;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .hms-sep {
-        font-size: 24px;
-        font-weight: 600;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .settings-card {
+      /* Borderless M3E Settings Stack */
+      .m3-settings-stack {
         display: flex;
         flex-direction: column;
         gap: 14px;
-        padding: 16px;
-        border-radius: 24px;
-        background-color: var(--md-sys-color-surface-container-high);
       }
 
-      .field-row,
-      .field-col {
+      .m3-group {
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 8px;
       }
 
-      .field-label {
-        font-size: 13.5px;
-        font-weight: 600;
-      }
-
-      .field-hint {
+      .m3-group-label {
         font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
         color: var(--md-sys-color-on-surface-variant);
+        padding-left: 4px;
       }
 
-      .m3-input {
-        height: 44px;
-        padding: 0 14px;
-        border-radius: 14px;
-        border: 1px solid var(--md-sys-color-outline-variant);
-        background-color: var(--md-sys-color-surface);
+      .m3-filled-input {
+        height: 46px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 16px;
+        background-color: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface);
         font-family: inherit;
         font-size: 14px;
+        outline: none;
+        transition: box-shadow 180ms ease;
+      }
+
+      .m3-filled-input:focus {
+        box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
       }
 
       .icon-grid {
@@ -2530,28 +2506,47 @@ export class M3eTimerCard extends LitElement {
         border: none;
         cursor: pointer;
         aspect-ratio: 1;
-        border-radius: 50%;
+        border-radius: 22px;
         display: grid;
         place-items: center;
-        background-color: var(--md-sys-color-surface);
+        background-color: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface-variant);
         transition:
-          border-radius var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast);
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 180ms ease,
+          color 180ms ease;
       }
 
       .icon-swatch.selected {
-        border-radius: 14px;
+        border-radius: 12px;
         background-color: var(--md-sys-color-primary-container);
         color: var(--md-sys-color-on-primary-container);
       }
 
-      .switch-row {
+      .icon-swatch:active {
+        transform: scale(0.9);
+      }
+
+      .m3-switch-tile {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
+        padding: 12px 14px;
+        border-radius: 18px;
+        background-color: var(--md-sys-color-surface-container-high);
         cursor: pointer;
+      }
+
+      .field-label {
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .field-hint {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
       }
 
       .switch-text {
@@ -2566,7 +2561,7 @@ export class M3eTimerCard extends LitElement {
         background-color: var(--md-sys-color-surface-container-highest);
         width: 52px;
         height: 32px;
-        border-radius: 9999px;
+        border-radius: 16px;
         padding: 2px;
         cursor: pointer;
         flex-shrink: 0;
@@ -2583,11 +2578,11 @@ export class M3eTimerCard extends LitElement {
       .m3-switch-thumb {
         width: 16px;
         height: 16px;
-        border-radius: 9999px;
+        border-radius: 12px;
         background-color: var(--md-sys-color-outline);
         transform: translateX(2px);
         transition:
-          transform var(--m3e-spring-spatial-fast),
+          transform 220ms cubic-bezier(0.2, 0, 0, 1),
           width 150ms ease,
           height 150ms ease;
       }
