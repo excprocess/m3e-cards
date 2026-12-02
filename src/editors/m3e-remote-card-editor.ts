@@ -60,6 +60,7 @@ export class M3ERemoteCardEditor extends LitElement {
       name: 'Nome',
       icon: 'Icona personalizzata',
       use_entity_icon: 'Usa icona nativa entità',
+      transparent: 'Sfondo trasparente (bypassa Material You Utilities)',
       pad_mode: 'Modalità Pad direzionale',
       show_touchpad: 'Mostra Touchpad / D-Pad',
       show_volume: 'Mostra bilanciere Volume + Mute',
@@ -131,6 +132,7 @@ export class M3ERemoteCardEditor extends LitElement {
             ],
           },
           { name: 'status_entity', selector: { entity: {} } },
+          { name: 'transparent', selector: { boolean: {} } },
         ],
       },
       {

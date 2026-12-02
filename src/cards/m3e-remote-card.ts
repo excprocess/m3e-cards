@@ -58,7 +58,6 @@ export class M3ERemoteCard extends LitElement {
   @state() private _padOffsetY = 0;
   @state() private _padActive = false;
   @state() private _padTapPulse = false;
-  @state() private _pressed = false;
   @state() private _selectorSheet: RemoteSelectorRequest | null = null;
   @state() private _pendingSelectorOpt: string | null = null;
   private _pendingSelectorKind: 'source' | 'sound_mode' | 'other' | null = null;
@@ -156,7 +155,6 @@ export class M3ERemoteCard extends LitElement {
       changedProps.has('_padOffsetY') ||
       changedProps.has('_padActive') ||
       changedProps.has('_padTapPulse') ||
-      changedProps.has('_pressed') ||
       changedProps.has('_selectorSheet') ||
       changedProps.has('_pendingSelectorOpt') ||
       changedProps.has(PENDING_PROP)
@@ -503,22 +501,7 @@ export class M3ERemoteCard extends LitElement {
 
     return html`
       <ha-card
-        class="remote-card is-wide-card ${this._pressed ? 'is-pressed' : ''}"
-        @pointerdown=${(e: PointerEvent) => {
-          if (e.button !== 0) return;
-          const target = e.target as HTMLElement | null;
-          if (target?.closest('button, .remote-touchpad, [role="slider"]')) return;
-          this._pressed = true;
-        }}
-        @pointerup=${() => {
-          this._pressed = false;
-        }}
-        @pointerleave=${() => {
-          this._pressed = false;
-        }}
-        @pointercancel=${() => {
-          this._pressed = false;
-        }}
+        class="remote-card is-wide-card ${this._config.transparent ? 'is-transparent' : ''}"
       >
         <!-- Header -->
         <div class="remote-header">
@@ -993,6 +976,19 @@ export class M3ERemoteCard extends LitElement {
         gap: 14px;
         padding: 16px;
         overflow: hidden;
+        /* Singular design choice: disable outer card press bounce for the Remote card */
+        transform: none !important;
+      }
+
+      ha-card.remote-card.is-transparent {
+        --ha-card-background: transparent;
+        --ha-card-box-shadow: none;
+        --ha-card-border-width: 0px;
+        --ha-card-border-color: transparent;
+        background: transparent !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        padding: 4px 0;
       }
 
       /* Header */
@@ -1098,7 +1094,7 @@ export class M3ERemoteCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
           background-color var(--m3e-spring-effects-default),
           color var(--m3e-spring-effects-default);
       }
@@ -1154,7 +1150,7 @@ export class M3ERemoteCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
           background-color var(--m3e-spring-effects-fast);
       }
 
@@ -1252,7 +1248,7 @@ export class M3ERemoteCard extends LitElement {
         pointer-events: none;
         will-change: transform;
         transition:
-          transform var(--m3e-spring-bouncy),
+          transform 160ms cubic-bezier(0.2, 0, 0, 1),
           width var(--m3e-spring-spatial-fast),
           height var(--m3e-spring-spatial-fast);
       }
@@ -1340,7 +1336,7 @@ export class M3ERemoteCard extends LitElement {
         cursor: pointer;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy);
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .dpad-center:active {
@@ -1373,7 +1369,7 @@ export class M3ERemoteCard extends LitElement {
         transition:
           background-color var(--m3e-spring-effects-fast),
           color var(--m3e-spring-effects-fast),
-          border-radius var(--m3e-spring-bouncy),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
           transform var(--m3e-spring-spatial-fast);
       }
 
@@ -1454,7 +1450,7 @@ export class M3ERemoteCard extends LitElement {
         cursor: pointer;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
           background-color var(--m3e-spring-effects-fast);
         -webkit-tap-highlight-color: transparent;
       }
@@ -1537,7 +1533,7 @@ export class M3ERemoteCard extends LitElement {
         place-items: center;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
           background-color var(--m3e-spring-effects-default),
           color var(--m3e-spring-effects-default);
         -webkit-tap-highlight-color: transparent;
@@ -1736,7 +1732,7 @@ export class M3ERemoteCard extends LitElement {
         cursor: pointer;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
           background-color var(--m3e-spring-effects-fast);
       }
 

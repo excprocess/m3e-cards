@@ -220,3 +220,13 @@ Use Material 3 Expressive typescale tokens (`--md-sys-typescale-*`) with `Roboto
    - Distinguish tap (toggle light) vs drag (dim brightness) using an `8px` horizontal movement threshold.
    - Throttle `hass.callService` during drag (e.g., every `120ms`) and always send the final value on `pointerup`.
 4. **Icons:** Use native `<ha-icon>` inside Home Assistant, with a tiny inline SVG fallback only when running outside HA (standalone browser preview).
+
+---
+
+## 7. Singular Card Design Exceptions
+
+- **Remote Card (`m3e-remote-card`) — No Bounce Effect (Singular Design Choice):**
+  - Unlike all other M3 Expressive cards in this repository, `m3e-remote-card` intentionally **disables the outer card press-bounce (`is-pressed` scale) and bouncy spring overshoot (`--m3e-spring-bouncy`)** in favor of crisp, damped easing (`160ms cubic-bezier(0.2, 0, 0, 1)`). Because a TV/media remote is tapped rapidly and repeatedly (volume, D-pad, navigation), removing the bounce effect keeps rapid tactile input rock-steady. This is a deliberate, card-specific exception and must NOT be applied to other cards.
+  - `m3e-remote-card` (alongside `m3e-history-card` and `m3e-gallery-card`) also exposes an opt-in `transparent: boolean` toggle that bypasses Material You Utilities' `card_type` surface (`background: transparent`, `box-shadow: none`, `border: 0`) when enabled.
+- **Full-Bleed Edge-to-Edge Media & Map Popups (`m3e-gallery-card`, `m3e-people-card`):**
+  - Full-bleed preview popups set `padding: 0; gap: 0; overflow: hidden;` on `.m3e-dialog-surface` (both desktop and mobile) so the media/map canvas (`position: absolute; inset: 0; width: 100%; height: 100%;`) fills the popup's rounded shape from top to bottom with zero colored bands. Header controls and the optional bottom M3 Filled Button float over subtle top/bottom gradient scrims (`pointer-events: none` on wrappers, `pointer-events: auto` on buttons).

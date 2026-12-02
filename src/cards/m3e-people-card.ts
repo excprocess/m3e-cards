@@ -6,16 +6,41 @@ import type {
   M3EPeopleCardConfig,
   M3EPeopleItemConfig,
 } from '../types/home-assistant';
-import { m3eBaseStyles } from '../styles/m3e-tokens';
+import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import { executeNavigationTarget } from '../utils/navigation';
+import {
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+} from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
 import '../editors/m3e-people-card-editor';
+
+interface ResolvedPersonCoords {
+  lat: number;
+  lon: number;
+  mapEntityId: string;
+}
 
 @customElement('m3e-people-card')
 export class M3EPeopleCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3EPeopleCardConfig;
-  @query('.people-container') private _containerEl?: HTMLDivElement;
+  @state() private _popupOpen = false;
+  @state() private _activeItem: M3EPeopleItemConfig | null = null;
+  @state() private _haMapReady =
+    typeof customElements !== 'undefined' && Boolean(customElements.get('ha-map'));
+  @state() private _haMapChecked = false;
+  @state() private _toastMsg: string | null = null;
 
+  @query('.people-container') private _containerEl?: HTMLDivElement;
+  @query('dialog.people-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.people-dialog-surface') private _dialogSurfaceEl?: HTMLDivElement;
+
+  private readonly _pending = new PendingActionController(this);
+  private _toastTimer: number | null = null;
   private _isMouseDragging = false;
   private _dragMoved = false;
   private _dragStartX = 0;
@@ -64,8 +89,8 @@ export class M3EPeopleCard extends LitElement {
 
     const items: M3EPeopleItemConfig[] =
       peopleIds.length > 0
-        ? peopleIds.map((entity) => ({ entity, tap_action: 'more-info' }))
-        : [{ entity: 'person.home', tap_action: 'more-info' }];
+        ? peopleIds.map((entity) => ({ entity, tap_action: 'popup' }))
+        : [{ entity: 'person.home', tap_action: 'popup' }];
 
     return {
       type: 'custom:m3e-people-card',
@@ -77,15 +102,41 @@ export class M3EPeopleCard extends LitElement {
     };
   }
 
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._toastTimer !== null) {
+      window.clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._activeItem = null;
+    });
+  }
+
   protected shouldUpdate(changedProps: Map<string, unknown>): boolean {
     if (!this._config) return false;
-    if (changedProps.has('_config')) return true;
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_popupOpen') ||
+      changedProps.has('_activeItem') ||
+      changedProps.has('_haMapReady') ||
+      changedProps.has('_haMapChecked') ||
+      changedProps.has('_toastMsg') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
     if (changedProps.has('hass')) {
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (!oldHass || !this.hass) return true;
       for (const item of this._config.items) {
         if (!item.entity) continue;
         if (oldHass.states[item.entity] !== this.hass.states[item.entity]) {
+          return true;
+        }
+        const src = this.hass.states[item.entity]?.attributes.source;
+        if (typeof src === 'string' && oldHass.states[src] !== this.hass.states[src]) {
           return true;
         }
       }
@@ -131,14 +182,184 @@ export class M3EPeopleCard extends LitElement {
     this._isMouseDragging = false;
   }
 
-  private _onItemTap(item: M3EPeopleItemConfig): void {
+  private get _isIt(): boolean {
+    return (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+  }
+
+  private _resolvePersonCoords(entity?: HassEntity): ResolvedPersonCoords | null {
+    if (!entity) return null;
+    const lat = Number(entity.attributes.latitude);
+    const lon = Number(entity.attributes.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return { lat, lon, mapEntityId: entity.entity_id };
+    }
+    const sourceId = typeof entity.attributes.source === 'string' ? entity.attributes.source : '';
+    if (sourceId && this.hass?.states[sourceId]) {
+      const src = this.hass.states[sourceId];
+      const slat = Number(src.attributes.latitude);
+      const slon = Number(src.attributes.longitude);
+      if (Number.isFinite(slat) && Number.isFinite(slon)) {
+        return { lat: slat, lon: slon, mapEntityId: sourceId };
+      }
+    }
+    return null;
+  }
+
+  private async _ensureHaMapLoaded(): Promise<void> {
+    if (typeof customElements === 'undefined') return;
+    if (customElements.get('ha-map')) {
+      this._haMapReady = true;
+      this._haMapChecked = true;
+      return;
+    }
+    try {
+      const loadHelpers = (
+        window as unknown as {
+          loadCardHelpers?: () => Promise<{
+            createCardElement?: (cfg: Record<string, unknown>) => unknown;
+          }>;
+        }
+      ).loadCardHelpers;
+      if (typeof loadHelpers === 'function') {
+        const helpers = await loadHelpers();
+        if (typeof helpers?.createCardElement === 'function') {
+          helpers.createCardElement({ type: 'map', entities: [] });
+        }
+        await Promise.race([
+          customElements.whenDefined('ha-map'),
+          new Promise((resolve) => window.setTimeout(resolve, 2500)),
+        ]);
+        if (customElements.get('ha-map')) {
+          this._haMapReady = true;
+        }
+      }
+    } catch {
+      // Fallback to OpenStreetMap embed if ha-map is unavailable
+    } finally {
+      this._haMapChecked = true;
+    }
+  }
+
+  private _dispatchMoreInfo(entityId: string): void {
+    this.dispatchEvent(
+      new CustomEvent('hass-more-info', {
+        detail: { entityId },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private async _openMapPopup(item: M3EPeopleItemConfig, originRect?: DOMRect): Promise<void> {
+    this._activeItem = item;
+    this._popupOpen = true;
+    this._toastMsg = null;
+    void this._ensureHaMapLoaded();
+    await this.updateComplete;
+    const dialog = this._dialogEl;
+    if (!dialog) {
+      this._popupOpen = false;
+      this._activeItem = null;
+      return;
+    }
+    openModalDialog(dialog, this._dialogSurfaceEl ?? null, {
+      originRect,
+      onRequestClose: () => this._closeMapPopup(),
+      onForceReset: () => {
+        this._popupOpen = false;
+        this._activeItem = null;
+      },
+    });
+    // Trigger Leaflet resize once dialog opening transition settles so tiles fill 100% edge-to-edge
+    window.setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 280);
+  }
+
+  private _closeMapPopup(): void {
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._activeItem = null;
+      this._toastMsg = null;
+    });
+  }
+
+  private _showToast(msg: string): void {
+    this._toastMsg = msg;
+    if (this._toastTimer !== null) window.clearTimeout(this._toastTimer);
+    this._toastTimer = window.setTimeout(() => {
+      this._toastMsg = null;
+      this._toastTimer = null;
+    }, 2600);
+  }
+
+  private _hasPopupAction(item: M3EPeopleItemConfig): boolean {
+    return Boolean(
+      item.popup_action_entity?.trim() ||
+        item.popup_action_service?.trim() ||
+        item.popup_action_navigation?.trim(),
+    );
+  }
+
+  private _resolvePopupActionLabel(item: M3EPeopleItemConfig): string {
+    if (item.popup_action_label?.trim()) return item.popup_action_label.trim();
+    if (item.popup_action_entity?.trim()) {
+      const ent = this.hass?.states[item.popup_action_entity.trim()];
+      if (ent?.attributes.friendly_name) return String(ent.attributes.friendly_name);
+    }
+    return this._isIt ? 'Esegui azione' : 'Run action';
+  }
+
+  private async _executePopupAction(item: M3EPeopleItemConfig): Promise<void> {
+    if (!this.hass) return;
+    const nav = item.popup_action_navigation?.trim();
+    if (nav) {
+      this._closeMapPopup();
+      window.setTimeout(() => {
+        if (this.hass) executeNavigationTarget(this, this.hass, nav);
+      }, 180);
+      return;
+    }
+
+    this._pending.triggerStateless('popup_cta', 1200);
+    try {
+      const svcRaw = item.popup_action_service?.trim();
+      const targetEnt = item.popup_action_entity?.trim();
+
+      if (svcRaw && svcRaw.includes('.')) {
+        const [domain, service] = svcRaw.split('.', 2);
+        const data: Record<string, unknown> = { ...(item.popup_action_data ?? {}) };
+        if (targetEnt && !data.entity_id) data.entity_id = targetEnt;
+        await this.hass.callService(domain, service, data);
+      } else if (targetEnt) {
+        const domain = targetEnt.split('.')[0];
+        if (domain === 'button' || domain === 'input_button') {
+          await this.hass.callService(domain, 'press', { entity_id: targetEnt });
+        } else if (domain === 'script' || domain === 'scene') {
+          await this.hass.callService(domain, 'turn_on', { entity_id: targetEnt });
+        } else if (domain === 'automation') {
+          await this.hass.callService('automation', 'trigger', { entity_id: targetEnt });
+        } else {
+          await this.hass.callService('homeassistant', 'toggle', { entity_id: targetEnt });
+        }
+      }
+      this._showToast(this._isIt ? 'Azione eseguita' : 'Action executed');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this._showToast(`${this._isIt ? 'Errore' : 'Error'}: ${msg}`);
+    } finally {
+      this._pending.clear('popup_cta');
+    }
+  }
+
+  private _onItemTap(item: M3EPeopleItemConfig, ev?: Event): void {
     if (this._dragMoved) {
       this._dragMoved = false;
       return;
     }
     if (!this.hass || !item.entity) return;
 
-    const action = item.tap_action ?? 'more-info';
+    const action = item.tap_action ?? 'popup';
     if (action === 'none') return;
 
     if (action === 'navigate' && item.navigation_path) {
@@ -146,13 +367,17 @@ export class M3EPeopleCard extends LitElement {
       return;
     }
 
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        detail: { entityId: item.entity },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    if (action === 'popup') {
+      const entity = this.hass.states[item.entity];
+      const coords = this._resolvePersonCoords(entity);
+      if (coords) {
+        const targetEl = ev?.currentTarget as HTMLElement | null;
+        void this._openMapPopup(item, targetEl?.getBoundingClientRect());
+        return;
+      }
+    }
+
+    this._dispatchMoreInfo(item.entity);
   }
 
   private _renderAvatar(item: M3EPeopleItemConfig, entity?: HassEntity, isHome = false) {
@@ -216,7 +441,7 @@ export class M3EPeopleCard extends LitElement {
                 item.entity ||
                 'Persona';
               const location = this._formatLocation(entity);
-              const clickable = (item.tap_action ?? 'more-info') !== 'none' && Boolean(item.entity);
+              const clickable = (item.tap_action ?? 'popup') !== 'none' && Boolean(item.entity);
               const hasPicture =
                 !item.icon &&
                 Boolean(
@@ -229,7 +454,7 @@ export class M3EPeopleCard extends LitElement {
                 <button
                   type="button"
                   class="person-item ${isUnavailable ? 'is-dimmed' : ''} ${clickable ? 'is-clickable' : ''}"
-                  @click=${() => this._onItemTap(item)}
+                  @click=${(ev: Event) => this._onItemTap(item, ev)}
                 >
                   <span class="avatar-wrap" aria-hidden="true">
                     <span
@@ -252,15 +477,166 @@ export class M3EPeopleCard extends LitElement {
       </div>
     `;
 
+    const dialog = this._renderMapPopup();
+
     if (transparent) {
-      return content;
+      return html`${content}${dialog}`;
     }
 
-    return html`<ha-card>${content}</ha-card>`;
+    return html`<ha-card>${content}</ha-card>${dialog}`;
+  }
+
+  private _renderMapPopup() {
+    const item = this._activeItem;
+    const entity = item?.entity ? this.hass?.states[item.entity] : undefined;
+    const coords = this._resolvePersonCoords(entity);
+    const isIt = this._isIt;
+    const name = item
+      ? item.name ||
+        (entity?.attributes.friendly_name as string | undefined) ||
+        item.entity ||
+        (isIt ? 'Persona' : 'Person')
+      : '';
+    const location = this._formatLocation(entity);
+    const hasAction = item ? this._hasPopupAction(item) : false;
+    const darkMode = this.hass?.themes?.darkMode ?? false;
+
+    const osmDelta = 0.006;
+    const osmUrl = coords
+      ? `https://www.openstreetmap.org/export/embed.html?bbox=${coords.lon - osmDelta}%2C${coords.lat - osmDelta}%2C${coords.lon + osmDelta}%2C${coords.lat + osmDelta}&layer=mapnik&marker=${coords.lat}%2C${coords.lon}`
+      : '';
+
+    return html`
+      <dialog
+        class="m3e-dialog people-dialog"
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this._closeMapPopup();
+        }}
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          this._closeMapPopup();
+        }}
+        @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+      >
+        ${this._popupOpen && item && coords
+          ? html`
+              <div class="m3e-dialog-surface people-dialog-surface">
+                <div class="map-stage">
+                  ${this._haMapReady
+                    ? html`
+                        <ha-map
+                          class="native-ha-map"
+                          .hass=${this.hass}
+                          .entities=${[coords.mapEntityId]}
+                          .zoom=${15}
+                          .autoFit=${true}
+                          .fitZones=${false}
+                          .darkMode=${darkMode}
+                          .interactiveZones=${false}
+                        ></ha-map>
+                      `
+                    : this._haMapChecked
+                      ? html`
+                          <iframe
+                            class="fallback-map-frame"
+                            src=${osmUrl}
+                            title=${name}
+                            loading="lazy"
+                            referrerpolicy="no-referrer"
+                          ></iframe>
+                        `
+                      : html`
+                          <div class="map-loading-overlay">
+                            <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
+                          </div>
+                        `}
+                </div>
+
+                <header class="popup-header">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label=${isIt ? 'Chiudi' : 'Close'}
+                    @click=${() => this._closeMapPopup()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                      />
+                    </svg>
+                  </button>
+
+                  <div class="popup-title-wrap">
+                    <span class="popup-title">${name}</span>
+                    <span class="popup-sub">${location}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label=${isIt ? 'Dettagli' : 'More info'}
+                    title=${isIt ? 'Dettagli' : 'More info'}
+                    @click=${() => {
+                      const id = item.entity;
+                      this._closeMapPopup();
+                      window.setTimeout(() => this._dispatchMoreInfo(id), 180);
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M11 7h2v2h-2V7Zm0 4h2v6h-2v-6Zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8Z"
+                      />
+                    </svg>
+                  </button>
+                </header>
+
+                ${this._toastMsg || hasAction
+                  ? html`
+                      <footer class="popup-footer">
+                        ${this._toastMsg
+                          ? html`<div class="popup-toast" role="status">${this._toastMsg}</div>`
+                          : nothing}
+                        ${hasAction
+                          ? html`
+                              <div class="popup-cta-row">
+                                <button
+                                  type="button"
+                                  class="m3-filled-btn"
+                                  ?disabled=${this._pending.isBusy('popup_cta')}
+                                  @click=${() => this._executePopupAction(item)}
+                                >
+                                  ${this._pending.isPending('popup_cta')
+                                    ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                                    : item.popup_action_icon?.trim()
+                                      ? html`<ha-icon .icon=${item.popup_action_icon.trim()}></ha-icon>`
+                                      : html`
+                                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                                            <path
+                                              fill="currentColor"
+                                              d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.05.88-3.9 2.29-5.19L5.87 5.39A8.932 8.932 0 0 0 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83Z"
+                                            />
+                                          </svg>
+                                        `}
+                                  <span>${this._resolvePopupActionLabel(item)}</span>
+                                </button>
+                              </div>
+                            `
+                          : nothing}
+                      </footer>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+      </dialog>
+    `;
   }
 
   static styles = [
     m3eBaseStyles,
+    m3eDialogStyles,
     css`
       :host {
         display: block;
@@ -531,6 +907,203 @@ export class M3EPeopleCard extends LitElement {
         font-size: 13px;
         color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
         padding: 10px 6px;
+      }
+
+      /* =====================================================================
+         FULL-BLEED MAP POPUP (Zero bands, identical edge-to-edge M3E geometry)
+         ===================================================================== */
+      .m3e-dialog-surface.people-dialog-surface {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0;
+        padding: 0;
+        overflow: hidden;
+        max-width: 560px;
+        width: 100%;
+        height: min(76dvh, 620px);
+        min-height: 420px;
+        background: #0c0e13;
+        touch-action: none;
+      }
+
+      .map-stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        z-index: 0;
+      }
+
+      .native-ha-map,
+      .fallback-map-frame {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+
+      .map-loading-overlay {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        background: var(--md-sys-color-surface-container-lowest, #0c0e13);
+      }
+
+      .popup-header {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 16px 30px;
+        background: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.54) 0%,
+          rgba(0, 0, 0, 0.22) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      .icon-btn {
+        pointer-events: auto;
+        width: 42px;
+        height: 42px;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(18, 20, 24, 0.52);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.92);
+      }
+
+      .icon-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .popup-title-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .popup-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #ffffff;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .popup-sub {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.88);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      }
+
+      .popup-footer {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 32px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.56) 0%,
+          rgba(0, 0, 0, 0.22) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      .popup-toast {
+        align-self: center;
+        padding: 6px 14px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-inverse-surface, #e2e2e9);
+        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .popup-cta-row {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+      }
+
+      .m3-filled-btn {
+        pointer-events: auto;
+        height: 48px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 24px;
+        background: var(--md-sys-color-primary, #a8c7fa);
+        color: var(--md-sys-color-on-primary, #062e6f);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.1px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast),
+          opacity 150ms ease;
+      }
+
+      .m3-filled-btn:active:not(:disabled) {
+        border-radius: 12px;
+        transform: scale(0.97);
+      }
+
+      .m3-filled-btn:disabled {
+        opacity: 0.65;
+        cursor: default;
+      }
+
+      .m3-filled-btn svg,
+      .m3-filled-btn ha-icon {
+        width: 20px;
+        height: 20px;
+        --mdc-icon-size: 20px;
+        flex-shrink: 0;
+      }
+
+      @media (max-width: 600px) {
+        .m3e-dialog-surface.people-dialog-surface {
+          padding: 0;
+          max-width: 100%;
+          height: min(78dvh, 640px);
+        }
       }
     `,
   ];

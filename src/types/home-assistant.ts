@@ -174,10 +174,22 @@ export interface M3EPeopleItemConfig {
   icon?: string;
   /** Optional custom image URL override (defaults to entity.attributes.entity_picture) */
   image?: string;
-  /** Optional tap action: more-info (default), navigate, none */
-  tap_action?: 'more-info' | 'navigate' | 'none';
+  /** Optional tap action: popup (full-bleed map if GPS available, default), more-info, navigate, none */
+  tap_action?: 'popup' | 'more-info' | 'navigate' | 'none';
   /** Target path / Bubble hash / script.* when tap_action is navigate */
   navigation_path?: string;
+  /** Optional bottom action button label inside the full-bleed map popup */
+  popup_action_label?: string;
+  /** Optional bottom action button MDI icon (e.g. mdi:cellphone-sound) */
+  popup_action_icon?: string;
+  /** Optional entity to trigger on bottom button press (button.*, input_button.*, script.*, scene.*, switch.*, etc.) */
+  popup_action_entity?: string;
+  /** Optional custom HA service (domain.service) to call on bottom button press */
+  popup_action_service?: string;
+  /** Optional service payload data when popup_action_service is set */
+  popup_action_data?: Record<string, unknown>;
+  /** Optional navigation path / #hash when bottom button is pressed */
+  popup_action_navigation?: string;
 }
 
 export interface M3EPeopleCardConfig extends LovelaceCardConfig {
@@ -442,6 +454,8 @@ export interface M3ERemoteCardConfig extends LovelaceCardConfig {
   show_channels?: boolean;
   show_source?: boolean;
   show_power?: boolean;
+  /** Bypass Material You Utilities card surface and render with transparent background (default: false) */
+  transparent?: boolean;
   /** Optional separate remote / media_player entity to transmit commands (e.g. IR blaster) */
   remote_entity?: string;
   remote_device?: string;
