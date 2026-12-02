@@ -7,7 +7,6 @@ import type {
   HomeAssistant,
   M3ERemoteCardConfig,
 } from '../types/home-assistant';
-import { renderM3EntityIcon } from '../utils/icons';
 import { resolveEntityName } from '../utils/entity-display';
 import { t } from '../utils/i18n';
 import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
@@ -358,7 +357,13 @@ export class M3ERemoteCard extends LitElement {
   };
 
   private _renderHeaderIcon() {
-    const ent = this._statusEntity ?? this._entity;
+    const ent = this._mediaEntity ?? this._statusEntity ?? this._entity;
+    const artUrl = String(
+      ent?.attributes.entity_picture_local || ent?.attributes.entity_picture || '',
+    ).trim();
+    if (artUrl) {
+      return html`<img class="header-avatar" src=${artUrl} alt="" />`;
+    }
     const customIcon = this._config?.icon;
     if (customIcon && typeof customElements !== 'undefined' && customElements.get('ha-icon')) {
       return html`<ha-icon .icon=${customIcon}></ha-icon>`;
@@ -371,7 +376,14 @@ export class M3ERemoteCard extends LitElement {
         return html`<ha-icon .icon=${ent.attributes.icon}></ha-icon>`;
       }
     }
-    return renderM3EntityIcon(ent, true);
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
+        />
+      </svg>
+    `;
   }
 
   protected render() {
@@ -471,35 +483,6 @@ export class M3ERemoteCard extends LitElement {
           </button>
 
           <div class="header-actions">
-            ${showSource
-              ? html`
-                  <button
-                    type="button"
-                    class="source-chip"
-                    @click=${() => {
-                      if (sourceList.length > 0 && media) {
-                        this._openSelectorDialog({
-                          title: t(this.hass, 'sources'),
-                          options: sourceList,
-                          current: currentSource,
-                          onSelect: (src: string) => {
-                            this.hass?.callService('media_player', 'select_source', {
-                              entity_id: media.entity_id,
-                              source: src,
-                            });
-                          },
-                        });
-                      } else if (targetEnt) {
-                        this._openMoreInfo(targetEnt.entity_id);
-                      }
-                    }}
-                  >
-                    <span class="source-chip-label">${currentSource || t(this.hass, 'sources')}</span>
-                    <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
-                  </button>
-                `
-              : nothing}
-
             ${showPower
               ? html`
                   <button
@@ -520,6 +503,79 @@ export class M3ERemoteCard extends LitElement {
               : nothing}
           </div>
         </div>
+
+        <!-- Unified Selector Chips Row right below entity header (Sources + Sound mode) -->
+        ${showSource || (soundModeList.length > 0 && media)
+          ? html`
+              <div class="selector-strip">
+                ${showSource
+                  ? html`
+                      <button
+                        type="button"
+                        class="source-chip"
+                        @click=${() => {
+                          if (sourceList.length > 0 && media) {
+                            this._openSelectorDialog({
+                              title: t(this.hass, 'sources'),
+                              options: sourceList,
+                              current: currentSource,
+                              onSelect: (src: string) => {
+                                this.hass?.callService('media_player', 'select_source', {
+                                  entity_id: media.entity_id,
+                                  source: src,
+                                });
+                              },
+                            });
+                          } else if (targetEnt) {
+                            this._openMoreInfo(targetEnt.entity_id);
+                          }
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
+                          />
+                        </svg>
+                        <span class="source-chip-label">${currentSource || t(this.hass, 'sources')}</span>
+                        <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${soundModeList.length > 0 && media
+                  ? html`
+                      <button
+                        type="button"
+                        class="source-chip"
+                        @click=${() => {
+                          this._openSelectorDialog({
+                            title: 'Sound mode',
+                            options: soundModeList,
+                            current: currentSoundMode,
+                            onSelect: (mode: string) => {
+                              this.hass?.callService('media_player', 'select_sound_mode', {
+                                entity_id: media.entity_id,
+                                sound_mode: mode,
+                              });
+                            },
+                          });
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M10 20h4V4h-4v16Zm-6 0h4v-8H4v8ZM16 9v11h4V9h-4Z"
+                          />
+                        </svg>
+                        <span class="source-chip-label">${currentSoundMode || 'Sound mode'}</span>
+                        <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
+                      </button>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
 
         <!-- Hero Zone: Touchpad / D-Pad + Vertical Volume Rocker -->
         ${showTouchpad || showVolume
@@ -776,39 +832,6 @@ export class M3ERemoteCard extends LitElement {
             `
           : nothing}
 
-        <!-- Native Sound Mode Selector (when supported by media_player) -->
-        ${soundModeList.length > 0 && media
-          ? html`
-              <button
-                type="button"
-                class="custom-selector-card"
-                @click=${() => {
-                  this._openSelectorDialog({
-                    title: 'Sound mode',
-                    options: soundModeList,
-                    current: currentSoundMode,
-                    onSelect: (mode: string) => {
-                      this.hass?.callService('media_player', 'select_sound_mode', {
-                        entity_id: media.entity_id,
-                        sound_mode: mode,
-                      });
-                    },
-                  });
-                }}
-              >
-                <span class="custom-selector-left">
-                  <span class="custom-selector-text">
-                    <span class="custom-selector-title">Sound mode</span>
-                    ${currentSoundMode
-                      ? html`<span class="custom-selector-val">${currentSoundMode}</span>`
-                      : nothing}
-                  </span>
-                </span>
-                <span class="custom-selector-chevron">${CHEVRON_DOWN_SVG}</span>
-              </button>
-            `
-          : nothing}
-
         <!-- Custom Native Buttons, Segmented Pills & Selectors -->
         ${renderRemoteCustomControls(
           this.hass,
@@ -895,10 +918,11 @@ export class M3ERemoteCard extends LitElement {
       }
 
       .header-icon {
-        flex: 0 0 40px;
-        width: 40px;
-        height: 40px;
+        flex: 0 0 46px;
+        width: 46px;
+        height: 46px;
         border-radius: 50%;
+        overflow: hidden;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         display: grid;
@@ -906,6 +930,13 @@ export class M3ERemoteCard extends LitElement {
         transition:
           background-color var(--m3e-spring-effects-default),
           color var(--m3e-spring-effects-default);
+      }
+
+      .header-avatar {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
 
       .header-icon.is-on {
@@ -916,20 +947,20 @@ export class M3ERemoteCard extends LitElement {
       .header-icon svg,
       .header-icon ha-icon,
       .header-icon ha-state-icon {
-        width: 22px;
-        height: 22px;
-        --mdc-icon-size: 22px;
+        width: 24px;
+        height: 24px;
+        --mdc-icon-size: 24px;
       }
 
       .header-meta {
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 1px;
+        gap: 2px;
       }
 
       .header-title {
-        font-size: 15.5px;
+        font-size: 16px;
         font-weight: 600;
         line-height: 1.25;
         white-space: nowrap;
@@ -938,7 +969,7 @@ export class M3ERemoteCard extends LitElement {
       }
 
       .header-sub {
-        font-size: 12.5px;
+        font-size: 13px;
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         white-space: nowrap;
         overflow: hidden;
@@ -952,25 +983,83 @@ export class M3ERemoteCard extends LitElement {
         gap: 8px;
       }
 
-      .source-chip {
-        height: 36px;
-        max-width: 130px;
-        padding: 0 10px 0 14px;
+      .power-btn {
+        width: 48px;
+        height: 48px;
         border: 0;
-        border-radius: var(--m3e-corner-full);
+        padding: 0;
+        border-radius: 24px;
+        background: var(--md-sys-color-surface-container-highest, #33353b);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default),
+          color var(--m3e-spring-effects-default);
+      }
+
+      .power-btn.is-on {
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dce2ff);
+        border-radius: 16px;
+      }
+
+      .power-btn:hover:not(.is-on) {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #e3e2e6) 8%,
+          var(--md-sys-color-surface-container-highest, #33353b)
+        );
+      }
+
+      .power-btn:active {
+        transform: scale(0.92);
+        border-radius: 14px;
+      }
+
+      .power-btn svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      /* Unified Selector Chips Row right below entity header */
+      .selector-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .source-chip {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 40px;
+        padding: 0 12px 0 14px;
+        border: 0;
+        border-radius: 20px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         font: inherit;
-        font-size: 12.5px;
+        font-size: 13.5px;
         font-weight: 500;
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 8px;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           transform var(--m3e-spring-spatial-fast),
           border-radius var(--m3e-spring-bouncy),
           background-color var(--m3e-spring-effects-fast);
+      }
+
+      .source-chip:only-child {
+        flex: 0 1 auto;
+        max-width: 100%;
       }
 
       .source-chip:hover {
@@ -982,11 +1071,21 @@ export class M3ERemoteCard extends LitElement {
       }
 
       .source-chip:active {
-        transform: scale(0.94);
+        transform: scale(0.96);
         border-radius: 12px;
       }
 
+      .source-chip-icon {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
       .source-chip-label {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: left;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -997,53 +1096,12 @@ export class M3ERemoteCard extends LitElement {
         width: 18px;
         height: 18px;
         flex: 0 0 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .source-chip-chevron svg {
         width: 18px;
         height: 18px;
-      }
-
-      .power-btn {
-        width: 40px;
-        height: 40px;
-        border: 0;
-        padding: 0;
-        border-radius: 50%;
-        background: var(--md-sys-color-surface-container-high, #282930);
-        color: var(--md-sys-color-on-surface, #e3e2e6);
-        display: grid;
-        place-items: center;
-        cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
-          background-color var(--m3e-spring-effects-default),
-          color var(--m3e-spring-effects-default);
-      }
-
-      .power-btn.is-on {
-        background: var(--md-sys-color-primary-container, #364067);
-        color: var(--md-sys-color-on-primary-container, #dce2ff);
-        border-radius: 14px;
-      }
-
-      .power-btn:hover:not(.is-on) {
-        background: color-mix(
-          in srgb,
-          var(--md-sys-color-on-surface, #e3e2e6) 8%,
-          var(--md-sys-color-surface-container-high, #282930)
-        );
-      }
-
-      .power-btn:active {
-        transform: scale(0.9);
-        border-radius: 12px;
-      }
-
-      .power-btn svg {
-        width: 21px;
-        height: 21px;
       }
 
       /* Hero 2-Column Zone */
@@ -1189,26 +1247,28 @@ export class M3ERemoteCard extends LitElement {
         border-radius: 16px;
       }
 
-      /* Vertical Volume Rocker */
+      /* Vertical Connected M3 Expressive Volume Rocker */
       .volume-rocker {
         height: 204px;
-        border-radius: var(--m3e-corner-full);
-        background: var(--md-sys-color-surface-container-high, #282930);
+        background: transparent;
         display: flex;
         flex-direction: column;
-        padding: 4px;
-        gap: 2px;
+        padding: 0;
+        gap: 3px;
       }
 
       .vol-btn {
-        flex: 1;
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 0;
         border: 0;
-        border-radius: var(--m3e-corner-full);
-        background: transparent;
+        border-radius: 10px;
+        background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
         place-items: center;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           background-color var(--m3e-spring-effects-fast),
           color var(--m3e-spring-effects-fast),
@@ -1216,12 +1276,44 @@ export class M3ERemoteCard extends LitElement {
           transform var(--m3e-spring-spatial-fast);
       }
 
-      .vol-btn:hover:not(.is-muted) {
-        background: color-mix(in srgb, currentColor 8%, transparent);
+      .vol-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
       }
 
-      .vol-btn:active {
-        transform: scale(0.9);
+      .vol-btn:hover::before {
+        opacity: 0.08;
+      }
+
+      .vol-btn:active::before {
+        opacity: 0.14;
+      }
+
+      .vol-btn:first-child {
+        border-radius: 34px 34px 10px 10px;
+      }
+
+      .vol-btn:last-child {
+        border-radius: 10px 10px 34px 34px;
+      }
+
+      .vol-btn:first-child:active {
+        transform: translateY(-2px) scale(0.95);
+        border-radius: 16px;
+      }
+
+      .vol-btn.is-mute:active {
+        transform: scale(0.94);
+        border-radius: 16px;
+      }
+
+      .vol-btn:last-child:active {
+        transform: translateY(2px) scale(0.95);
         border-radius: 16px;
       }
 
@@ -1232,24 +1324,28 @@ export class M3ERemoteCard extends LitElement {
       }
 
       .vol-btn svg {
+        position: relative;
+        z-index: 1;
         width: 22px;
         height: 22px;
       }
 
-      /* 3 Essential Navigation Buttons */
+      /* Connected M3 Expressive Navigation Group (Back | Home | Assist) */
       .essential-row {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0 12px;
+        align-items: stretch;
+        gap: 3px;
+        width: 100%;
       }
 
       .essential-btn {
-        width: 52px;
-        height: 52px;
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 0;
+        height: 54px;
         border: 0;
         padding: 0;
-        border-radius: 50%;
+        border-radius: 10px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
@@ -1262,34 +1358,51 @@ export class M3ERemoteCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
       }
 
+      .essential-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .essential-btn:hover::before {
+        opacity: 0.08;
+      }
+
+      .essential-btn:active::before {
+        opacity: 0.12;
+      }
+
+      .essential-btn:first-child {
+        border-radius: 27px 10px 10px 27px;
+      }
+
+      .essential-btn:last-child {
+        border-radius: 10px 27px 27px 10px;
+      }
+
       .essential-btn.is-home {
-        width: 62px;
-        height: 62px;
+        flex: 1.25 1 0;
+        background: var(--md-sys-color-secondary-container, #3b4858);
+        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
       }
 
       .essential-btn.is-assist {
-        background: var(--md-sys-color-on-surface, #e3e2e6);
-        color: var(--md-sys-color-surface, #141418);
-      }
-
-      .essential-btn:hover:not(.is-assist) {
-        background: color-mix(
-          in srgb,
-          var(--md-sys-color-on-surface, #e3e2e6) 8%,
-          var(--md-sys-color-surface-container-high, #282930)
-        );
-      }
-
-      .essential-btn.is-assist:hover {
-        opacity: 0.92;
+        background: var(--md-sys-color-tertiary-container, #573e5c);
+        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
       }
 
       .essential-btn:active {
-        transform: scale(0.92);
-        border-radius: 18px;
+        transform: scale(0.96);
+        border-radius: 14px;
       }
 
       .essential-btn svg {
+        position: relative;
+        z-index: 1;
         width: 22px;
         height: 22px;
       }
@@ -1299,21 +1412,26 @@ export class M3ERemoteCard extends LitElement {
         height: 24px;
       }
 
-      /* Transport Row */
+      /* Connected M3 Expressive Transport Group (Prev | Play | Pause | Next) */
       .transport-row {
         display: flex;
-        align-items: center;
-        justify-content: space-evenly;
-        gap: 8px;
-        padding: 2px 0;
+        align-items: stretch;
+        gap: 3px;
+        width: 100%;
       }
 
       .transport-icon,
       .transport-circle {
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 0;
+        height: 48px;
         border: 0;
         padding: 0;
-        cursor: pointer;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
+        cursor: pointer;
         display: grid;
         place-items: center;
         transition:
@@ -1324,59 +1442,66 @@ export class M3ERemoteCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
       }
 
-      .transport-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        background: transparent;
+      .transport-icon::before,
+      .transport-circle::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
       }
 
-      .transport-icon:hover {
-        background: color-mix(in srgb, currentColor 10%, transparent);
+      .transport-icon:hover::before,
+      .transport-circle:hover::before {
+        opacity: 0.08;
+      }
+
+      .transport-icon:active::before,
+      .transport-circle:active::before {
+        opacity: 0.12;
+      }
+
+      .transport-row > :first-child {
+        border-radius: 24px 8px 8px 24px;
+      }
+
+      .transport-row > :last-child {
+        border-radius: 8px 24px 24px 8px;
+      }
+
+      .transport-icon {
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .transport-icon.is-prev:active {
-        transform: translateX(-3px) scale(0.92);
+        transform: translateX(-3px) scale(0.96);
+        border-radius: 12px;
       }
 
       .transport-icon.is-next:active {
-        transform: translateX(3px) scale(0.92);
-      }
-
-      .transport-icon svg {
-        width: 22px;
-        height: 22px;
-      }
-
-      .transport-circle {
-        width: 56px;
-        height: 56px;
-        border-radius: 50%;
-        background: var(--md-sys-color-surface-container-high, #282930);
-      }
-
-      .transport-circle:hover:not(.is-active) {
-        background: color-mix(
-          in srgb,
-          var(--md-sys-color-on-surface, #e3e2e6) 8%,
-          var(--md-sys-color-surface-container-high, #282930)
-        );
+        transform: translateX(3px) scale(0.96);
+        border-radius: 12px;
       }
 
       .transport-circle.is-active {
-        border-radius: 18px;
+        border-radius: 14px;
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
       }
 
       .transport-circle:active {
-        transform: scale(0.92);
-        border-radius: 16px;
+        transform: scale(0.96);
+        border-radius: 12px;
       }
 
+      .transport-icon svg,
       .transport-circle svg {
-        width: 25px;
-        height: 25px;
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
       }
 
       /* Channel Pill */

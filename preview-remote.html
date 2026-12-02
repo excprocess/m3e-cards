@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>M3E Remote Card — Redesign Preview</title>
+    <style>
+      :root {
+        --ha-card-background: #17191f;
+        --ha-card-border-radius: 28px;
+        --ha-card-border-width: 0px;
+        --ha-card-box-shadow: none;
+        --md-sys-color-surface: #111318;
+        --md-sys-color-surface-container-low: #191c22;
+        --md-sys-color-surface-container: #1d2026;
+        --md-sys-color-surface-container-high: #262932;
+        --md-sys-color-surface-container-highest: #323540;
+        --md-sys-color-on-surface: #e2e2e9;
+        --md-sys-color-on-surface-variant: #c4c6d0;
+        --md-sys-color-primary: #a8c7fa;
+        --md-sys-color-on-primary: #062e6f;
+        --md-sys-color-primary-container: #284777;
+        --md-sys-color-on-primary-container: #d6e3ff;
+        --md-sys-color-secondary-container: #3b4858;
+        --md-sys-color-on-secondary-container: #d7e3f7;
+        --md-sys-color-tertiary-container: #573e5c;
+        --md-sys-color-on-tertiary-container: #fad8fd;
+        --md-sys-color-outline-variant: #44474e;
+      }
+
+      body {
+        margin: 0;
+        padding: 24px;
+        background: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+        font-family: 'Roboto', system-ui, -apple-system, sans-serif;
+      }
+
+      h1 {
+        font-size: 18px;
+        font-weight: 500;
+        margin: 0 0 18px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 400px));
+        gap: 24px;
+        align-items: start;
+      }
+
+      .col-label {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--md-sys-color-on-surface-variant);
+        margin: 0 0 8px 6px;
+      }
+    </style>
+    <script type="module" src="./dist/m3e-cards.js"></script>
+  </head>
+  <body>
+    <h1>M3E Remote Card — M3 Expressive Redesign Preview</h1>
+    <div class="grid">
+      <div>
+        <div class="col-label">Stato Off</div>
+        <m3e-remote-card id="remote-off"></m3e-remote-card>
+      </div>
+      <div>
+        <div class="col-label">Stato On · Playing</div>
+        <m3e-remote-card id="remote-on"></m3e-remote-card>
+      </div>
+    </div>
+
+    <script type="module">
+      await customElements.whenDefined('m3e-remote-card');
+
+      const baseHass = {
+        language: 'it',
+        themes: { darkMode: true },
+        entities: {},
+        callService: () => Promise.resolve(),
+      };
+
+      const states = {
+        'media_player.quadro_off': {
+          entity_id: 'media_player.quadro_off',
+          state: 'off',
+          attributes: {
+            friendly_name: 'Quadro',
+            source_list: ['HDMI 1', 'YouTube', 'Netflix', 'Plex'],
+            sound_mode_list: ['Standard', 'Cinema', 'Amplify', 'Adaptive'],
+          },
+        },
+        'media_player.quadro_on': {
+          entity_id: 'media_player.quadro_on',
+          state: 'playing',
+          attributes: {
+            friendly_name: 'Quadro',
+            app_name: 'YouTube',
+            entity_picture:
+              'data:image/svg+xml;utf8,' +
+              encodeURIComponent(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#d32f2f"/><path fill="#ffffff" d="M26 21v22l18-11z"/></svg>',
+              ),
+            source: 'YouTube',
+            source_list: ['HDMI 1', 'YouTube', 'Netflix', 'Plex'],
+            sound_mode: 'Cinema',
+            sound_mode_list: ['Standard', 'Cinema', 'Amplify', 'Adaptive'],
+          },
+        },
+      };
+
+      const hass = { ...baseHass, states };
+
+      const offCard = document.getElementById('remote-off');
+      offCard.setConfig({ type: 'custom:m3e-remote-card', entity: 'media_player.quadro_off' });
+      offCard.hass = hass;
+
+      const onCard = document.getElementById('remote-on');
+      onCard.setConfig({ type: 'custom:m3e-remote-card', entity: 'media_player.quadro_on' });
+      onCard.hass = hass;
+    </script>
+  </body>
+</html>

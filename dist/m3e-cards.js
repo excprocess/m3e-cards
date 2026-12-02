@@ -75,7 +75,7 @@ const { is: ia, defineProperty: sa, getOwnPropertyDescriptor: ra, getOwnProperty
   return i;
 } }, os = (t, e) => !ia(t, e), ks = { attribute: !0, type: String, converter: vi, reflect: !1, useDefault: !1, hasChanged: os };
 Symbol.metadata ??= Symbol("metadata"), Si.litPropertyMetadata ??= /* @__PURE__ */ new WeakMap();
-let le = class extends HTMLElement {
+let ne = class extends HTMLElement {
   static addInitializer(e) {
     this._$Ei(), (this.l ??= []).push(e);
   }
@@ -256,7 +256,7 @@ let le = class extends HTMLElement {
   firstUpdated(e) {
   }
 };
-le.elementStyles = [], le.shadowRootOptions = { mode: "open" }, le[Fe("elementProperties")] = /* @__PURE__ */ new Map(), le[Fe("finalized")] = /* @__PURE__ */ new Map(), ca?.({ ReactiveElement: le }), (Si.reactiveElementVersions ??= []).push("2.1.2");
+ne.elementStyles = [], ne.shadowRootOptions = { mode: "open" }, ne[Fe("elementProperties")] = /* @__PURE__ */ new Map(), ne[Fe("finalized")] = /* @__PURE__ */ new Map(), ca?.({ ReactiveElement: ne }), (Si.reactiveElementVersions ??= []).push("2.1.2");
 /**
  * @license
  * Copyright 2017 Google LLC
@@ -264,7 +264,7 @@ le.elementStyles = [], le.shadowRootOptions = { mode: "open" }, le[Fe("elementPr
  */
 const ns = globalThis, Es = (t) => t, bi = ns.trustedTypes, Ms = bi ? bi.createPolicy("lit-html", { createHTML: (t) => t }) : void 0, dr = "$lit$", Ot = `lit$${Math.random().toFixed(9).slice(2)}$`, pr = "?" + Ot, da = `<${pr}>`, ie = document, je = () => ie.createComment(""), Ye = (t) => t === null || typeof t != "object" && typeof t != "function", ls = Array.isArray, pa = (t) => ls(t) || typeof t?.[Symbol.iterator] == "function", Ui = `[ 	
 \f\r]`, Ie = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, Ps = /-->/g, Ts = />/g, jt = RegExp(`>|${Ui}(?:([^\\s"'>=/]+)(${Ui}*=${Ui}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), As = /'/g, Os = /"/g, hr = /^(?:script|style|textarea|title)$/i, ur = (t) => (e, ...i) => ({ _$litType$: t, strings: e, values: i }), p = ur(1), q = ur(2), he = Symbol.for("lit-noChange"), g = Symbol.for("lit-nothing"), Is = /* @__PURE__ */ new WeakMap(), Qt = ie.createTreeWalker(ie, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), As = /'/g, Os = /"/g, hr = /^(?:script|style|textarea|title)$/i, ur = (t) => (e, ...i) => ({ _$litType$: t, strings: e, values: i }), p = ur(1), q = ur(2), pe = Symbol.for("lit-noChange"), g = Symbol.for("lit-nothing"), Is = /* @__PURE__ */ new WeakMap(), Qt = ie.createTreeWalker(ie, 129);
 function mr(t, e) {
   if (!ls(t) || !t.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return Ms !== void 0 ? Ms.createHTML(e) : e;
@@ -318,11 +318,11 @@ class Ke {
     return s.innerHTML = e, s;
   }
 }
-function ue(t, e, i = t, s) {
-  if (e === he) return e;
+function he(t, e, i = t, s) {
+  if (e === pe) return e;
   let r = s !== void 0 ? i._$Co?.[s] : i._$Cl;
   const a = Ye(e) ? void 0 : e._$litDirective$;
-  return r?.constructor !== a && (r?._$AO?.(!1), a === void 0 ? r = void 0 : (r = new a(t), r._$AT(t, i, s)), s !== void 0 ? (i._$Co ??= [])[s] = r : i._$Cl = r), r !== void 0 && (e = ue(t, r._$AS(t, e.values), r, s)), e;
+  return r?.constructor !== a && (r?._$AO?.(!1), a === void 0 ? r = void 0 : (r = new a(t), r._$AT(t, i, s)), s !== void 0 ? (i._$Co ??= [])[s] = r : i._$Cl = r), r !== void 0 && (e = he(t, r._$AS(t, e.values), r, s)), e;
 }
 class ua {
   constructor(e, i) {
@@ -371,7 +371,7 @@ class ei {
     return this._$AB;
   }
   _$AI(e, i = this) {
-    e = ue(this, e, i), Ye(e) ? e === g || e == null || e === "" ? (this._$AH !== g && this._$AR(), this._$AH = g) : e !== this._$AH && e !== he && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : pa(e) ? this.k(e) : this._(e);
+    e = he(this, e, i), Ye(e) ? e === g || e == null || e === "" ? (this._$AH !== g && this._$AR(), this._$AH = g) : e !== this._$AH && e !== pe && this._(e) : e._$litType$ !== void 0 ? this.$(e) : e.nodeType !== void 0 ? this.T(e) : pa(e) ? this.k(e) : this._(e);
   }
   O(e) {
     return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -424,11 +424,11 @@ class ki {
   _$AI(e, i = this, s, r) {
     const a = this.strings;
     let o = !1;
-    if (a === void 0) e = ue(this, e, i, 0), o = !Ye(e) || e !== this._$AH && e !== he, o && (this._$AH = e);
+    if (a === void 0) e = he(this, e, i, 0), o = !Ye(e) || e !== this._$AH && e !== pe, o && (this._$AH = e);
     else {
       const n = e;
       let l, d;
-      for (e = a[0], l = 0; l < a.length - 1; l++) d = ue(this, n[s + l], i, l), d === he && (d = this._$AH[l]), o ||= !Ye(d) || d !== this._$AH[l], d === g ? e = g : e !== g && (e += (d ?? "") + a[l + 1]), this._$AH[l] = d;
+      for (e = a[0], l = 0; l < a.length - 1; l++) d = he(this, n[s + l], i, l), d === pe && (d = this._$AH[l]), o ||= !Ye(d) || d !== this._$AH[l], d === g ? e = g : e !== g && (e += (d ?? "") + a[l + 1]), this._$AH[l] = d;
     }
     o && !r && this.j(e);
   }
@@ -457,7 +457,7 @@ class ga extends ki {
     super(e, i, s, r, a), this.type = 5;
   }
   _$AI(e, i = this) {
-    if ((e = ue(this, e, i, 0) ?? g) === he) return;
+    if ((e = he(this, e, i, 0) ?? g) === pe) return;
     const s = this._$AH, r = e === g && s !== g || e.capture !== s.capture || e.once !== s.once || e.passive !== s.passive, a = e !== g && (s === g || r);
     r && this.element.removeEventListener(this.name, this, s), a && this.element.addEventListener(this.name, this, e), this._$AH = e;
   }
@@ -473,7 +473,7 @@ class _a {
     return this._$AM._$AU;
   }
   _$AI(e) {
-    ue(this, e);
+    he(this, e);
   }
 }
 const va = ns.litHtmlPolyfillSupport;
@@ -493,7 +493,7 @@ const ba = (t, e, i) => {
  * SPDX-License-Identifier: BSD-3-Clause
  */
 const cs = globalThis;
-let H = class extends le {
+let H = class extends ne {
   constructor() {
     super(...arguments), this.renderOptions = { host: this }, this._$Do = void 0;
   }
@@ -512,7 +512,7 @@ let H = class extends le {
     super.disconnectedCallback(), this._$Do?.setConnected(!1);
   }
   render() {
-    return he;
+    return pe;
   }
 };
 H._$litElement$ = !0, H.finalized = !0, cs.litElementHydrateSupport?.({ LitElement: H });
@@ -917,7 +917,7 @@ function Bt(t, e) {
   t.cancelable && t.preventDefault();
 }
 const Ds = "cubic-bezier(0.05, 0.7, 0.1, 1.0)", Ca = "cubic-bezier(0.3, 0.0, 0.8, 0.15)", Ei = "__m3eDialogId", Et = [], It = [];
-let gr = 0, pe = 0, te = null, Ls = !1, oi = !1, Zi = null, ni = null, li = null;
+let gr = 0, de = 0, te = null, Ls = !1, oi = !1, Zi = null, ni = null, li = null;
 function Sa(t) {
   const e = t.trim();
   if (/^#[0-9a-f]{6}$/i.test(e)) return e.toLowerCase();
@@ -974,7 +974,7 @@ function zs(t) {
 }
 function vr() {
   te !== null && window.clearTimeout(te), te = window.setTimeout(() => {
-    pe = 0, te = null;
+    de = 0, te = null;
   }, 500);
 }
 function Mi() {
@@ -1019,8 +1019,8 @@ function br() {
   Ls || typeof window > "u" || (Ls = !0, window.addEventListener(
     "popstate",
     (t) => {
-      if (pe > 0) {
-        pe--, pe <= 0 && te !== null && (window.clearTimeout(te), te = null), t.stopImmediatePropagation(), t.stopPropagation();
+      if (de > 0) {
+        de--, de <= 0 && te !== null && (window.clearTimeout(te), te = null), t.stopImmediatePropagation(), t.stopPropagation();
         return;
       }
       const e = Mi(), i = It[It.length - 1];
@@ -1183,7 +1183,7 @@ function Ft(t, e, i) {
 function Vt(t, e, i) {
   const s = t ? ds(t) : void 0;
   if (s?.pushedHistory && !s.historyPopped && Mi() === s.id) {
-    pe++, vr();
+    de++, vr();
     try {
       window.history.back();
     } catch {
@@ -1232,7 +1232,7 @@ function yi(t) {
   if (e === -1) return;
   const [i] = It.splice(e, 1);
   if (i.pushedHistory && !i.historyPopped && Mi() === i.id) {
-    pe++, vr();
+    de++, vr();
     try {
       window.history.back();
     } catch {
@@ -1753,7 +1753,7 @@ Ut([
 St = Ut([
   U("m3e-option-selector")
 ], St);
-var La = Object.defineProperty, Na = Object.getOwnPropertyDescriptor, ae = (t, e, i, s) => {
+var La = Object.defineProperty, Na = Object.getOwnPropertyDescriptor, re = (t, e, i, s) => {
   for (var r = s > 1 ? void 0 : s ? Na(e, i) : e, a = t.length - 1, o; a >= 0; a--)
     (o = t[a]) && (r = (s ? o(e, i, r) : o(r)) || r);
   return s && r && La(e, i, r), r;
@@ -2344,28 +2344,28 @@ Mt.styles = [
       }
     `
 ];
-ae([
+re([
   A({ attribute: !1 })
 ], Mt.prototype, "hass", 2);
-ae([
+re([
   b()
 ], Mt.prototype, "_config", 2);
-ae([
+re([
   b()
 ], Mt.prototype, "_pressed", 2);
-ae([
+re([
   b()
 ], Mt.prototype, "_selectorOpen", 2);
-ae([
+re([
   z("dialog.mode-dialog")
 ], Mt.prototype, "_dialogEl", 2);
-ae([
+re([
   z(".dialog-surface")
 ], Mt.prototype, "_dialogSurfaceEl", 2);
-Mt = ae([
+Mt = re([
   U("m3e-assist-card")
 ], Mt);
-function se(t, e, i) {
+function ue(t, e, i) {
   const s = t?.entity_id ?? "", r = s.split(".")[0], a = String(t?.attributes.device_class ?? "").toLowerCase(), o = String(t?.state ?? "").toLowerCase();
   return a === "outlet" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm-3 9H7.5V7.5H9V11Zm7.5 0H15V7.5h1.5V11ZM12 16.5a1.5 1.5 0 0 1-1.5-1.5h3a1.5 1.5 0 0 1-1.5 1.5Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8Zm-3-9H7.5V7.5H9V11Zm7.5 0H15V7.5h1.5V11ZM12 16.5a1.5 1.5 0 0 1-1.5-1.5h3a1.5 1.5 0 0 1-1.5 1.5Z"/></svg>` : r === "light" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Zm-3 18a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2Zm2 11.7-.5.35V16h-3v-1.95l-.5-.35a5 5 0 1 1 4 0ZM9 20a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1Z"/></svg>` : r === "switch" || r === "input_boolean" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm-4 14H9V7h6v10Zm-4-8v3h2V9h-2Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm0 16H5V5h14v14ZM9 7h6v10H9V7Zm2 5v3h2v-3h-2Z"/></svg>` : a === "door" || a === "opening" || a === "garage_door" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 19V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v14H3v2h18v-2h-2Zm-6-6h-2v-2h2v2Zm4 6h-2V5h2v14Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 19V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v14H3v2h18v-2h-2ZM7 19V5h10v14H7Zm8-8h-2v2h2v-2Z"/></svg>` : a === "window" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm1 2v6h6V5H5Zm8 0v6h6V5h-6Zm-8 8v6h14v-6H5Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm1 2v6h6V5H5Zm8 0v6h6V5h-6Zm-8 8v6h6v-6H5Zm8 0v6h6v-6h-6Z"/></svg>` : r === "lock" || a === "lock" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18 8h-1V6a5 5 0 0 0-9.58-2l1.84.78A3 3 0 0 1 15 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2Zm-6 9a2 2 0 1 1 2-2 2 2 0 0 1-2 2Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2ZM9 6a3 3 0 0 1 6 0v2H9V6Zm9 14H6V10h12v10Zm-6-3a2 2 0 1 0-2-2 2 2 0 0 0 2 2Z"/></svg>` : r === "fan" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 11a1 1 0 1 0 1 1 1 1 0 0 0-1-1Zm.5-9C17 2 17.1 5.57 14.73 6.75a3.36 3.36 0 0 0-1.62 2.47 3.17 3.17 0 0 1 1.23.91C18 8.13 22 8.92 22 12.5c0 4.5-3.58 4.6-4.75 2.23a3.44 3.44 0 0 0-2.5-1.62 3.24 3.24 0 0 1-.91 1.23c2 3.69 1.2 7.66-2.38 7.66C7 22 6.89 18.42 9.26 17.24a3.46 3.46 0 0 0 1.62-2.45 3.17 3.17 0 0 1-1.25-.92C5.94 15.85 2 15.07 2 11.5 2 7 5.54 6.89 6.72 9.26a3.39 3.39 0 0 0 2.48 1.61 3.24 3.24 0 0 1 .92-1.22C8.16 5.95 8.92 2 12.5 2Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 9.8C12 6.5 14.5 4 15.8 5.4c1 1.1-.5 3.4-2.1 4.8M14.2 12c3.3 0 5.8 2.5 4.4 3.8-1.1 1-3.4-.5-4.8-2.1M12 14.2c0 3.3-2.5 5.8-3.8 4.4-1-1.1.5-3.4 2.1-4.8M9.8 12c-3.3 0-5.8-2.5-4.4-3.8 1.1-1 3.4.5 4.8 2.1"/></svg>` : r === "climate" || i === "climate" ? o === "heat" || o === "heating" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19c1.5-2 1.5-4 0-6s-1.5-4 0-6M12 19c1.5-2 1.5-4 0-6s-1.5-4 0-6M17 19c1.5-2 1.5-4 0-6s-1.5-4 0-6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" fill="none"/></svg>` : o === "cool" || o === "cooling" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 2h2v4.17l2.59-2.58L17 5l-4 4v2h2l4-4 1.41 1.41L17.83 11H22v2h-4.17l2.58 2.59L19 17l-4-4h-2v2l4 4-1.41 1.41L13 17.83V22h-2v-4.17l-2.59 2.58L7 19l4-4v-2H9l-4 4-1.41-1.41L6.17 13H2v-2h4.17L3.59 8.41 5 7l4 4h2V9L7 5l1.41-1.41L11 6.17V2Z"/></svg>` : e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 14a4 4 0 1 1 4-4 4 4 0 0 1-4 4Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8Zm0-12a4 4 0 1 0 4 4 4 4 0 0 0-4-4Z"/></svg>` : a === "tv" || r === "remote" || i === "remote" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm0 14H3V5h18v12Z"/></svg>` : r === "media_player" || i === "media" ? e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/></svg>` : r === "weather" ? o === "sunny" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>` : o === "clear-night" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M20.2 14.4A8.2 8.2 0 0 1 9.6 3.8a8.5 8.5 0 1 0 10.6 10.6Z"/></svg>` : o === "rainy" || o === "pouring" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6.8 15.5h10.4a3.6 3.6 0 0 0 .5-7.16A5.4 5.4 0 0 0 7.2 7.2a4.1 4.1 0 0 0-.4 8.3ZM8.5 18.2l-.9 2.3M12.5 18.2l-.9 2.3M16.5 18.2l-.9 2.3"/></svg>` : o === "lightning" || o === "lightning-rainy" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6.8 15.5h2.4M15.4 15.5h1.8a3.6 3.6 0 0 0 .5-7.16A5.4 5.4 0 0 0 7.2 7.2a4.1 4.1 0 0 0-.4 8.3ZM13 12.5l-2 4.2h2.6l-1.6 3.8"/></svg>` : o === "snowy" || o === "snowy-rainy" || o === "hail" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6.8 15.5h10.4a3.6 3.6 0 0 0 .5-7.16A5.4 5.4 0 0 0 7.2 7.2a4.1 4.1 0 0 0-.4 8.3Z"/><circle cx="8.5" cy="19.2" r="1.1" fill="currentColor"/><circle cx="12.5" cy="19.2" r="1.1" fill="currentColor"/><circle cx="16.5" cy="19.2" r="1.1" fill="currentColor"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6.8 18h10.4a3.8 3.8 0 0 0 .6-7.55A5.6 5.6 0 0 0 7.1 9.1 4.4 4.4 0 0 0 6.8 18Z"/></svg>` : a === "aqi" || a === "pm25" || a === "pm10" || a === "carbon_dioxide" || a === "volatile_organic_compounds" || s.includes("aqi") || s.includes("air_quality") ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 8.2c2.2-1.8 4.4-1.8 6.6 0s4.4 1.8 6.6 0 2.2-1.3 2.8-.8M4 12.2c2.2-1.8 4.4-1.8 6.6 0s4.4 1.8 6.6 0 2.2-1.3 2.8-.8M4 16.2c2.2-1.8 4.4-1.8 6.6 0s4.4 1.8 6.6 0 2.2-1.3 2.8-.8"/></svg>` : a === "temperature" || s.includes("temp") ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0Zm-3-9a1 1 0 0 1 1 1v4h-2V5a1 1 0 0 1 1-1Z"/></svg>` : a === "humidity" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0L12 2.69Z"/></svg>` : a === "power" || a === "energy" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66l.19-.35L13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15L11 21Z"/></svg>` : a === "illuminance" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm-1-5h2v3h-2V2Zm0 17h2v3h-2v-3ZM2 11h3v2H2v-2Zm17 0h3v2h-3v-2ZM4.93 6.34l1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12Zm10.61 10.61 1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12ZM17.66 4.93l1.41 1.41-2.12 2.12-1.41-1.41 2.12-2.12ZM6.34 19.07l-1.41-1.41 2.12-2.12 1.41 1.41-2.12 2.12Z"/></svg>` : a === "battery" ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.67 4H14V2h-4v2H8.33A1.33 1.33 0 0 0 7 5.33v15.33A1.34 1.34 0 0 0 8.33 22h7.33A1.34 1.34 0 0 0 17 20.67V5.33A1.33 1.33 0 0 0 15.67 4Z"/></svg>` : e ? p`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.8" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M5.5 7.5a7 7 0 0 0 0 9M18.5 7.5a7 7 0 0 1 0 9"/></svg>` : p`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M5.8 7.8a6.8 6.8 0 0 0 0 8.4M18.2 7.8a6.8 6.8 0 0 1 0 8.4"/></svg>`;
 }
@@ -3125,7 +3125,7 @@ let ge = class extends H {
                   @click=${() => this._onItemTap(s)}
                 >
                   <span class="icon-circle" aria-hidden="true">
-                    ${s.icon ? p`<ha-icon .icon=${s.icon}></ha-icon>` : se(r, o)}
+                    ${s.icon ? p`<ha-icon .icon=${s.icon}></ha-icon>` : ue(r, o)}
                   </span>
                   <span class="text-col">
                     <span class="primary-value">${n}</span>
@@ -4216,18 +4216,18 @@ let W = class extends H {
               ${this._series.map((C, O) => {
       const R = o ? i.cumulative[O % i.cumulative.length] : i.singleLine, st = o && this._isolatedEntityId !== null && this._isolatedEntityId !== C.entityId ? 0.16 : 1;
       let ut = "", Ae = !1;
-      const oe = [];
+      const ae = [];
       return C.buckets.forEach((Tt, $t) => {
         if (Tt.v === null) {
           Ae = !1;
           return;
         }
         const Bi = $($t), Zt = M(Tt.v);
-        oe.push({ cx: Bi, cy: Zt }), ut += `${Ae ? "L" : "M"} ${Bi.toFixed(1)} ${Zt.toFixed(1)} `, Ae = !0;
+        ae.push({ cx: Bi, cy: Zt }), ut += `${Ae ? "L" : "M"} ${Bi.toFixed(1)} ${Zt.toFixed(1)} `, Ae = !0;
       }), q`
                   <g style="opacity: ${st}; transition: opacity 200ms ease;">
                     ${ut ? q`<path d=${ut.trim()} stroke=${R} class="series-line" />` : g}
-                    ${oe.map(
+                    ${ae.map(
         (Tt) => q`
                         <circle
                           cx=${Tt.cx.toFixed(1)}
@@ -4718,7 +4718,7 @@ var Xa = Object.defineProperty, Ja = Object.getOwnPropertyDescriptor, lt = (t, e
   return s && r && Xa(e, i, r), r;
 };
 const Qa = /* @__PURE__ */ new Set(["ms", "s", "sec", "secs", "m", "min", "mins", "h", "hr", "hrs"]);
-function ce(t) {
+function le(t) {
   return String(t?.language ?? "").toLowerCase().startsWith("it");
 }
 function to(t, e) {
@@ -4744,7 +4744,7 @@ function eo(t, e) {
   return e ? `${a} e ${o}` : `${a} ${o}`;
 }
 function hs(t, e) {
-  const i = Math.abs(t), s = Number.isInteger(t) || i >= 100 ? 0 : i >= 10 ? 1 : 2, r = ce(e) ? "it-IT" : void 0;
+  const i = Math.abs(t), s = Number.isInteger(t) || i >= 100 ? 0 : i >= 10 ? 1 : 2, r = le(e) ? "it-IT" : void 0;
   return new Intl.NumberFormat(r, {
     minimumFractionDigits: 0,
     maximumFractionDigits: s
@@ -4777,7 +4777,7 @@ function Us(t, e, i, s) {
   return `${a.format(t)}–${a.format(e)}`;
 }
 function ci(t, e, i) {
-  const s = ce(i), r = s ? "it-IT" : "en-US", a = /* @__PURE__ */ new Date(), o = (_) => _ && _.charAt(0).toUpperCase() + _.slice(1);
+  const s = le(i), r = s ? "it-IT" : "en-US", a = /* @__PURE__ */ new Date(), o = (_) => _ && _.charAt(0).toUpperCase() + _.slice(1);
   if (t === "W") {
     const _ = new Date(a.getFullYear(), a.getMonth(), a.getDate() + e * 7), y = new Date(_.getFullYear(), _.getMonth(), _.getDate() - 6), x = [], w = [], $ = [], M = new Intl.DateTimeFormat(r, { weekday: "short" });
     for (let I = 0; I < 7; I++) {
@@ -4939,7 +4939,7 @@ let et = class extends H {
           ]
         }
       ],
-      computeLabel: (t, e) => (ce(e) ? {
+      computeLabel: (t, e) => (le(e) ? {
         entity: "Entità sensore o contatore",
         chart_style: "Stile grafico",
         name: "Nome entità",
@@ -5293,7 +5293,7 @@ let et = class extends H {
     this._scrubPointerId === t.pointerId && (this._stageEl?.hasPointerCapture?.(t.pointerId) && this._stageEl.releasePointerCapture(t.pointerId), this._scrubPointerId = null, this._scrubActive = !1);
   }
   _formatScrubDate(t) {
-    const e = ce(this.hass), i = e ? "it-IT" : "en-US", s = new Date(t), r = /* @__PURE__ */ new Date(), a = (l) => new Date(l.getFullYear(), l.getMonth(), l.getDate()).getTime(), o = Math.round((a(r) - a(s)) / 864e5);
+    const e = le(this.hass), i = e ? "it-IT" : "en-US", s = new Date(t), r = /* @__PURE__ */ new Date(), a = (l) => new Date(l.getFullYear(), l.getMonth(), l.getDate()).getTime(), o = Math.round((a(r) - a(s)) / 864e5);
     if (o === 0) return e ? "Oggi" : "Today";
     if (o === 1) return e ? "Ieri" : "Yesterday";
     const n = new Intl.DateTimeFormat(i, {
@@ -5307,7 +5307,7 @@ let et = class extends H {
      SUMMARY STATS & SVG LAYER RENDERING
      ========================================================================= */
   _computeWindowSummary(t, e, i, s, r) {
-    const a = ce(this.hass), o = Date.now(), n = this._config?.metric_label?.trim();
+    const a = le(this.hass), o = Date.now(), n = this._config?.metric_label?.trim();
     if (s) {
       let x = 0, w = 0, $ = 0;
       for (let D = 0; D < t.bucketStarts.length; D++) {
@@ -5433,7 +5433,7 @@ let et = class extends H {
     `;
   }
   _renderBarMode() {
-    const t = ce(this.hass), e = this._entity, { isAdditive: i, isDuration: s, unit: r } = this._getEffectiveMode(e), a = this._spec ?? ci(this._range, this._offset, this.hass), o = this._computeWindowSummary(a, this._values, s, i, r), n = this.hass?.themes?.darkMode !== !1, l = this._config?.accent_color ?? this._config?.bar_color, d = l ? xi(l, n) : null, c = d?.accent ?? (n ? "#97D0F9" : "#BFE4FF"), h = d?.onAccent ?? "#003351", u = d?.accent ?? (n ? "#2CE0D0" : "#00BFA5"), m = {
+    const t = le(this.hass), e = this._entity, { isAdditive: i, isDuration: s, unit: r } = this._getEffectiveMode(e), a = this._spec ?? ci(this._range, this._offset, this.hass), o = this._computeWindowSummary(a, this._values, s, i, r), n = this.hass?.themes?.darkMode !== !1, l = this._config?.accent_color ?? this._config?.bar_color, d = l ? xi(l, n) : null, c = d?.accent ?? (n ? "#97D0F9" : "#BFE4FF"), h = d?.onAccent ?? "#003351", u = d?.accent ?? (n ? "#2CE0D0" : "#00BFA5"), m = {
       spec: a,
       values: this._values,
       isDuration: s,
@@ -13441,7 +13441,7 @@ Di([
 be = Di([
   U("m3e-people-card")
 ], be);
-const de = /* @__PURE__ */ new Set(), Ze = /* @__PURE__ */ new Set();
+const ce = /* @__PURE__ */ new Set(), Ze = /* @__PURE__ */ new Set();
 function Vo(t) {
   Ze.add(t);
 }
@@ -13452,20 +13452,20 @@ function Ne() {
   return Ze.size === 0 ? null : Array.from(Ze)[Ze.size - 1] ?? null;
 }
 function Zo(t) {
-  de.add(t);
+  ce.add(t);
 }
 function Wo(t) {
-  de.delete(t);
+  ce.delete(t);
 }
 function Ki(t) {
-  if (de.size === 0) return null;
+  if (ce.size === 0) return null;
   const e = mt(t?.hash);
-  for (const i of de) {
+  for (const i of ce) {
     const s = i.getConfig();
     if (s && mt(s.hash) === e)
       return i;
   }
-  return Array.from(de)[de.size - 1] ?? null;
+  return Array.from(ce)[ce.size - 1] ?? null;
 }
 const Sr = "dashboardCardClipboard";
 function $i(t) {
@@ -14449,7 +14449,7 @@ let nt = class extends H {
       if (t.attributes.icon && customElements.get("ha-icon"))
         return p`<ha-icon .icon=${t.attributes.icon}></ha-icon>`;
     }
-    return se(t, this._isEntityActive);
+    return ue(t, this._isEntityActive);
   }
   _renderHeaderBar(t) {
     const e = this._entity, i = this._isEntityActive, s = gt(this.hass, e, this._config?.name) || this._config?.hash || "Pop-up", r = !!this._config?.entity && this._config?.show_header_button !== !1, o = !!e && this._config?.show_state !== !1 && e ? this.hass && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(e) : String(e.state ?? "") : "";
@@ -16705,16 +16705,28 @@ let pt = class extends H {
     }, 420);
   }
   _renderHeaderIcon() {
-    const t = this._statusEntity ?? this._entity, e = this._config?.icon;
-    if (e && typeof customElements < "u" && customElements.get("ha-icon"))
-      return p`<ha-icon .icon=${e}></ha-icon>`;
+    const t = this._mediaEntity ?? this._statusEntity ?? this._entity, e = String(
+      t?.attributes.entity_picture_local || t?.attributes.entity_picture || ""
+    ).trim();
+    if (e)
+      return p`<img class="header-avatar" src=${e} alt="" />`;
+    const i = this._config?.icon;
+    if (i && typeof customElements < "u" && customElements.get("ha-icon"))
+      return p`<ha-icon .icon=${i}></ha-icon>`;
     if (this._config?.use_entity_icon && t && typeof customElements < "u") {
       if (customElements.get("ha-state-icon"))
         return p`<ha-state-icon .hass=${this.hass} .stateObj=${t}></ha-state-icon>`;
       if (t.attributes.icon && customElements.get("ha-icon"))
         return p`<ha-icon .icon=${t.attributes.icon}></ha-icon>`;
     }
-    return se(t, !0);
+    return p`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
+        />
+      </svg>
+    `;
   }
   render() {
     if (!this._config) return g;
@@ -16758,29 +16770,6 @@ let pt = class extends H {
           </button>
 
           <div class="header-actions">
-            ${E ? p`
-                  <button
-                    type="button"
-                    class="source-chip"
-                    @click=${() => {
-      u.length > 0 && e ? this._openSelectorDialog({
-        title: P(this.hass, "sources"),
-        options: u,
-        current: c,
-        onSelect: (k) => {
-          this.hass?.callService("media_player", "select_source", {
-            entity_id: e.entity_id,
-            source: k
-          });
-        }
-      }) : i && this._openMoreInfo(i.entity_id);
-    }}
-                  >
-                    <span class="source-chip-label">${c || P(this.hass, "sources")}</span>
-                    <span class="source-chip-chevron">${pi}</span>
-                  </button>
-                ` : g}
-
             ${I ? p`
                   <button
                     type="button"
@@ -16799,6 +16788,69 @@ let pt = class extends H {
                 ` : g}
           </div>
         </div>
+
+        <!-- Unified Selector Chips Row right below entity header (Sources + Sound mode) -->
+        ${E || f.length > 0 && e ? p`
+              <div class="selector-strip">
+                ${E ? p`
+                      <button
+                        type="button"
+                        class="source-chip"
+                        @click=${() => {
+      u.length > 0 && e ? this._openSelectorDialog({
+        title: P(this.hass, "sources"),
+        options: u,
+        current: c,
+        onSelect: (k) => {
+          this.hass?.callService("media_player", "select_source", {
+            entity_id: e.entity_id,
+            source: k
+          });
+        }
+      }) : i && this._openMoreInfo(i.entity_id);
+    }}
+                      >
+                        <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
+                          />
+                        </svg>
+                        <span class="source-chip-label">${c || P(this.hass, "sources")}</span>
+                        <span class="source-chip-chevron">${pi}</span>
+                      </button>
+                    ` : g}
+
+                ${f.length > 0 && e ? p`
+                      <button
+                        type="button"
+                        class="source-chip"
+                        @click=${() => {
+      this._openSelectorDialog({
+        title: "Sound mode",
+        options: f,
+        current: m,
+        onSelect: (k) => {
+          this.hass?.callService("media_player", "select_sound_mode", {
+            entity_id: e.entity_id,
+            sound_mode: k
+          });
+        }
+      });
+    }}
+                      >
+                        <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M10 20h4V4h-4v16Zm-6 0h4v-8H4v8ZM16 9v11h4V9h-4Z"
+                          />
+                        </svg>
+                        <span class="source-chip-label">${m || "Sound mode"}</span>
+                        <span class="source-chip-chevron">${pi}</span>
+                      </button>
+                    ` : g}
+              </div>
+            ` : g}
 
         <!-- Hero Zone: Touchpad / D-Pad + Vertical Volume Rocker -->
         ${w || $ ? p`
@@ -17039,35 +17091,6 @@ let pt = class extends H {
               </div>
             ` : g}
 
-        <!-- Native Sound Mode Selector (when supported by media_player) -->
-        ${f.length > 0 && e ? p`
-              <button
-                type="button"
-                class="custom-selector-card"
-                @click=${() => {
-      this._openSelectorDialog({
-        title: "Sound mode",
-        options: f,
-        current: m,
-        onSelect: (k) => {
-          this.hass?.callService("media_player", "select_sound_mode", {
-            entity_id: e.entity_id,
-            sound_mode: k
-          });
-        }
-      });
-    }}
-              >
-                <span class="custom-selector-left">
-                  <span class="custom-selector-text">
-                    <span class="custom-selector-title">Sound mode</span>
-                    ${m ? p`<span class="custom-selector-val">${m}</span>` : g}
-                  </span>
-                </span>
-                <span class="custom-selector-chevron">${pi}</span>
-              </button>
-            ` : g}
-
         <!-- Custom Native Buttons, Segmented Pills & Selectors -->
         ${Or(
       this.hass,
@@ -17152,10 +17175,11 @@ pt.styles = [
       }
 
       .header-icon {
-        flex: 0 0 40px;
-        width: 40px;
-        height: 40px;
+        flex: 0 0 46px;
+        width: 46px;
+        height: 46px;
         border-radius: 50%;
+        overflow: hidden;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         display: grid;
@@ -17163,6 +17187,13 @@ pt.styles = [
         transition:
           background-color var(--m3e-spring-effects-default),
           color var(--m3e-spring-effects-default);
+      }
+
+      .header-avatar {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
 
       .header-icon.is-on {
@@ -17173,20 +17204,20 @@ pt.styles = [
       .header-icon svg,
       .header-icon ha-icon,
       .header-icon ha-state-icon {
-        width: 22px;
-        height: 22px;
-        --mdc-icon-size: 22px;
+        width: 24px;
+        height: 24px;
+        --mdc-icon-size: 24px;
       }
 
       .header-meta {
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 1px;
+        gap: 2px;
       }
 
       .header-title {
-        font-size: 15.5px;
+        font-size: 16px;
         font-weight: 600;
         line-height: 1.25;
         white-space: nowrap;
@@ -17195,7 +17226,7 @@ pt.styles = [
       }
 
       .header-sub {
-        font-size: 12.5px;
+        font-size: 13px;
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         white-space: nowrap;
         overflow: hidden;
@@ -17209,25 +17240,83 @@ pt.styles = [
         gap: 8px;
       }
 
-      .source-chip {
-        height: 36px;
-        max-width: 130px;
-        padding: 0 10px 0 14px;
+      .power-btn {
+        width: 48px;
+        height: 48px;
         border: 0;
-        border-radius: var(--m3e-corner-full);
+        padding: 0;
+        border-radius: 24px;
+        background: var(--md-sys-color-surface-container-highest, #33353b);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default),
+          color var(--m3e-spring-effects-default);
+      }
+
+      .power-btn.is-on {
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dce2ff);
+        border-radius: 16px;
+      }
+
+      .power-btn:hover:not(.is-on) {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #e3e2e6) 8%,
+          var(--md-sys-color-surface-container-highest, #33353b)
+        );
+      }
+
+      .power-btn:active {
+        transform: scale(0.92);
+        border-radius: 14px;
+      }
+
+      .power-btn svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      /* Unified Selector Chips Row right below entity header */
+      .selector-strip {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .source-chip {
+        flex: 1 1 0;
+        min-width: 0;
+        height: 40px;
+        padding: 0 12px 0 14px;
+        border: 0;
+        border-radius: 20px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         font: inherit;
-        font-size: 12.5px;
+        font-size: 13.5px;
         font-weight: 500;
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 8px;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           transform var(--m3e-spring-spatial-fast),
           border-radius var(--m3e-spring-bouncy),
           background-color var(--m3e-spring-effects-fast);
+      }
+
+      .source-chip:only-child {
+        flex: 0 1 auto;
+        max-width: 100%;
       }
 
       .source-chip:hover {
@@ -17239,11 +17328,21 @@ pt.styles = [
       }
 
       .source-chip:active {
-        transform: scale(0.94);
+        transform: scale(0.96);
         border-radius: 12px;
       }
 
+      .source-chip-icon {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
       .source-chip-label {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: left;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -17254,53 +17353,12 @@ pt.styles = [
         width: 18px;
         height: 18px;
         flex: 0 0 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .source-chip-chevron svg {
         width: 18px;
         height: 18px;
-      }
-
-      .power-btn {
-        width: 40px;
-        height: 40px;
-        border: 0;
-        padding: 0;
-        border-radius: 50%;
-        background: var(--md-sys-color-surface-container-high, #282930);
-        color: var(--md-sys-color-on-surface, #e3e2e6);
-        display: grid;
-        place-items: center;
-        cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-bouncy),
-          background-color var(--m3e-spring-effects-default),
-          color var(--m3e-spring-effects-default);
-      }
-
-      .power-btn.is-on {
-        background: var(--md-sys-color-primary-container, #364067);
-        color: var(--md-sys-color-on-primary-container, #dce2ff);
-        border-radius: 14px;
-      }
-
-      .power-btn:hover:not(.is-on) {
-        background: color-mix(
-          in srgb,
-          var(--md-sys-color-on-surface, #e3e2e6) 8%,
-          var(--md-sys-color-surface-container-high, #282930)
-        );
-      }
-
-      .power-btn:active {
-        transform: scale(0.9);
-        border-radius: 12px;
-      }
-
-      .power-btn svg {
-        width: 21px;
-        height: 21px;
       }
 
       /* Hero 2-Column Zone */
@@ -17446,26 +17504,28 @@ pt.styles = [
         border-radius: 16px;
       }
 
-      /* Vertical Volume Rocker */
+      /* Vertical Connected M3 Expressive Volume Rocker */
       .volume-rocker {
         height: 204px;
-        border-radius: var(--m3e-corner-full);
-        background: var(--md-sys-color-surface-container-high, #282930);
+        background: transparent;
         display: flex;
         flex-direction: column;
-        padding: 4px;
-        gap: 2px;
+        padding: 0;
+        gap: 3px;
       }
 
       .vol-btn {
-        flex: 1;
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 0;
         border: 0;
-        border-radius: var(--m3e-corner-full);
-        background: transparent;
+        border-radius: 10px;
+        background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
         place-items: center;
         cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
         transition:
           background-color var(--m3e-spring-effects-fast),
           color var(--m3e-spring-effects-fast),
@@ -17473,12 +17533,44 @@ pt.styles = [
           transform var(--m3e-spring-spatial-fast);
       }
 
-      .vol-btn:hover:not(.is-muted) {
-        background: color-mix(in srgb, currentColor 8%, transparent);
+      .vol-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
       }
 
-      .vol-btn:active {
-        transform: scale(0.9);
+      .vol-btn:hover::before {
+        opacity: 0.08;
+      }
+
+      .vol-btn:active::before {
+        opacity: 0.14;
+      }
+
+      .vol-btn:first-child {
+        border-radius: 34px 34px 10px 10px;
+      }
+
+      .vol-btn:last-child {
+        border-radius: 10px 10px 34px 34px;
+      }
+
+      .vol-btn:first-child:active {
+        transform: translateY(-2px) scale(0.95);
+        border-radius: 16px;
+      }
+
+      .vol-btn.is-mute:active {
+        transform: scale(0.94);
+        border-radius: 16px;
+      }
+
+      .vol-btn:last-child:active {
+        transform: translateY(2px) scale(0.95);
         border-radius: 16px;
       }
 
@@ -17489,24 +17581,28 @@ pt.styles = [
       }
 
       .vol-btn svg {
+        position: relative;
+        z-index: 1;
         width: 22px;
         height: 22px;
       }
 
-      /* 3 Essential Navigation Buttons */
+      /* Connected M3 Expressive Navigation Group (Back | Home | Assist) */
       .essential-row {
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 0 12px;
+        align-items: stretch;
+        gap: 3px;
+        width: 100%;
       }
 
       .essential-btn {
-        width: 52px;
-        height: 52px;
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 0;
+        height: 54px;
         border: 0;
         padding: 0;
-        border-radius: 50%;
+        border-radius: 10px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
@@ -17519,34 +17615,51 @@ pt.styles = [
         -webkit-tap-highlight-color: transparent;
       }
 
+      .essential-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .essential-btn:hover::before {
+        opacity: 0.08;
+      }
+
+      .essential-btn:active::before {
+        opacity: 0.12;
+      }
+
+      .essential-btn:first-child {
+        border-radius: 27px 10px 10px 27px;
+      }
+
+      .essential-btn:last-child {
+        border-radius: 10px 27px 27px 10px;
+      }
+
       .essential-btn.is-home {
-        width: 62px;
-        height: 62px;
+        flex: 1.25 1 0;
+        background: var(--md-sys-color-secondary-container, #3b4858);
+        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
       }
 
       .essential-btn.is-assist {
-        background: var(--md-sys-color-on-surface, #e3e2e6);
-        color: var(--md-sys-color-surface, #141418);
-      }
-
-      .essential-btn:hover:not(.is-assist) {
-        background: color-mix(
-          in srgb,
-          var(--md-sys-color-on-surface, #e3e2e6) 8%,
-          var(--md-sys-color-surface-container-high, #282930)
-        );
-      }
-
-      .essential-btn.is-assist:hover {
-        opacity: 0.92;
+        background: var(--md-sys-color-tertiary-container, #573e5c);
+        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
       }
 
       .essential-btn:active {
-        transform: scale(0.92);
-        border-radius: 18px;
+        transform: scale(0.96);
+        border-radius: 14px;
       }
 
       .essential-btn svg {
+        position: relative;
+        z-index: 1;
         width: 22px;
         height: 22px;
       }
@@ -17556,21 +17669,26 @@ pt.styles = [
         height: 24px;
       }
 
-      /* Transport Row */
+      /* Connected M3 Expressive Transport Group (Prev | Play | Pause | Next) */
       .transport-row {
         display: flex;
-        align-items: center;
-        justify-content: space-evenly;
-        gap: 8px;
-        padding: 2px 0;
+        align-items: stretch;
+        gap: 3px;
+        width: 100%;
       }
 
       .transport-icon,
       .transport-circle {
+        position: relative;
+        overflow: hidden;
+        flex: 1 1 0;
+        height: 48px;
         border: 0;
         padding: 0;
-        cursor: pointer;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
+        cursor: pointer;
         display: grid;
         place-items: center;
         transition:
@@ -17581,59 +17699,66 @@ pt.styles = [
         -webkit-tap-highlight-color: transparent;
       }
 
-      .transport-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
-        background: transparent;
+      .transport-icon::before,
+      .transport-circle::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
       }
 
-      .transport-icon:hover {
-        background: color-mix(in srgb, currentColor 10%, transparent);
+      .transport-icon:hover::before,
+      .transport-circle:hover::before {
+        opacity: 0.08;
+      }
+
+      .transport-icon:active::before,
+      .transport-circle:active::before {
+        opacity: 0.12;
+      }
+
+      .transport-row > :first-child {
+        border-radius: 24px 8px 8px 24px;
+      }
+
+      .transport-row > :last-child {
+        border-radius: 8px 24px 24px 8px;
+      }
+
+      .transport-icon {
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .transport-icon.is-prev:active {
-        transform: translateX(-3px) scale(0.92);
+        transform: translateX(-3px) scale(0.96);
+        border-radius: 12px;
       }
 
       .transport-icon.is-next:active {
-        transform: translateX(3px) scale(0.92);
-      }
-
-      .transport-icon svg {
-        width: 22px;
-        height: 22px;
-      }
-
-      .transport-circle {
-        width: 56px;
-        height: 56px;
-        border-radius: 50%;
-        background: var(--md-sys-color-surface-container-high, #282930);
-      }
-
-      .transport-circle:hover:not(.is-active) {
-        background: color-mix(
-          in srgb,
-          var(--md-sys-color-on-surface, #e3e2e6) 8%,
-          var(--md-sys-color-surface-container-high, #282930)
-        );
+        transform: translateX(3px) scale(0.96);
+        border-radius: 12px;
       }
 
       .transport-circle.is-active {
-        border-radius: 18px;
+        border-radius: 14px;
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
       }
 
       .transport-circle:active {
-        transform: scale(0.92);
-        border-radius: 16px;
+        transform: scale(0.96);
+        border-radius: 12px;
       }
 
+      .transport-icon svg,
       .transport-circle svg {
-        width: 25px;
-        height: 25px;
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
       }
 
       /* Channel Pill */
@@ -17826,7 +17951,7 @@ var En = Object.defineProperty, Mn = Object.getOwnPropertyDescriptor, ii = (t, e
   return s && r && En(e, i, r), r;
 };
 const Pn = 2200;
-let re = class extends H {
+let se = class extends H {
   constructor() {
     super(...arguments), this._pressed = !1, this._activated = !1, this._resetTimer = null;
   }
@@ -18052,7 +18177,7 @@ let re = class extends H {
     `;
   }
 };
-re.styles = [
+se.styles = [
   K,
   B`
       .scene-tile {
@@ -18233,19 +18358,19 @@ re.styles = [
 ];
 ii([
   A({ attribute: !1 })
-], re.prototype, "hass", 2);
+], se.prototype, "hass", 2);
 ii([
   b()
-], re.prototype, "_config", 2);
+], se.prototype, "_config", 2);
 ii([
   b()
-], re.prototype, "_pressed", 2);
+], se.prototype, "_pressed", 2);
 ii([
   b()
-], re.prototype, "_activated", 2);
-re = ii([
+], se.prototype, "_activated", 2);
+se = ii([
   U("m3e-scene-card")
-], re);
+], se);
 var Tn = Object.defineProperty, An = Object.getOwnPropertyDescriptor, Ri = (t, e, i, s) => {
   for (var r = s > 1 ? void 0 : s ? An(e, i) : e, a = t.length - 1, o; a >= 0; a--)
     (o = t[a]) && (r = (s ? o(e, i, r) : o(r)) || r);
@@ -19362,7 +19487,7 @@ let Dt = class extends H {
       if (s && customElements.get("ha-icon"))
         return p`<ha-icon .icon=${s}></ha-icon>`;
     }
-    return se(t, e);
+    return ue(t, e);
   }
   render() {
     if (!this._config) return g;
@@ -20763,7 +20888,7 @@ const jn = /* @__PURE__ */ new Set(["moisture", "temperature", "humidity", "illu
   "cooling",
   "running",
   "true"
-]), ne = p`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"/></svg>`, Kn = p`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 15.41a1 1 0 0 1 0-1.41l3.88-3.88a1 1 0 0 1 1.42 0L16.59 14a1 1 0 1 1-1.41 1.41L12 12.23l-3.18 3.18a1 1 0 0 1-1.41 0Z"/></svg>`, mi = 135, Xt = 270;
+]), oe = p`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"/></svg>`, Kn = p`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 15.41a1 1 0 0 1 0-1.41l3.88-3.88a1 1 0 0 1 1.42 0L16.59 14a1 1 0 1 1-1.41 1.41L12 12.23l-3.18 3.18a1 1 0 0 1-1.41 0Z"/></svg>`, mi = 135, Xt = 270;
 function Gn(t) {
   return t * Math.PI / 180;
 }
@@ -21462,7 +21587,7 @@ let V = class extends H {
       if (i && customElements.get("ha-icon"))
         return p`<ha-icon .icon=${i}></ha-icon>`;
     }
-    return se(e, this._isActive, this._resolvedPopupType);
+    return ue(e, this._isActive, this._resolvedPopupType);
   }
   /* =========================================================================
      POPUP VARIANT RENDERERS (Hero Top + Modular Trait Stack Bottom)
@@ -21861,7 +21986,7 @@ let V = class extends H {
                     <span class="mode-pill-title">Preset</span>
                     <span class="mode-pill-val">${F($)}</span>
                   </span>
-                  <span class="trait-chevron">${ne}</span>
+                  <span class="trait-chevron">${oe}</span>
                 </button>
               ` : g}
         </div>
@@ -21887,7 +22012,7 @@ let V = class extends H {
                             <span class="mode-pill-val">${F(M)}</span>
                           </span>
                         </span>
-                        <span class="trait-chevron">${ne}</span>
+                        <span class="trait-chevron">${oe}</span>
                       </button>
                     ` : g}
 
@@ -21901,7 +22026,7 @@ let V = class extends H {
                           <span class="mode-pill-title">Swing</span>
                           <span class="mode-pill-val">${F(S)}</span>
                         </span>
-                        <span class="trait-chevron">${ne}</span>
+                        <span class="trait-chevron">${oe}</span>
                       </button>
                     ` : g}
               </div>
@@ -22178,7 +22303,7 @@ let V = class extends H {
             aria-label="Channel down"
             @click=${() => this._triggerRemoteKey("ch_down")}
           >
-            ${ne}
+            ${oe}
           </button>
           <span class="channel-label">CH</span>
           <button
@@ -22209,7 +22334,7 @@ let V = class extends H {
     }}
         >
           <span>${f}</span>
-          <span class="trait-chevron">${ne}</span>
+          <span class="trait-chevron">${oe}</span>
         </button>
 
         ${_.length > 0 && t ? p`
@@ -22231,7 +22356,7 @@ let V = class extends H {
     }}
               >
                 <span>${v || "Sound mode"}</span>
-                <span class="trait-chevron">${ne}</span>
+                <span class="trait-chevron">${oe}</span>
               </button>
             ` : g}
 
@@ -22409,7 +22534,7 @@ let V = class extends H {
       }}
                   >
                     <span class="ps-tile-icon" aria-hidden="true">
-                      ${se(s, a)}
+                      ${ue(s, a)}
                     </span>
                     <span class="ps-tile-meta">
                       <span class="ps-tile-title">${o}</span>
@@ -22561,7 +22686,7 @@ let V = class extends H {
     D === null && I !== null && k !== null && k > 0 && (D = Number((I / k * 100).toFixed(1)));
     const F = D !== null ? Math.max(0, Math.min(100, D)) : 0, N = String(
       e.memUsed?.attributes.unit_of_measurement ?? e.memLimit?.attributes.unit_of_measurement ?? "MB"
-    ).trim(), C = (N.toUpperCase() === "MB" || N.toUpperCase() === "MIB") && ((k ?? 0) >= 1024 || (I ?? 0) >= 1024), O = (L) => C ? (L / 1024).toFixed(1) : L.toFixed(L >= 100 ? 0 : 1), R = C ? "GB" : N, j = I !== null && k !== null ? `${O(I)} / ${O(k)} ${R}` : I !== null ? `${O(I)} ${R}` : "", st = (L, Wt, At = !1) => d || !Wt || !o && !n && L === 0 ? "muted" : At || L >= 85 ? "error" : L >= 60 ? "warn" : "normal", ut = st(E, T !== null), Ae = st(F, D !== null || I !== null, $), oe = Math.PI * 40, Tt = (L) => (oe * (1 - L / 100)).toFixed(2), $t = (L) => !!(L && L.state !== "unavailable" && (L.entity_id.startsWith("button.") || L.state !== "unknown")), Zt = !o && !n && $t(e.powerSwitch), Zr = d || (Zt ? !1 : !$t(e.btnRestart)), Fi = n || !$t(e.btnPause) && $t(e.btnResume), vs = Fi ? e.btnResume ?? e.btnPause : e.btnPause ?? e.btnResume, Wr = d || !$t(vs), jr = d || !$t(e.btnRecreate), Oe = $t(e.btnKill) ? e.btnKill : e.powerSwitch, Yr = d || !Oe || (Oe.entity_id.startsWith("switch.") ? Oe.state !== "on" : !$t(Oe)), si = String(e.image?.state ?? "").trim(), bs = M(e.allRestartCount, e.restartCount, 0), ri = bs !== null ? bs : Number(e.restartCount?.state ?? NaN), Kr = Number.isFinite(ri) && ri > 0, Gr = Number.isFinite(ri) ? String(ri) : String(e.restartCount?.state ?? "0"), ai = String(e.dockerEvent?.state ?? "").trim(), qr = !!e.dockerEvent && ai !== "" && ai.toLowerCase() !== "unknown" && ai.toLowerCase() !== "unavailable", Xr = new Set(
+    ).trim(), C = (N.toUpperCase() === "MB" || N.toUpperCase() === "MIB") && ((k ?? 0) >= 1024 || (I ?? 0) >= 1024), O = (L) => C ? (L / 1024).toFixed(1) : L.toFixed(L >= 100 ? 0 : 1), R = C ? "GB" : N, j = I !== null && k !== null ? `${O(I)} / ${O(k)} ${R}` : I !== null ? `${O(I)} ${R}` : "", st = (L, Wt, At = !1) => d || !Wt || !o && !n && L === 0 ? "muted" : At || L >= 85 ? "error" : L >= 60 ? "warn" : "normal", ut = st(E, T !== null), Ae = st(F, D !== null || I !== null, $), ae = Math.PI * 40, Tt = (L) => (ae * (1 - L / 100)).toFixed(2), $t = (L) => !!(L && L.state !== "unavailable" && (L.entity_id.startsWith("button.") || L.state !== "unknown")), Zt = !o && !n && $t(e.powerSwitch), Zr = d || (Zt ? !1 : !$t(e.btnRestart)), Fi = n || !$t(e.btnPause) && $t(e.btnResume), vs = Fi ? e.btnResume ?? e.btnPause : e.btnPause ?? e.btnResume, Wr = d || !$t(vs), jr = d || !$t(e.btnRecreate), Oe = $t(e.btnKill) ? e.btnKill : e.powerSwitch, Yr = d || !Oe || (Oe.entity_id.startsWith("switch.") ? Oe.state !== "on" : !$t(Oe)), si = String(e.image?.state ?? "").trim(), bs = M(e.allRestartCount, e.restartCount, 0), ri = bs !== null ? bs : Number(e.restartCount?.state ?? NaN), Kr = Number.isFinite(ri) && ri > 0, Gr = Number.isFinite(ri) ? String(ri) : String(e.restartCount?.state ?? "0"), ai = String(e.dockerEvent?.state ?? "").trim(), qr = !!e.dockerEvent && ai !== "" && ai.toLowerCase() !== "unknown" && ai.toLowerCase() !== "unavailable", Xr = new Set(
       [
         e.powerSwitch?.entity_id,
         e.status?.entity_id,
@@ -22675,7 +22800,7 @@ let V = class extends H {
                               fill="none"
                               stroke-width="6"
                               stroke-linecap="round"
-                              stroke-dasharray=${oe.toFixed(2)}
+                              stroke-dasharray=${ae.toFixed(2)}
                               stroke-dashoffset=${Tt(E)}
                             />
                           </svg>
@@ -22716,7 +22841,7 @@ let V = class extends H {
                               fill="none"
                               stroke-width="6"
                               stroke-linecap="round"
-                              stroke-dasharray=${oe.toFixed(2)}
+                              stroke-dasharray=${ae.toFixed(2)}
                               stroke-dashoffset=${Tt(F)}
                             />
                           </svg>
@@ -27803,7 +27928,7 @@ let yt = class extends H {
       if (e && customElements.get("ha-icon"))
         return p`<ha-icon .icon=${e}></ha-icon>`;
     }
-    return se(this._entity, this._isOn);
+    return ue(this._entity, this._isOn);
   }
   _getPowerSiblings() {
     if (!this.hass?.entities || !this._config) return [];
@@ -28699,7 +28824,7 @@ export {
   be as M3EPeopleCard,
   nt as M3EPopupCard,
   pt as M3ERemoteCard,
-  re as M3ESceneCard,
+  se as M3ESceneCard,
   ti as M3EStackCard,
   Dt as M3EStatusBadge,
   V as M3EStatusCard,
