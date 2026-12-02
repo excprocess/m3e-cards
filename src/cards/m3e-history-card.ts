@@ -6,6 +6,7 @@ import { buildM3BadgeTonalPalette } from '../utils/m3-color-harmony';
 import { resolveEntityName } from '../utils/entity-display';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
+import '../components/m3e-loading-indicator';
 
 export type BarHistoryRange = 'W' | 'M';
 type EffectiveAggregation = 'sum' | 'max' | 'avg';
@@ -1555,6 +1556,13 @@ export class M3EHistoryCard extends LitElement {
             ? html`<div class="chart-layer outgoing">${this._renderCapsuleSvg(this._prevSlide, false)}</div>`
             : nothing}
           <div class="chart-layer incoming">${this._renderCapsuleSvg(activeSlide, true)}</div>
+          ${this._loading && !this._prevSlide
+            ? html`
+                <div class="chart-loading-overlay" aria-hidden="true">
+                  <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
+                </div>
+              `
+            : nothing}
         </div>
       </div>
     `;
@@ -1863,17 +1871,26 @@ export class M3EHistoryCard extends LitElement {
         overflow: hidden;
         touch-action: pan-y;
         cursor: pointer;
-        transition: opacity 180ms ease;
       }
 
-      .chart-stage.is-loading {
-        opacity: 0.45;
+      .chart-stage.is-loading .chart-layer {
+        opacity: 0.35;
+      }
+
+      .chart-loading-overlay {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+        z-index: 2;
       }
 
       .chart-layer {
         width: 100%;
         height: 100%;
         will-change: transform, opacity;
+        transition: opacity 180ms ease;
       }
 
       .chart-layer.outgoing {

@@ -60,6 +60,9 @@ export class M3ERemoteCard extends LitElement {
   @state() private _padTapPulse = false;
   @state() private _pressed = false;
   @state() private _selectorSheet: RemoteSelectorRequest | null = null;
+  @state() private _pendingSelectorOpt: string | null = null;
+  private _pendingSelectorKind: 'source' | 'sound_mode' | 'other' | null = null;
+  private _pendingSelectorTimer: number | null = null;
 
   @query('dialog.source-dialog') private _sourceDialogEl?: HTMLDialogElement;
   @query('.source-dialog-surface') private _sourceSurfaceEl?: HTMLElement;
@@ -116,6 +119,7 @@ export class M3ERemoteCard extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._clearPendingSelector();
     forceCloseDialog(this._sourceDialogEl, this._sourceSurfaceEl ?? null, () => {
       this._selectorSheet = null;
     });
@@ -154,6 +158,7 @@ export class M3ERemoteCard extends LitElement {
       changedProps.has('_padTapPulse') ||
       changedProps.has('_pressed') ||
       changedProps.has('_selectorSheet') ||
+      changedProps.has('_pendingSelectorOpt') ||
       changedProps.has(PENDING_PROP)
     ) {
       return true;
@@ -232,7 +237,36 @@ export class M3ERemoteCard extends LitElement {
     );
   }
 
-  private async _openSelectorDialog(req: RemoteSelectorRequest): Promise<void> {
+  private _clearPendingSelector(): void {
+    if (this._pendingSelectorTimer !== null) {
+      window.clearTimeout(this._pendingSelectorTimer);
+      this._pendingSelectorTimer = null;
+    }
+    this._pendingSelectorOpt = null;
+    this._pendingSelectorKind = null;
+  }
+
+  protected updated(): void {
+    if (this._pendingSelectorOpt !== null && this._selectorSheet) {
+      const targetEnt = this._mediaEntity ?? this._entity;
+      const liveVal =
+        this._pendingSelectorKind === 'source'
+          ? String(targetEnt?.attributes.source ?? '').trim()
+          : this._pendingSelectorKind === 'sound_mode'
+            ? String(targetEnt?.attributes.sound_mode ?? '').trim()
+            : null;
+      if (liveVal !== null && liveVal === this._pendingSelectorOpt) {
+        this._selectorSheet = { ...this._selectorSheet, current: liveVal };
+        this._clearPendingSelector();
+        window.setTimeout(() => this._closeSourceDialog(), 120);
+      }
+    }
+  }
+
+  private async _openSelectorDialog(
+    req: RemoteSelectorRequest,
+    kind: 'source' | 'sound_mode' | 'other' = 'other',
+  ): Promise<void> {
     if (this._sourceDialogEl?.open) {
       let isModal = true;
       try {
@@ -242,6 +276,8 @@ export class M3ERemoteCard extends LitElement {
       }
       if (isModal) return;
     }
+    this._clearPendingSelector();
+    this._pendingSelectorKind = kind;
     this._selectorSheet = req;
     await this.updateComplete;
     const dlg = this._sourceDialogEl;
@@ -252,12 +288,14 @@ export class M3ERemoteCard extends LitElement {
     openModalDialog(dlg, this._sourceSurfaceEl ?? null, {
       onRequestClose: () => this._closeSourceDialog(),
       onForceReset: () => {
+        this._clearPendingSelector();
         this._selectorSheet = null;
       },
     });
   }
 
   private _closeSourceDialog(): void {
+    this._clearPendingSelector();
     const dlg = this._sourceDialogEl;
     closeModalDialog(dlg, this._sourceSurfaceEl ?? null, () => {
       this._selectorSheet = null;
@@ -536,17 +574,20 @@ export class M3ERemoteCard extends LitElement {
                         class="source-chip"
                         @click=${() => {
                           if (sourceList.length > 0 && media) {
-                            this._openSelectorDialog({
-                              title: t(this.hass, 'sources'),
-                              options: sourceList,
-                              current: currentSource,
-                              onSelect: (src: string) => {
-                                this.hass?.callService('media_player', 'select_source', {
-                                  entity_id: media.entity_id,
-                                  source: src,
-                                });
+                            this._openSelectorDialog(
+                              {
+                                title: t(this.hass, 'sources'),
+                                options: sourceList,
+                                current: currentSource,
+                                onSelect: (src: string) => {
+                                  this.hass?.callService('media_player', 'select_source', {
+                                    entity_id: media.entity_id,
+                                    source: src,
+                                  });
+                                },
                               },
-                            });
+                              'source',
+                            );
                           } else if (targetEnt) {
                             this._openMoreInfo(targetEnt.entity_id);
                           }
@@ -570,17 +611,20 @@ export class M3ERemoteCard extends LitElement {
                         type="button"
                         class="source-chip"
                         @click=${() => {
-                          this._openSelectorDialog({
-                            title: 'Sound mode',
-                            options: soundModeList,
-                            current: currentSoundMode,
-                            onSelect: (mode: string) => {
-                              this.hass?.callService('media_player', 'select_sound_mode', {
-                                entity_id: media.entity_id,
-                                sound_mode: mode,
-                              });
+                          this._openSelectorDialog(
+                            {
+                              title: 'Sound mode',
+                              options: soundModeList,
+                              current: currentSoundMode,
+                              onSelect: (mode: string) => {
+                                this.hass?.callService('media_player', 'select_sound_mode', {
+                                  entity_id: media.entity_id,
+                                  sound_mode: mode,
+                                });
+                              },
                             },
-                          });
+                            'sound_mode',
+                          );
                         }}
                       >
                         <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
@@ -906,9 +950,26 @@ export class M3ERemoteCard extends LitElement {
               label: opt,
             }))}
             .selectedValue=${this._selectorSheet?.current ?? ''}
+            .pendingValue=${this._pendingSelectorOpt ?? ''}
             @m3e-select=${(e: CustomEvent<{ value: string }>) => {
-              this._selectorSheet?.onSelect(e.detail.value);
-              this._closeSourceDialog();
+              const val = e.detail.value;
+              if (val === this._selectorSheet?.current) {
+                this._closeSourceDialog();
+                return;
+              }
+              this._selectorSheet?.onSelect(val);
+              if (this._pendingSelectorKind === 'source' || this._pendingSelectorKind === 'sound_mode') {
+                if (this._pendingSelectorTimer !== null) {
+                  window.clearTimeout(this._pendingSelectorTimer);
+                }
+                this._pendingSelectorOpt = val;
+                this._pendingSelectorTimer = window.setTimeout(() => {
+                  this._pendingSelectorTimer = null;
+                  this._pendingSelectorOpt = null;
+                }, 6000);
+              } else {
+                this._closeSourceDialog();
+              }
             }}
             @m3e-close=${() => this._closeSourceDialog()}
           ></m3e-option-selector>

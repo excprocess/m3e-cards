@@ -12,6 +12,7 @@ import './cards/m3e-remote-card';
 import './cards/m3e-scene-card';
 import './cards/m3e-stack-card';
 import './cards/m3e-status-badge';
+import './cards/m3e-gallery-card';
 import './cards/m3e-status-card';
 import './cards/m3e-tabs-card';
 import './cards/m3e-thermostat-card';
@@ -21,6 +22,7 @@ import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge'
 initM3ENavigationPickerBridge();
 
 export { M3EAssistCard } from './cards/m3e-assist-card';
+export { M3EGalleryCard } from './cards/m3e-gallery-card';
 export { M3EGlanceCard } from './cards/m3e-glance-card';
 export { M3EHistoryCard } from './cards/m3e-history-card';
 export { M3ELightCard } from './cards/m3e-light-card';
@@ -433,6 +435,27 @@ registerCard({
         entity: entityId,
         chart_style: 'bar',
         default_range: 'M',
+      },
+    };
+  },
+});
+
+registerCard({
+  type: 'm3e-gallery-card',
+  name: 'Photo Gallery Carousel',
+  description:
+    'Material 3 Carousel photo & art gallery with dynamic focal masking, folder sensors, fullscreen M3 preview popup, Chromecast casting, and Samsung Frame Art support.',
+  preview: true,
+  getEntitySuggestion: (hass, entityId) => {
+    if (getDomain(entityId) !== 'sensor') return null;
+    const attrs = hass?.states?.[entityId]?.attributes;
+    if (!attrs || (attrs.file_list === undefined && attrs.images === undefined)) return null;
+    return {
+      config: {
+        type: 'custom:m3e-gallery-card',
+        folder_sensor: entityId,
+        carousel_layout: 'multi_browse',
+        action_mode: 'cast',
       },
     };
   },

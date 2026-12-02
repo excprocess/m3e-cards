@@ -578,3 +578,67 @@ export interface M3EHistoryCardConfig extends LovelaceCardConfig {
   accent_color?: [number, number, number] | string;
   metric_label?: string;
 }
+
+export type M3EGalleryCarouselLayout = 'multi_browse' | 'hero' | 'center_hero' | 'uncontained';
+export type M3EGalleryActionMode =
+  | 'cast'
+  | 'frame_select'
+  | 'frame_upload'
+  | 'custom'
+  | 'none';
+
+export interface M3EGalleryFolderConfig {
+  name?: string;
+  sensor?: string;
+  folder_sensor?: string;
+  folder?: string;
+  image_list?: Array<string | Record<string, unknown>>;
+}
+
+export interface M3EGalleryActionConfig {
+  service?: string;
+  perform_action?: string;
+  target?: Record<string, unknown>;
+  data?: Record<string, unknown>;
+}
+
+export interface M3EGalleryCardConfig extends LovelaceCardConfig {
+  title?: string;
+  /** Folder sensor (e.g. sensor.<tv>_personal or HA folder/template sensor) */
+  folder_sensor?: string;
+  /** Alias for folder_sensor */
+  sensor?: string;
+  /** Optional base folder path (/local/... or /config/www/...) */
+  folder?: string;
+  /** Optional explicit list of multiple folder sources */
+  folders?: M3EGalleryFolderConfig[];
+  /** Optional static list of image URLs or objects */
+  image_list?: Array<string | Record<string, unknown>>;
+  /** Group nested file_list paths into selectable subfolders */
+  group_by_subfolder?: boolean;
+  /** Initial subfolder name/key to display */
+  default_folder?: string;
+  /** M3 Carousel layout variant (default: multi_browse) */
+  carousel_layout?: M3EGalleryCarouselLayout;
+  /** Transparent card background (no ha-card surface/shadow/border), matching m3e-history-card */
+  transparent?: boolean;
+  /** Carousel item height in px (default: 220) */
+  height?: number;
+  /** Show subtle image title caption on focused/uncontained items */
+  show_filename?: boolean;
+  /** Primary action mode when clicking the popup CTA button (default: cast) */
+  action_mode?: M3EGalleryActionMode;
+  /** Target media_player.* entity (Chromecast, Nest Hub, Google TV, Samsung Frame) */
+  target_entity?: string;
+  /** Alias for Samsung Frame TV entity (backward compatible with folder-gallery-card) */
+  frame_tv_entity?: string;
+  /** Custom label for the M3 Filled CTA button in the fullscreen preview popup */
+  action_label?: string;
+  /** Custom HA service action (when action_mode is 'custom' or legacy folder-gallery-card YAML) */
+  action?: M3EGalleryActionConfig;
+  /** Tap behavior on carousel item: 'popup' (default M3 fullscreen preview) or 'action' (immediate) */
+  tap_action?: 'popup' | 'action' | 'none';
+  /** Optional SamsungTV Smart server-side thumbnail resize (/api/samsungtv_smart/thumbnail) */
+  server_thumbnails?: boolean;
+  thumbnail_width?: number;
+}

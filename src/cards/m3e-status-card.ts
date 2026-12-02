@@ -224,10 +224,14 @@ export class M3EStatusCard extends LitElement {
   @state() private _dialTemp: number | null = null;
   @state() private _activeSheet: ClimateSheetKind = null;
   @state() private _activeSheetClosing = false;
+  @state() private _pendingClimateOpt: string | null = null;
+  @state() private _pendingSelectorOpt: string | null = null;
   @state() private _remoteSelectorSheet: RemoteSelectorRequest | null = null;
   @state() private _remoteSheetClosing = false;
   private _activeSheetCloseTimer: number | null = null;
   private _remoteSheetCloseTimer: number | null = null;
+  private _pendingClimateTimer: number | null = null;
+  private _pendingSelectorTimer: number | null = null;
   private _activeSheetToken: number | null = null;
   private _remoteSheetToken: number | null = null;
 
@@ -335,6 +339,7 @@ export class M3EStatusCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._clearSheetCloseTimers();
+    this._clearPendingOptionTimers();
     this._activeSheetClosing = false;
     this._remoteSheetClosing = false;
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
@@ -428,6 +433,8 @@ export class M3EStatusCard extends LitElement {
       changedProps.has('_dialTemp') ||
       changedProps.has('_activeSheet') ||
       changedProps.has('_activeSheetClosing') ||
+      changedProps.has('_pendingClimateOpt') ||
+      changedProps.has('_pendingSelectorOpt') ||
       changedProps.has('_remoteSelectorSheet') ||
       changedProps.has('_remoteSheetClosing') ||
       changedProps.has('_volDragging') ||
@@ -1155,6 +1162,7 @@ export class M3EStatusCard extends LitElement {
     window.getSelection()?.removeAllRanges();
     const tileRect = originRect ?? this._tileEl?.getBoundingClientRect();
     this._clearSheetCloseTimers();
+    this._clearPendingOptionTimers();
     this._activeSheetClosing = false;
     this._remoteSheetClosing = false;
     this._activeSheet = null;
@@ -1174,6 +1182,7 @@ export class M3EStatusCard extends LitElement {
       onRequestClose: () => this.closePopup(),
       onForceReset: () => {
         this._clearSheetCloseTimers();
+        this._clearPendingOptionTimers();
         this._activeSheetClosing = false;
         this._remoteSheetClosing = false;
         this._popupOpen = false;
@@ -1186,6 +1195,7 @@ export class M3EStatusCard extends LitElement {
 
   public closePopup(): void {
     this._clearSheetCloseTimers();
+    this._clearPendingOptionTimers();
     this._activeSheetClosing = false;
     this._remoteSheetClosing = false;
     closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
@@ -1359,7 +1369,39 @@ export class M3EStatusCard extends LitElement {
       this._activeSheetCloseTimer = null;
       this._activeSheetClosing = false;
       this._activeSheet = null;
+      this._clearPendingClimateOpt();
     }, 320);
+  }
+
+  private _clearPendingClimateOpt(): void {
+    if (this._pendingClimateTimer !== null) {
+      window.clearTimeout(this._pendingClimateTimer);
+      this._pendingClimateTimer = null;
+    }
+    this._pendingClimateOpt = null;
+  }
+
+  private _clearPendingOptionTimers(): void {
+    this._clearPendingClimateOpt();
+    if (this._pendingSelectorTimer !== null) {
+      window.clearTimeout(this._pendingSelectorTimer);
+      this._pendingSelectorTimer = null;
+    }
+    this._pendingSelectorOpt = null;
+  }
+
+  private _startPendingClimateOpt(val: string, current: string): boolean {
+    if (val.toLowerCase() === current.toLowerCase()) {
+      this._closeActiveSheet();
+      return false;
+    }
+    this._clearPendingClimateOpt();
+    this._pendingClimateOpt = val;
+    this._pendingClimateTimer = window.setTimeout(() => {
+      this._pendingClimateTimer = null;
+      this._pendingClimateOpt = null;
+    }, 6000);
+    return true;
   }
 
   private _openRemoteSelectorSheet(req: RemoteSelectorRequest): void {
@@ -1394,38 +1436,42 @@ export class M3EStatusCard extends LitElement {
 
   private _setClimateMode(mode: string): void {
     if (!this.hass || !this._config) return;
+    const current = String(this._entity?.state ?? '');
+    if (!this._startPendingClimateOpt(mode, current)) return;
     this.hass.callService('climate', 'set_hvac_mode', {
       entity_id: this._config.entity,
       hvac_mode: mode,
     });
-    this._closeActiveSheet();
   }
 
   private _setClimatePreset(preset: string): void {
     if (!this.hass || !this._config) return;
+    const current = String(this._entity?.attributes.preset_mode ?? '');
+    if (!this._startPendingClimateOpt(preset, current)) return;
     this.hass.callService('climate', 'set_preset_mode', {
       entity_id: this._config.entity,
       preset_mode: preset,
     });
-    this._closeActiveSheet();
   }
 
   private _setClimateFan(fan: string): void {
     if (!this.hass || !this._config) return;
+    const current = String(this._entity?.attributes.fan_mode ?? '');
+    if (!this._startPendingClimateOpt(fan, current)) return;
     this.hass.callService('climate', 'set_fan_mode', {
       entity_id: this._config.entity,
       fan_mode: fan,
     });
-    this._closeActiveSheet();
   }
 
   private _setClimateSwing(swing: string): void {
     if (!this.hass || !this._config) return;
+    const current = String(this._entity?.attributes.swing_mode ?? '');
+    if (!this._startPendingClimateOpt(swing, current)) return;
     this.hass.callService('climate', 'set_swing_mode', {
       entity_id: this._config.entity,
       swing_mode: swing,
     });
-    this._closeActiveSheet();
   }
 
   private _onDialPointerDown = (e: PointerEvent): void => {
@@ -2325,6 +2371,7 @@ export class M3EStatusCard extends LitElement {
               hvacMode: opt,
             }))}
             .selectedValue=${sheetConfig.current}
+            .pendingValue=${this._pendingClimateOpt ?? ''}
             @m3e-select=${(e: CustomEvent<{ value: string }>) =>
               sheetConfig.onSelect(e.detail.value)}
             @m3e-close=${() => this._closeActiveSheet()}
@@ -2902,12 +2949,24 @@ export class M3EStatusCard extends LitElement {
 
   private _selectOption(option: string): void {
     if (!this.hass || !this._config?.entity) return;
+    const current = String(this._entity?.state ?? '');
+    if (option === current) {
+      this.closePopup();
+      return;
+    }
+    if (this._pendingSelectorTimer !== null) {
+      window.clearTimeout(this._pendingSelectorTimer);
+    }
+    this._pendingSelectorOpt = option;
+    this._pendingSelectorTimer = window.setTimeout(() => {
+      this._pendingSelectorTimer = null;
+      this._pendingSelectorOpt = null;
+    }, 6000);
     const domain = this._config.entity.split('.')[0];
     this.hass.callService(domain, 'select_option', {
       entity_id: this._config.entity,
       option,
     });
-    window.setTimeout(() => this.closePopup(), 160);
   }
 
   private _togglePowerStripAll(turnOn: boolean): void {
@@ -3812,6 +3871,7 @@ export class M3EStatusCard extends LitElement {
         .caseInsensitive=${false}
         .options=${options.map((opt) => ({ value: opt, label: opt }))}
         .selectedValue=${current}
+        .pendingValue=${this._pendingSelectorOpt ?? ''}
         @m3e-select=${(e: CustomEvent<{ value: string }>) => this._selectOption(e.detail.value)}
       ></m3e-option-selector>
     `;
@@ -3832,6 +3892,38 @@ export class M3EStatusCard extends LitElement {
   }
 
   protected updated(): void {
+    // Close selector popup only once HA confirms the selected option
+    if (this._pendingSelectorOpt !== null) {
+      const current = String(this._entity?.state ?? '');
+      if (current === this._pendingSelectorOpt) {
+        if (this._pendingSelectorTimer !== null) {
+          window.clearTimeout(this._pendingSelectorTimer);
+          this._pendingSelectorTimer = null;
+        }
+        this._pendingSelectorOpt = null;
+        if (this._popupOpen) {
+          window.setTimeout(() => this.closePopup(), 120);
+        }
+      }
+    }
+
+    // Close climate option sheet once HA confirms the new mode/preset/fan/swing
+    if (this._pendingClimateOpt !== null && this._activeSheet) {
+      const ent = this._entity;
+      const current =
+        this._activeSheet === 'mode'
+          ? String(ent?.state ?? '')
+          : this._activeSheet === 'preset'
+            ? String(ent?.attributes.preset_mode ?? '')
+            : this._activeSheet === 'fan'
+              ? String(ent?.attributes.fan_mode ?? '')
+              : String(ent?.attributes.swing_mode ?? '');
+      if (current.toLowerCase() === this._pendingClimateOpt.toLowerCase()) {
+        this._clearPendingClimateOpt();
+        window.setTimeout(() => this._closeActiveSheet(), 120);
+      }
+    }
+
     const art = this._entityPictureUrl;
     if (art !== this._lastArtUrl) {
       this._lastArtUrl = art;

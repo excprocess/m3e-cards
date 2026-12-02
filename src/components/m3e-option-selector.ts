@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import './m3e-loading-indicator';
 
 export type M3EOptionSelectorVariant = 'standard' | 'climate';
 
@@ -120,6 +121,8 @@ function resolveClimateToneClass(modeRaw: string): string {
 export class M3EOptionSelector extends LitElement {
   @property({ attribute: false }) public options: M3EOptionItem[] = [];
   @property({ type: String }) public selectedValue = '';
+  /** Option value currently awaiting Home Assistant confirmation (renders M3E loading indicator) */
+  @property({ type: String }) public pendingValue = '';
   @property({ type: String }) public variant: M3EOptionSelectorVariant = 'standard';
   @property({ type: String }) public sheetTitle = '';
   @property({ type: Boolean }) public showHandle = true;
@@ -178,6 +181,11 @@ export class M3EOptionSelector extends LitElement {
       <div class="opt-list" role="radiogroup" aria-label=${this.sheetTitle || this.ariaLabel}>
         ${this.options.map((item) => {
           const selected = this._isSelected(item.value);
+          const isPending =
+            Boolean(this.pendingValue) &&
+            (this.caseInsensitive
+              ? item.value.trim().toLowerCase() === this.pendingValue.trim().toLowerCase()
+              : item.value === this.pendingValue);
           const hvacKey = item.hvacMode ?? item.value;
           const toneCls = isClimate && selected ? resolveClimateToneClass(hvacKey) : '';
           const leadingIcon = isClimate ? renderClimateModeIcon(hvacKey) : item.icon ?? nothing;
@@ -185,7 +193,7 @@ export class M3EOptionSelector extends LitElement {
           return html`
             <button
               type="button"
-              class="opt-row ${isClimate ? 'is-climate' : 'is-standard'} ${selected ? 'is-selected' : ''} ${toneCls}"
+              class="opt-row ${isClimate ? 'is-climate' : 'is-standard'} ${selected ? 'is-selected' : ''} ${isPending ? 'is-pending' : ''} ${toneCls}"
               role="radio"
               aria-checked=${String(selected)}
               @click=${() => this._onSelect(item.value)}
@@ -197,17 +205,19 @@ export class M3EOptionSelector extends LitElement {
                 <span class="opt-label">${item.label}</span>
               </span>
 
-              ${isClimate
-                ? html`
-                    <span class="opt-check ${selected ? 'is-visible' : ''}" aria-hidden="true">
-                      ${CHECK_SVG}
-                    </span>
-                  `
-                : html`
-                    <span class="opt-radio ${selected ? 'is-checked' : ''}" aria-hidden="true">
-                      <span class="opt-radio-dot"></span>
-                    </span>
-                  `}
+              ${isPending
+                ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                : isClimate
+                  ? html`
+                      <span class="opt-check ${selected ? 'is-visible' : ''}" aria-hidden="true">
+                        ${CHECK_SVG}
+                      </span>
+                    `
+                  : html`
+                      <span class="opt-radio ${selected ? 'is-checked' : ''}" aria-hidden="true">
+                        <span class="opt-radio-dot"></span>
+                      </span>
+                    `}
             </button>
           `;
         })}

@@ -2,6 +2,7 @@ import { LitElement, css, html, svg, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { HassEntity, HomeAssistant } from '../types/home-assistant';
 import { buildM3BadgeTonalPalette, type BadgeColorInput } from '../utils/m3-color-harmony';
+import './m3e-loading-indicator';
 
 export type HistoryRange = 'D' | 'W' | 'M' | '3M' | 'Y';
 export type HistoryMetricKind = 'temperature' | 'humidity' | 'illuminance' | 'moisture';
@@ -1121,6 +1122,13 @@ export class M3EHistoryChart extends LitElement {
           @pointerup=${this._onAreaPointerEnd}
           @pointercancel=${this._onAreaPointerEnd}
         >
+          ${this._loading
+            ? html`
+                <div class="chart-loading-overlay" aria-hidden="true">
+                  <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
+                </div>
+              `
+            : nothing}
           <svg
             class="chart-svg"
             viewBox="0 0 ${W} ${H}"
@@ -1505,15 +1513,24 @@ export class M3EHistoryChart extends LitElement {
 
     /* 3. Clean Chart Canvas */
     .chart-area {
+      position: relative;
       width: 100%;
       height: 224px;
       touch-action: pan-y;
       cursor: pointer;
-      transition: opacity 180ms ease;
     }
 
-    .chart-area.is-loading {
-      opacity: 0.45;
+    .chart-area.is-loading .chart-svg {
+      opacity: 0.35;
+    }
+
+    .chart-loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      z-index: 2;
     }
 
     .chart-svg {
@@ -1521,6 +1538,7 @@ export class M3EHistoryChart extends LitElement {
       height: 100%;
       display: block;
       overflow: visible;
+      transition: opacity 180ms ease;
     }
 
     .y-tick-label {

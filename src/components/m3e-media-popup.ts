@@ -43,6 +43,7 @@ export class M3EMediaPopup extends LitElement {
   @state() private _open = false;
   @state() private _castSheetOpen = false;
   @state() private _castSheetClosing = false;
+  @state() private _pendingSource: string | null = null;
   @state() private _nowTick = Date.now();
   @state() private _scrubbing = false;
   @state() private _scrubPct: number | null = null;
@@ -58,6 +59,7 @@ export class M3EMediaPopup extends LitElement {
   private _tickTimer: number | null = null;
   private _volPendingTimer: number | null = null;
   private _castSheetCloseTimer: number | null = null;
+  private _pendingSourceTimer: number | null = null;
   private _lastVolSentAt = 0;
   private _lastArtworkUrl = '';
   private _lastTrackKey = '';
@@ -70,6 +72,14 @@ export class M3EMediaPopup extends LitElement {
       window.clearTimeout(this._castSheetCloseTimer);
       this._castSheetCloseTimer = null;
     }
+  }
+
+  private _clearPendingSource(): void {
+    if (this._pendingSourceTimer !== null) {
+      window.clearTimeout(this._pendingSourceTimer);
+      this._pendingSourceTimer = null;
+    }
+    this._pendingSource = null;
   }
 
   private _openCastSheet(): void {
@@ -148,6 +158,7 @@ export class M3EMediaPopup extends LitElement {
   public close(): void {
     this._stopTicker();
     this._clearCastCloseTimer();
+    this._clearPendingSource();
     clearSubSheet(this._castSheetToken);
     this._castSheetToken = null;
     this._castSheetClosing = false;
@@ -160,6 +171,7 @@ export class M3EMediaPopup extends LitElement {
   public forceClose(): void {
     this._stopTicker();
     this._clearCastCloseTimer();
+    this._clearPendingSource();
     clearSubSheet(this._castSheetToken);
     this._castSheetToken = null;
     this._castSheetClosing = false;
@@ -186,6 +198,9 @@ export class M3EMediaPopup extends LitElement {
       this._pending.sync('shuffle', String(Boolean(entity.attributes.shuffle)));
       this._pending.sync('repeat', String(entity.attributes.repeat ?? 'off'));
       this._pending.sync('source', String(entity.attributes.source ?? ''));
+      if (this._pendingSource !== null && String(entity.attributes.source ?? '') === this._pendingSource) {
+        this._clearPendingSource();
+      }
     }
     const isPlaying = this._open && entity?.state === 'playing';
     if (isPlaying && this._duration > 0 && !this._scrubbing) {
@@ -413,6 +428,15 @@ export class M3EMediaPopup extends LitElement {
   }
 
   private _selectSource(source: string): void {
+    const current = String(this._entity?.attributes.source ?? '');
+    if (source !== current) {
+      this._clearPendingSource();
+      this._pendingSource = source;
+      this._pendingSourceTimer = window.setTimeout(() => {
+        this._pendingSourceTimer = null;
+        this._pendingSource = null;
+      }, 6000);
+    }
     this._call('select_source', { source });
   }
 
@@ -910,6 +934,7 @@ export class M3EMediaPopup extends LitElement {
                                   .caseInsensitive=${false}
                                   .options=${sourceList.map((src) => ({ value: src, label: src }))}
                                   .selectedValue=${currentSource}
+                                  .pendingValue=${this._pendingSource ?? ''}
                                   @m3e-select=${(e: CustomEvent<{ value: string }>) =>
                                     this._selectSource(e.detail.value)}
                                 ></m3e-option-selector>
