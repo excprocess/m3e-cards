@@ -8,6 +8,8 @@ import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { PendingActionController, PENDING_PROP } from '../utils/pending-action';
 import { getLocale } from '../utils/i18n';
 import '../components/m3e-loading-indicator';
+import '../components/m3e-clock-picker';
+import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
 import '../editors/m3e-alarm-card-editor';
 
 interface ResolvedAlarm {
@@ -192,8 +194,6 @@ export class M3EAlarmCard extends LitElement {
   private _dragMoved = false;
   private _dragStartX = 0;
   private _dragScrollLeft = 0;
-  private _dialDragging = false;
-
   public setConfig(config: M3EAlarmCardConfig): void {
     if (!config) {
       throw new Error('m3e-alarm-card: invalid configuration');
@@ -521,53 +521,6 @@ export class M3EAlarmCard extends LitElement {
   }
 
   /* =========================================================================
-     M3 24H CLOCK DIAL INTERACTION
-     ========================================================================= */
-  private _updateDialFromPointer(e: PointerEvent, dialEl: HTMLElement, finalize: boolean): void {
-    const rect = dialEl.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = e.clientX - cx;
-    const dy = e.clientY - cy;
-    let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
-    if (deg < 0) deg += 360;
-    const dist = Math.hypot(dx, dy);
-
-    if (this._dialMode === 'h') {
-      const h12 = Math.round(deg / 30) % 12;
-      const isInner = dist < rect.width * 0.32;
-      this._createHour = isInner ? (h12 === 0 ? 0 : h12 + 12) : h12 === 0 ? 12 : h12;
-      if (finalize) {
-        window.setTimeout(() => {
-          this._dialMode = 'm';
-        }, 200);
-      }
-    } else {
-      this._createMinute = Math.round(deg / 6) % 60;
-    }
-  }
-
-  private _onDialDown = (e: PointerEvent): void => {
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    this._dialDragging = true;
-    this._updateDialFromPointer(e, el, false);
-  };
-
-  private _onDialMove = (e: PointerEvent): void => {
-    if (!this._dialDragging) return;
-    this._updateDialFromPointer(e, e.currentTarget as HTMLElement, false);
-  };
-
-  private _onDialUp = (e: PointerEvent): void => {
-    if (!this._dialDragging) return;
-    const el = e.currentTarget as HTMLElement;
-    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    this._dialDragging = false;
-    this._updateDialFromPointer(e, el, true);
-  };
-
-  /* =========================================================================
      POPUP & CAROUSEL GESTURES
      ========================================================================= */
   private async _openPopup(
@@ -801,85 +754,19 @@ export class M3EAlarmCard extends LitElement {
   }
 
   private _renderClockDial() {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const isH = this._dialMode === 'h';
-    const isInner = this._createHour === 0 || this._createHour > 12;
-    const handDeg = isH ? (this._createHour % 12) * 30 : this._createMinute * 6;
-    const handLen = isH ? (isInner ? 62 : 94) : 94;
-
-    const ticks: Array<{ label: string; x: number; y: number; inner: boolean; active: boolean }> = [];
-    if (isH) {
-      for (let i = 0; i < 24; i++) {
-        const inner = i === 0 || i > 12;
-        const r = inner ? 62 : 94;
-        const angle = ((i % 12) / 12) * Math.PI * 2 - Math.PI / 2;
-        ticks.push({
-          label: i === 0 ? '00' : String(i),
-          x: 120 + r * Math.cos(angle),
-          y: 120 + r * Math.sin(angle),
-          inner,
-          active: i === this._createHour,
-        });
-      }
-    } else {
-      for (let i = 0; i < 60; i += 5) {
-        const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
-        ticks.push({
-          label: pad(i),
-          x: 120 + 94 * Math.cos(angle),
-          y: 120 + 94 * Math.sin(angle),
-          inner: false,
-          active: i === this._createMinute,
-        });
-      }
-    }
-
     return html`
-      <div class="dial-header-boxes">
-        <button
-          type="button"
-          class="dial-box ${isH ? 'is-selected' : ''}"
-          @click=${() => {
-            this._dialMode = 'h';
-          }}
-        >
-          ${pad(this._createHour)}
-        </button>
-        <span class="dial-sep">:</span>
-        <button
-          type="button"
-          class="dial-box ${!isH ? 'is-selected' : ''}"
-          @click=${() => {
-            this._dialMode = 'm';
-          }}
-        >
-          ${pad(this._createMinute)}
-        </button>
-      </div>
-
-      <div
-        class="dial-face"
-        @pointerdown=${this._onDialDown}
-        @pointermove=${this._onDialMove}
-        @pointerup=${this._onDialUp}
-        @pointercancel=${this._onDialUp}
-      >
-        <div class="dial-center-dot"></div>
-        <div
-          class="dial-hand"
-          style="height: ${handLen}px; transform: translate(-50%, -100%) rotate(${handDeg}deg);"
-        ></div>
-        ${ticks.map(
-          (t) => html`
-            <span
-              class="dial-tick ${t.inner ? 'is-inner' : ''} ${t.active ? 'is-active' : ''}"
-              style="left: ${t.x.toFixed(1)}px; top: ${t.y.toFixed(1)}px;"
-            >
-              ${t.label}
-            </span>
-          `,
-        )}
-      </div>
+      <m3e-clock-picker
+        .hour=${this._createHour}
+        .minute=${this._createMinute}
+        .mode=${this._dialMode}
+        @time-changed=${(e: CustomEvent<ClockPickerChangeDetail>) => {
+          this._createHour = e.detail.hour;
+          this._createMinute = e.detail.minute;
+        }}
+        @mode-changed=${(e: CustomEvent<{ mode: ClockDialMode }>) => {
+          this._dialMode = e.detail.mode;
+        }}
+      ></m3e-clock-picker>
     `;
   }
 
@@ -1526,120 +1413,6 @@ export class M3EAlarmCard extends LitElement {
 
       .header-spacer {
         width: 42px;
-      }
-
-      /* M3 24h Clock Dial */
-      .dial-header-boxes {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-      }
-
-      .dial-box {
-        width: 92px;
-        height: 70px;
-        border: 0;
-        border-radius: 18px;
-        background: var(--md-sys-color-surface-container-high);
-        color: var(--md-sys-color-on-surface);
-        font-family: inherit;
-        font-size: 42px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        cursor: pointer;
-        transition:
-          background-color 180ms ease,
-          color 180ms ease,
-          transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .dial-box.is-selected {
-        background: var(--md-sys-color-primary-container);
-        color: var(--md-sys-color-on-primary-container);
-        transform: scale(1.03);
-      }
-
-      .dial-sep {
-        font-size: 36px;
-        font-weight: 600;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .dial-face {
-        position: relative;
-        width: 240px;
-        height: 240px;
-        margin: 0 auto;
-        border-radius: 120px;
-        background: var(--md-sys-color-surface-container-high);
-        touch-action: none;
-        user-select: none;
-        cursor: pointer;
-      }
-
-      .dial-center-dot {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 8px;
-        height: 8px;
-        border-radius: 4px;
-        background: var(--md-sys-color-primary);
-        transform: translate(-50%, -50%);
-        z-index: 2;
-      }
-
-      .dial-hand {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 2px;
-        background: var(--md-sys-color-primary);
-        transform-origin: bottom center;
-        transition:
-          transform 260ms cubic-bezier(0.05, 0.7, 0.1, 1),
-          height 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
-        z-index: 1;
-      }
-
-      .dial-hand::before {
-        content: '';
-        position: absolute;
-        top: -19px;
-        left: 50%;
-        width: 38px;
-        height: 38px;
-        border-radius: 19px;
-        background: var(--md-sys-color-primary);
-        transform: translateX(-50%);
-      }
-
-      .dial-tick {
-        position: absolute;
-        width: 34px;
-        height: 34px;
-        border-radius: 17px;
-        display: grid;
-        place-items: center;
-        font-size: 14px;
-        font-weight: 500;
-        font-variant-numeric: tabular-nums;
-        color: var(--md-sys-color-on-surface);
-        transform: translate(-50%, -50%);
-        z-index: 3;
-        pointer-events: none;
-        transition: color 160ms ease;
-      }
-
-      .dial-tick.is-inner {
-        font-size: 11.5px;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .dial-tick.is-active {
-        color: var(--md-sys-color-on-primary);
-        font-weight: 700;
       }
 
       /* Native M3E Tonal Settings Stack (zero harsh borders) */
