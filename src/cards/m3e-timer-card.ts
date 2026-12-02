@@ -1,8 +1,10 @@
 import { LitElement, html, css, nothing, PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import type { HassEntity, HomeAssistant, M3ETimerCardConfig } from '../types/home-assistant';
-import { m3eBaseStyles } from '../styles/m3e-tokens';
+import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
+import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { PendingActionController, PENDING_PROP } from '../utils/pending-action';
 import { getLocale } from '../utils/i18n';
 import '../components/m3e-loading-indicator';
@@ -12,18 +14,29 @@ export type TimerSourceKind = 'ha_timer' | 'voice_assist' | 'alexa' | 'google_ho
 
 interface ResolvedTimer {
   id: string;
+  rawTimerId?: string;
   entityId: string;
   source: TimerSourceKind;
-  /** Assigned timer label (e.g. Alexa timerLabel, Google Home label, Assist name) */
   timerName?: string;
-  /** Device or entity friendly name */
   deviceName: string;
   state: 'active' | 'paused' | 'ringing' | 'idle' | 'unavailable';
   durationSec: number;
   remainingSec: number;
   finishesAtMs: number | null;
   nativeControllable: boolean;
+  canDeleteNative: boolean;
 }
+
+const TIMER_ICONS = [
+  'mdi:timer-outline',
+  'mdi:pasta',
+  'mdi:tea-outline',
+  'mdi:stove',
+  'mdi:washing-machine',
+  'mdi:dumbbell',
+  'mdi:meditation',
+  'mdi:sprout-outline',
+];
 
 function parseHmsToSeconds(val?: unknown): number {
   if (typeof val === 'number' && Number.isFinite(val)) {
@@ -39,6 +52,15 @@ function parseHmsToSeconds(val?: unknown): number {
   if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
   if (parts.length === 2) return parts[0] * 60 + parts[1];
   return parts[0] || 0;
+}
+
+function secondsToHms(totalSec: number): string {
+  const clamped = Math.max(0, Math.round(totalSec));
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  const s = clamped % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
 function formatSeconds(totalSec: number): string {
@@ -67,9 +89,7 @@ function parseEpochMs(val: unknown): number | null {
 
 function cleanDeviceLabel(entity: HassEntity): string {
   const raw = String(entity.attributes.friendly_name || entity.entity_id);
-  return raw
-    .replace(/\s*(next timer|timers|timer|prossimo timer)\s*$/i, '')
-    .trim() || raw;
+  return raw.replace(/\s*(next timer|timers|timer|prossimo timer)\s*$/i, '').trim() || raw;
 }
 
 function isAlexaTimerEntity(entity: HassEntity): boolean {
@@ -98,7 +118,10 @@ function isVoiceAssistTimerEntity(entity: HassEntity): boolean {
   const id = entity.entity_id.toLowerCase();
   const attrs = entity.attributes;
   if (Array.isArray(attrs.active_timers)) return true;
-  if (id.startsWith('assist_satellite.') && (attrs.timers !== undefined || attrs.finishes_at !== undefined)) {
+  if (
+    id.startsWith('assist_satellite.') &&
+    (attrs.timers !== undefined || attrs.finishes_at !== undefined)
+  ) {
     return true;
   }
   if (
@@ -115,15 +138,36 @@ function isVoiceAssistTimerEntity(entity: HassEntity): boolean {
 export class M3eTimerCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3ETimerCardConfig;
-  @state() private _pressed = false;
+  @state() private _pressedId: string | null = null;
   @state() private _nowMs = Date.now();
   @state() private _ringingIds: Record<string, number> = {};
-  @state() private _selectedTimerId: string | null = null;
+
+  // M3E Native Timer Popup state
+  @state() private _popupOpen = false;
+  @state() private _isClosing = false;
+  @state() private _popupMode: 'edit' | 'create' = 'edit';
+  @state() private _popupTimer: ResolvedTimer | null = null;
+  @state() private _editName = '';
+  @state() private _editIcon = 'mdi:timer-outline';
+  @state() private _editRestore = true;
+  @state() private _editHours = 0;
+  @state() private _editMinutes = 10;
+  @state() private _editSeconds = 0;
+  @state() private _durationDirty = false;
+  @state() private _saving = false;
+
+  @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
+  @query('.timer-carousel') private _trackEl?: HTMLDivElement;
 
   private readonly _pending = new PendingActionController(this);
   private _tickTimer?: number;
   private _ringCleanTimer?: number;
   private _prevStates = new Map<string, { state: string; finishesAtMs: number | null }>();
+  private _dragActive = false;
+  private _dragMoved = false;
+  private _dragStartX = 0;
+  private _dragScrollLeft = 0;
 
   public setConfig(config: M3ETimerCardConfig): void {
     if (!config) {
@@ -133,7 +177,7 @@ export class M3eTimerCard extends LitElement {
       config.entity?.trim() || (Array.isArray(config.entities) && config.entities.length > 0),
     );
     this._config = {
-      tap_action: 'more-info',
+      tap_action: 'popup',
       auto_detect: config.auto_detect ?? !hasExplicitEntity,
       include_ha_timers: config.include_ha_timers !== false,
       include_voice_assist: config.include_voice_assist !== false,
@@ -149,7 +193,7 @@ export class M3eTimerCard extends LitElement {
 
   public getGridOptions() {
     return {
-      columns: 6,
+      columns: 12,
       min_columns: 6,
       rows: 'auto' as const,
       min_rows: 3,
@@ -169,7 +213,7 @@ export class M3eTimerCard extends LitElement {
       type: 'custom:m3e-timer-card',
       entity: timerEntity,
       auto_detect: !timerEntity,
-      tap_action: 'more-info',
+      tap_action: 'popup',
     };
   }
 
@@ -189,6 +233,10 @@ export class M3eTimerCard extends LitElement {
       window.clearTimeout(this._ringCleanTimer);
       this._ringCleanTimer = undefined;
     }
+    forceCloseDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._isClosing = false;
+    });
   }
 
   private _collectWatchedEntityIds(hass: HomeAssistant): string[] {
@@ -217,28 +265,37 @@ export class M3eTimerCard extends LitElement {
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (
       changedProps.has('_config') ||
-      changedProps.has('_pressed') ||
+      changedProps.has('_pressedId') ||
       changedProps.has('_nowMs') ||
       changedProps.has('_ringingIds') ||
-      changedProps.has('_selectedTimerId') ||
+      changedProps.has('_popupOpen') ||
+      changedProps.has('_isClosing') ||
+      changedProps.has('_popupMode') ||
+      changedProps.has('_popupTimer') ||
+      changedProps.has('_editName') ||
+      changedProps.has('_editIcon') ||
+      changedProps.has('_editRestore') ||
+      changedProps.has('_editHours') ||
+      changedProps.has('_editMinutes') ||
+      changedProps.has('_editSeconds') ||
+      changedProps.has('_durationDirty') ||
+      changedProps.has('_saving') ||
       changedProps.has(PENDING_PROP)
     ) {
       return true;
     }
-    if (changedProps.has('hass') && this._config && this.hass) {
+    if (changedProps.has('hass') && this._config && this.hass && !this._isClosing) {
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (!oldHass) return true;
       if (oldHass.language !== this.hass.language) return true;
       const watched = this._collectWatchedEntityIds(this.hass);
       for (const id of watched) {
-        if (oldHass.states[id] !== this.hass.states[id]) {
-          return true;
-        }
+        if (oldHass.states[id] !== this.hass.states[id]) return true;
       }
       if (this._config.auto_detect) {
-        const oldCount = Object.keys(oldHass.states).length;
-        const newCount = Object.keys(this.hass.states).length;
-        if (oldCount !== newCount) return true;
+        if (Object.keys(oldHass.states).length !== Object.keys(this.hass.states).length) {
+          return true;
+        }
       }
     }
     return false;
@@ -249,7 +306,7 @@ export class M3eTimerCard extends LitElement {
     if (changedProps.has('hass') || changedProps.has('_config')) {
       const timers = this._resolveAllTimers();
       for (const t of timers) {
-        this._pending.sync(`primary:${t.entityId}`, t.state);
+        this._pending.sync(`primary:${t.id}`, t.state);
         const prev = this._prevStates.get(t.id);
         if (
           prev &&
@@ -261,6 +318,10 @@ export class M3eTimerCard extends LitElement {
           this._triggerRinging(t.id);
         }
         this._prevStates.set(t.id, { state: t.state, finishesAtMs: t.finishesAtMs });
+      }
+      if (this._popupOpen && this._popupTimer) {
+        const refreshed = timers.find((t) => t.id === this._popupTimer!.id);
+        if (refreshed) this._popupTimer = refreshed;
       }
       this._syncTicker();
     }
@@ -346,6 +407,7 @@ export class M3eTimerCard extends LitElement {
           remainingSec: durationSec,
           finishesAtMs: null,
           nativeControllable: true,
+          canDeleteNative: false,
         }];
       }
 
@@ -365,6 +427,7 @@ export class M3eTimerCard extends LitElement {
           remainingSec: rem,
           finishesAtMs,
           nativeControllable: true,
+          canDeleteNative: false,
         }];
       }
 
@@ -380,6 +443,7 @@ export class M3eTimerCard extends LitElement {
           remainingSec: rem,
           finishesAtMs: null,
           nativeControllable: true,
+          canDeleteNative: false,
         }];
       }
 
@@ -393,10 +457,11 @@ export class M3eTimerCard extends LitElement {
         remainingSec: this._isRingingId(id) ? 0 : durationSec,
         finishesAtMs: null,
         nativeControllable: true,
+        canDeleteNative: false,
       }];
     }
 
-    // 2. Alexa Media Player (`sorted_active` JSON/array or next_timer timestamp)
+    // 2. Alexa Media Player (`sorted_active` — AMP has NO native timer cancel)
     if (isAlexaTimerEntity(entity)) {
       const out: ResolvedTimer[] = [];
       let rawList: unknown = attrs.sorted_active;
@@ -424,15 +489,17 @@ export class M3eTimerCard extends LitElement {
 
           const triggerMs = parseEpochMs(obj.triggerTime);
           const origDurSec = Math.max(1, Math.round(Number(obj.originalDurationInMillis || 0) / 1000));
-          const timerLabel = typeof obj.timerLabel === 'string' && obj.timerLabel.trim()
-            ? obj.timerLabel.trim()
-            : undefined;
+          const timerLabel =
+            typeof obj.timerLabel === 'string' && obj.timerLabel.trim()
+              ? obj.timerLabel.trim()
+              : undefined;
           const id = `alexa:${entity.entity_id}:${rawId}`;
 
           if (status === 'PAUSED') {
             const remSec = Math.max(0, Math.round(Number(obj.remainingTime || 0) / 1000));
             out.push({
               id,
+              rawTimerId: rawId || undefined,
               entityId: entity.entity_id,
               source: 'alexa',
               timerName: timerLabel,
@@ -442,12 +509,14 @@ export class M3eTimerCard extends LitElement {
               remainingSec: remSec,
               finishesAtMs: null,
               nativeControllable: false,
+              canDeleteNative: false,
             });
           } else if (triggerMs !== null) {
             const remSec = Math.max(0, (triggerMs - nowMs) / 1000);
             const ringing = remSec <= 0 || this._isRingingId(id);
             out.push({
               id,
+              rawTimerId: rawId || undefined,
               entityId: entity.entity_id,
               source: 'alexa',
               timerName: timerLabel,
@@ -457,18 +526,17 @@ export class M3eTimerCard extends LitElement {
               remainingSec: ringing ? 0 : remSec,
               finishesAtMs: triggerMs,
               nativeControllable: false,
+              canDeleteNative: false,
             });
           }
         }
       }
-      // Fallback: entity.state is a future ISO timestamp
       if (out.length === 0) {
         const stateMs = parseEpochMs(entity.state);
         if (stateMs !== null && stateMs > nowMs - 15_000) {
           const remSec = Math.max(0, (stateMs - nowMs) / 1000);
-          const id = `alexa:${entity.entity_id}:state`;
           out.push({
-            id,
+            id: `alexa:${entity.entity_id}:state`,
             entityId: entity.entity_id,
             source: 'alexa',
             deviceName,
@@ -477,13 +545,14 @@ export class M3eTimerCard extends LitElement {
             remainingSec: remSec,
             finishesAtMs: stateMs,
             nativeControllable: false,
+            canDeleteNative: false,
           });
         }
       }
       return out;
     }
 
-    // 3. Google Home (`leikoilja/ha-google-home` `attributes.timers`)
+    // 3. Google Home (`ha-google-home` — exposes native `google_home.delete_timer` with `timer_id`!)
     if (isGoogleHomeTimerEntity(entity)) {
       const out: ResolvedTimer[] = [];
       const list = Array.isArray(attrs.timers) ? (attrs.timers as Array<Record<string, unknown>>) : [];
@@ -497,11 +566,16 @@ export class M3eTimerCard extends LitElement {
         const durSec = Math.max(1, parseHmsToSeconds(item.duration));
         const label =
           typeof item.label === 'string' && item.label.trim() ? item.label.trim() : undefined;
-        const id = `ghome:${entity.entity_id}:${String(item.timer_id ?? fireMs ?? out.length)}`;
+        const rawTimerId =
+          typeof item.timer_id === 'string' && item.timer_id.trim()
+            ? item.timer_id.trim()
+            : undefined;
+        const id = `ghome:${entity.entity_id}:${rawTimerId ?? String(fireMs ?? out.length)}`;
 
         if (st === 'ringing' || this._isRingingId(id)) {
           out.push({
             id,
+            rawTimerId,
             entityId: entity.entity_id,
             source: 'google_home',
             timerName: label,
@@ -511,11 +585,13 @@ export class M3eTimerCard extends LitElement {
             remainingSec: 0,
             finishesAtMs: fireMs,
             nativeControllable: false,
+            canDeleteNative: Boolean(rawTimerId),
           });
         } else if (st === 'paused') {
           const rem = parseHmsToSeconds(item.remaining ?? item.duration);
           out.push({
             id,
+            rawTimerId,
             entityId: entity.entity_id,
             source: 'google_home',
             timerName: label,
@@ -525,11 +601,13 @@ export class M3eTimerCard extends LitElement {
             remainingSec: rem,
             finishesAtMs: null,
             nativeControllable: false,
+            canDeleteNative: Boolean(rawTimerId),
           });
         } else if (fireMs !== null) {
           const rem = Math.max(0, (fireMs - nowMs) / 1000);
           out.push({
             id,
+            rawTimerId,
             entityId: entity.entity_id,
             source: 'google_home',
             timerName: label,
@@ -539,6 +617,7 @@ export class M3eTimerCard extends LitElement {
             remainingSec: rem,
             finishesAtMs: fireMs,
             nativeControllable: false,
+            canDeleteNative: Boolean(rawTimerId),
           });
         }
       }
@@ -566,8 +645,10 @@ export class M3eTimerCard extends LitElement {
           (typeof item.name === 'string' && item.name.trim()) ||
           (typeof item.label === 'string' && item.label.trim()) ||
           undefined;
-        const id = `assist:${entity.entity_id}:${String(item.id ?? finishesMs ?? out.length)}`;
-        const isPaused = item.is_active === false || String(item.status ?? '').toLowerCase() === 'paused';
+        const rawId = typeof item.id === 'string' ? item.id : undefined;
+        const id = `assist:${entity.entity_id}:${rawId ?? String(finishesMs ?? out.length)}`;
+        const isPaused =
+          item.is_active === false || String(item.status ?? '').toLowerCase() === 'paused';
         const remSec = isPaused
           ? parseHmsToSeconds(item.seconds_left ?? item.remaining)
           : finishesMs !== null
@@ -575,6 +656,7 @@ export class M3eTimerCard extends LitElement {
             : 0;
         out.push({
           id,
+          rawTimerId: rawId,
           entityId: entity.entity_id,
           source: 'voice_assist',
           timerName: name,
@@ -584,6 +666,7 @@ export class M3eTimerCard extends LitElement {
           remainingSec: remSec,
           finishesAtMs: isPaused ? null : finishesMs,
           nativeControllable: false,
+          canDeleteNative: false,
         });
       }
       if (out.length === 0) {
@@ -595,9 +678,8 @@ export class M3eTimerCard extends LitElement {
             (typeof attrs.timer_name === 'string' && attrs.timer_name.trim()) ||
             (typeof attrs.name === 'string' && attrs.name.trim()) ||
             undefined;
-          const id = `assist:${entity.entity_id}:single`;
           out.push({
-            id,
+            id: `assist:${entity.entity_id}:single`,
             entityId: entity.entity_id,
             source: 'voice_assist',
             timerName: name,
@@ -607,6 +689,7 @@ export class M3eTimerCard extends LitElement {
             remainingSec: remSec,
             finishesAtMs: finishesMs,
             nativeControllable: false,
+            canDeleteNative: false,
           });
         }
       }
@@ -624,15 +707,21 @@ export class M3eTimerCard extends LitElement {
     for (const id of watched) {
       const ent = this.hass.states[id];
       if (!ent) continue;
-      const parsed = this._parseEntityTimers(ent);
-      all.push(...parsed);
+      all.push(...this._parseEntityTimers(ent));
     }
 
-    // Priority sort: ringing -> active (soonest first) -> paused -> idle -> unavailable
+    // In auto_detect mode with no explicit entity, filter out idle HA timers if there are active ones
+    const hasExplicit = Boolean(
+      this._config.entity?.trim() || (this._config.entities && this._config.entities.length > 0),
+    );
+    const activeOnly = all.filter((t) => t.state === 'ringing' || t.state === 'active' || t.state === 'paused');
+    const displayList =
+      this._config.auto_detect && !hasExplicit && activeOnly.length > 0 ? activeOnly : all;
+
     const rank = (s: ResolvedTimer['state']) =>
       s === 'ringing' ? 0 : s === 'active' ? 1 : s === 'paused' ? 2 : s === 'idle' ? 3 : 4;
 
-    all.sort((a, b) => {
+    displayList.sort((a, b) => {
       const rDiff = rank(a.state) - rank(b.state);
       if (rDiff !== 0) return rDiff;
       if (a.state === 'active' && b.state === 'active') {
@@ -641,9 +730,12 @@ export class M3eTimerCard extends LitElement {
       return 0;
     });
 
-    return all;
+    return displayList;
   }
 
+  /* =========================================================================
+     ACTIONS (HA Native, Google Home delete_timer, Custom Action for AMP)
+     ========================================================================= */
   private _hasCustomAction(): boolean {
     return Boolean(
       this._config?.custom_action_entity?.trim() || this._config?.custom_action_service?.trim(),
@@ -654,6 +746,7 @@ export class M3eTimerCard extends LitElement {
     if (typeof obj === 'string') {
       return obj
         .replace(/\{\{entity_id\}\}/g, timer?.entityId ?? this._config?.entity ?? '')
+        .replace(/\{\{timer_id\}\}/g, timer?.rawTimerId ?? '')
         .replace(/\{\{timer_name\}\}/g, timer?.timerName ?? timer?.deviceName ?? '')
         .replace(/\{\{device_name\}\}/g, timer?.deviceName ?? '');
     }
@@ -670,7 +763,8 @@ export class M3eTimerCard extends LitElement {
 
   private async _executeCustomAction(timer: ResolvedTimer | null): Promise<void> {
     if (!this.hass || !this._config) return;
-    this._pending.triggerStateless('custom', 1000);
+    const key = timer ? `primary:${timer.id}` : 'custom';
+    this._pending.triggerStateless(key, 1000);
     try {
       const svcRaw = this._config.custom_action_service?.trim();
       const targetEnt = this._config.custom_action_entity?.trim();
@@ -695,66 +789,37 @@ export class M3eTimerCard extends LitElement {
         }
       }
     } finally {
-      this._pending.clear('custom');
+      this._pending.clear(key);
     }
   }
 
-  private _handlePointerDown = (e: PointerEvent): void => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('button, [role="button"]')) return;
-    this._pressed = true;
-  };
-
-  private _handlePointerRelease = (): void => {
-    if (this._pressed) this._pressed = false;
-  };
-
-  private _handleCardClick = (e: MouseEvent, activeTimer: ResolvedTimer | null): void => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('button, [role="button"]')) return;
-    if (!this._config || !this.hass) return;
-
-    const action = this._config.tap_action ?? 'more-info';
-    if (action === 'none') return;
-
-    if (action === 'toggle') {
-      void this._handlePrimaryAction(e, activeTimer);
-      return;
-    }
-
-    const targetEntityId = activeTimer?.entityId || this._config.entity;
-    if (!targetEntityId) return;
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        bubbles: true,
-        composed: true,
-        detail: { entityId: targetEntityId },
-      }),
-    );
-  };
-
-  private _handlePrimaryAction = async (
-    e: Event,
-    timer: ResolvedTimer | null,
-  ): Promise<void> => {
+  private async _handlePrimaryAction(e: Event, timer: ResolvedTimer): Promise<void> {
     e.stopPropagation();
-    if (!this.hass || !this._config || !timer) return;
+    if (!this.hass) return;
 
-    if (timer.state === 'ringing' && !this._hasCustomAction() && !timer.nativeControllable) {
-      const next = { ...this._ringingIds };
-      delete next[timer.id];
-      this._ringingIds = next;
+    // 1. Google Home native timer deletion via `google_home.delete_timer` + `timer_id`
+    if (timer.source === 'google_home' && timer.canDeleteNative && timer.rawTimerId) {
+      this._pending.triggerStateless(`primary:${timer.id}`, 1200);
+      await this.hass.callService('google_home', 'delete_timer', {
+        entity_id: timer.entityId,
+        timer_id: timer.rawTimerId,
+      });
       return;
     }
 
-    // For Alexa / Google Home / Voice Assist (or explicit custom action override)
-    if (!timer.nativeControllable || this._hasCustomAction()) {
+    // 2. Non-native (Alexa / Voice Assist): use Custom Action if configured
+    if (!timer.nativeControllable) {
       if (this._hasCustomAction()) {
         await this._executeCustomAction(timer);
+      } else if (timer.state === 'ringing') {
+        const next = { ...this._ringingIds };
+        delete next[timer.id];
+        this._ringingIds = next;
       }
       return;
     }
 
+    // 3. Native Home Assistant `timer.*`
     if (this._isRingingId(timer.id)) {
       const next = { ...this._ringingIds };
       delete next[timer.id];
@@ -762,13 +827,286 @@ export class M3eTimerCard extends LitElement {
       return;
     }
 
-    this._pending.start(`primary:${timer.entityId}`, timer.state);
+    this._pending.start(`primary:${timer.id}`, timer.state);
     if (timer.state === 'active') {
       await this.hass.callService('timer', 'cancel', { entity_id: timer.entityId });
     } else {
       await this.hass.callService('timer', 'start', { entity_id: timer.entityId });
     }
+  }
+
+  /* =========================================================================
+     POPUP (Create / Edit Native Home Assistant Timer)
+     ========================================================================= */
+  private _seedPopup(mode: 'edit' | 'create', timer?: ResolvedTimer | null): void {
+    this._popupMode = mode;
+    this._popupTimer = timer ?? null;
+    this._durationDirty = false;
+    if (mode === 'create' || !timer) {
+      this._editName = '';
+      this._editIcon = 'mdi:timer-outline';
+      this._editRestore = true;
+      this._editHours = 0;
+      this._editMinutes = 10;
+      this._editSeconds = 0;
+      return;
+    }
+    const ent = this.hass?.states[timer.entityId];
+    const baseSec =
+      timer.state === 'active' || timer.state === 'paused'
+        ? Math.ceil(timer.remainingSec)
+        : Math.ceil(timer.durationSec);
+    this._editName = timer.timerName || timer.deviceName || '';
+    this._editIcon =
+      (ent?.attributes.icon as string | undefined) || 'mdi:timer-outline';
+    this._editRestore = (ent?.attributes.restore as boolean | undefined) ?? true;
+    this._editHours = Math.floor(baseSec / 3600);
+    this._editMinutes = Math.floor((baseSec % 3600) / 60);
+    this._editSeconds = baseSec % 60;
+  }
+
+  private async _openPopup(
+    mode: 'edit' | 'create',
+    timer?: ResolvedTimer | null,
+    originRect?: DOMRect,
+  ): Promise<void> {
+    if (this._popupOpen && this._dialogEl?.open) {
+      try {
+        if (this._dialogEl.matches(':modal')) return;
+      } catch {
+        // ignore
+      }
+      this._popupOpen = false;
+    }
+    this._seedPopup(mode, timer);
+    this._popupOpen = true;
+    this._isClosing = false;
+    await this.updateComplete;
+    if (this._dialogEl) {
+      openModalDialog(this._dialogEl, this._surfaceEl ?? null, {
+        originRect,
+        onRequestClose: () => this._closePopup(),
+        onForceReset: () => {
+          this._popupOpen = false;
+          this._isClosing = false;
+        },
+      });
+    }
+  }
+
+  private _closePopup(): void {
+    if (!this._dialogEl || this._isClosing) return;
+    this._isClosing = true;
+    closeModalDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._isClosing = false;
+    });
+  }
+
+  private async _handlePopupStartPause(): Promise<void> {
+    const timer = this._popupTimer;
+    if (!this.hass || !timer || !timer.nativeControllable) return;
+    if (timer.state === 'active') {
+      this._pending.start(`popup:${timer.id}`, timer.state);
+      await this.hass.callService('timer', 'pause', { entity_id: timer.entityId });
+    } else {
+      const editedSec = this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds;
+      const data: Record<string, unknown> = { entity_id: timer.entityId };
+      if (this._durationDirty && editedSec > 0) {
+        data.duration = secondsToHms(editedSec);
+        this._durationDirty = false;
+      }
+      this._pending.start(`popup:${timer.id}`, timer.state);
+      await this.hass.callService('timer', 'start', data);
+    }
+  }
+
+  private async _handlePopupCancel(): Promise<void> {
+    const timer = this._popupTimer;
+    if (!this.hass || !timer) return;
+    this._durationDirty = false;
+    if (timer.source === 'google_home' && timer.canDeleteNative && timer.rawTimerId) {
+      await this.hass.callService('google_home', 'delete_timer', {
+        entity_id: timer.entityId,
+        timer_id: timer.rawTimerId,
+      });
+      this._closePopup();
+      return;
+    }
+    if (timer.nativeControllable) {
+      await this.hass.callService('timer', 'cancel', { entity_id: timer.entityId });
+    }
+  }
+
+  private async _adjustSeconds(deltaSec: number, absolute = false): Promise<void> {
+    const timer = this._popupTimer;
+    const current =
+      this._durationDirty || !timer
+        ? this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds
+        : timer.state === 'active' || timer.state === 'paused'
+          ? Math.ceil(timer.remainingSec)
+          : Math.ceil(timer.durationSec);
+    const next = Math.max(1, Math.min(86399, absolute ? deltaSec : current + deltaSec));
+    this._editHours = Math.floor(next / 3600);
+    this._editMinutes = Math.floor((next % 3600) / 60);
+    this._editSeconds = next % 60;
+    this._durationDirty = true;
+
+    if (
+      this._popupMode === 'edit' &&
+      this.hass &&
+      timer?.nativeControllable &&
+      timer.state === 'active'
+    ) {
+      await this.hass.callService('timer', 'start', {
+        entity_id: timer.entityId,
+        duration: secondsToHms(next),
+      });
+      this._durationDirty = false;
+    }
+  }
+
+  private _stepField(field: 'h' | 'm' | 's', delta: number): void {
+    let total = this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds;
+    if (field === 'h') total += delta * 3600;
+    else if (field === 'm') total += delta * 60;
+    else total += delta;
+    total = Math.max(1, Math.min(86399, total));
+    this._editHours = Math.floor(total / 3600);
+    this._editMinutes = Math.floor((total % 3600) / 60);
+    this._editSeconds = total % 60;
+    this._durationDirty = true;
+  }
+
+  private _onFieldInput(field: 'h' | 'm' | 's', raw: string): void {
+    const n = Math.max(0, Math.floor(Number(raw) || 0));
+    if (field === 'h') this._editHours = Math.min(23, n);
+    else if (field === 'm') this._editMinutes = Math.min(59, n);
+    else this._editSeconds = Math.min(59, n);
+    this._durationDirty = true;
+  }
+
+  private async _handleSaveHelper(startImmediately = false): Promise<void> {
+    if (!this.hass || this._saving) return;
+    const it = this._isItalian();
+    const totalSec = Math.max(
+      1,
+      this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds,
+    );
+    const hms = secondsToHms(totalSec);
+    const cleanName = this._editName.trim() || (it ? 'Nuovo Timer' : 'New Timer');
+
+    this._saving = true;
+    try {
+      if (this._popupMode === 'create' && this.hass.callWS) {
+        const created = await this.hass.callWS<{ id: string }>({
+          type: 'timer/create',
+          name: cleanName,
+          icon: this._editIcon,
+          duration: hms,
+          restore: this._editRestore,
+        });
+        if (created?.id) {
+          const newId = `timer.${created.id}`;
+          if (startImmediately) {
+            await this.hass.callService('timer', 'start', {
+              entity_id: newId,
+              duration: hms,
+            });
+          }
+        }
+      } else if (this._popupTimer?.nativeControllable && this.hass.callWS) {
+        const helperId = this._popupTimer.entityId.replace(/^timer\./, '');
+        await this.hass.callWS({
+          type: 'timer/update',
+          timer_id: helperId,
+          name: cleanName,
+          icon: this._editIcon,
+          duration: hms,
+          restore: this._editRestore,
+        });
+        if (this._durationDirty && this._popupTimer.state === 'active') {
+          await this.hass.callService('timer', 'start', {
+            entity_id: this._popupTimer.entityId,
+            duration: hms,
+          });
+        }
+      }
+      this._durationDirty = false;
+      this._closePopup();
+    } catch {
+      if (
+        this._popupMode === 'edit' &&
+        this._popupTimer?.nativeControllable &&
+        this._durationDirty &&
+        this._popupTimer.state === 'active'
+      ) {
+        await this.hass.callService('timer', 'start', {
+          entity_id: this._popupTimer.entityId,
+          duration: hms,
+        });
+      }
+      this._closePopup();
+    } finally {
+      this._saving = false;
+    }
+  }
+
+  /* =========================================================================
+     CAROUSEL DRAG (mirrors m3e-gallery-card)
+     ========================================================================= */
+  private _onTrackMouseDown = (e: MouseEvent): void => {
+    if (!this._trackEl || e.button !== 0) return;
+    if ((e.target as HTMLElement)?.closest('button')) return;
+    this._dragActive = true;
+    this._dragMoved = false;
+    this._dragStartX = e.pageX - this._trackEl.offsetLeft;
+    this._dragScrollLeft = this._trackEl.scrollLeft;
   };
+
+  private _onTrackMouseMove = (e: MouseEvent): void => {
+    if (!this._dragActive || !this._trackEl) return;
+    const x = e.pageX - this._trackEl.offsetLeft;
+    const walk = x - this._dragStartX;
+    if (Math.abs(walk) > 6) {
+      this._dragMoved = true;
+      e.preventDefault();
+      this._trackEl.scrollLeft = this._dragScrollLeft - walk;
+    }
+  };
+
+  private _onTrackMouseUp = (): void => {
+    this._dragActive = false;
+  };
+
+  private _handleCardClick(e: MouseEvent, timer: ResolvedTimer): void {
+    if (this._dragMoved) {
+      this._dragMoved = false;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, [role="button"]')) return;
+    if (!this._config || !this.hass) return;
+
+    const action = this._config.tap_action ?? 'popup';
+    if (action === 'none') return;
+    if (action === 'toggle') {
+      void this._handlePrimaryAction(e, timer);
+      return;
+    }
+    if (action === 'more-info' || !timer.nativeControllable) {
+      this.dispatchEvent(
+        new CustomEvent('hass-more-info', {
+          bubbles: true,
+          composed: true,
+          detail: { entityId: timer.entityId },
+        }),
+      );
+      return;
+    }
+    const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    void this._openPopup('edit', timer, rect);
+  }
 
   private _formatFinishTime(ms: number): string {
     const locale = this.hass ? getLocale(this.hass) : undefined;
@@ -786,115 +1124,95 @@ export class M3eTimerCard extends LitElement {
     return isActive ? 'mdi:timer-sand' : 'mdi:timer-outline';
   }
 
-  protected render() {
-    if (!this._config) return nothing;
+  private _renderTimerTile(timer: ResolvedTimer, isSingleFull: boolean) {
     const it = this._isItalian();
-    const allTimers = this._resolveAllTimers();
-    const activeMulti = allTimers.filter(
-      (t) => t.state === 'active' || t.state === 'ringing' || t.state === 'paused',
-    );
-
-    const selected =
-      (this._selectedTimerId && allTimers.find((t) => t.id === this._selectedTimerId)) ||
-      allTimers[0] ||
-      null;
-
-    const state = selected?.state ?? 'idle';
-    const isUnavailable = state === 'unavailable';
-    const isActive = state === 'active';
-    const isPaused = state === 'paused';
-    const isRinging = state === 'ringing';
+    const isUnavailable = timer.state === 'unavailable';
+    const isActive = timer.state === 'active';
+    const isPaused = timer.state === 'paused';
+    const isRinging = timer.state === 'ringing';
     const hasCustomAction = this._hasCustomAction();
-    const showActionBtn = Boolean(
-      selected && (selected.nativeControllable || hasCustomAction || isRinging),
-    );
+    const canAct =
+      timer.nativeControllable || timer.canDeleteNative || hasCustomAction || isRinging;
 
-    // Display assigned timer name prominently if present!
-    const title = selected?.timerName
-      ? selected.timerName
-      : this._config.name ||
-        selected?.deviceName ||
-        this._config.entity ||
-        'Timer';
+    const title = timer.timerName
+      ? timer.timerName
+      : this._config?.name && isSingleFull
+        ? this._config.name
+        : timer.deviceName;
 
     const icon =
-      this._config.icon ||
-      (selected ? this._sourceIcon(selected.source, isRinging, isActive) : 'mdi:timer-outline');
+      (isSingleFull && this._config?.icon) ||
+      this._sourceIcon(timer.source, isRinging, isActive);
 
-    const durationSec = selected?.durationSec ?? 1;
-    const remainingSec = selected?.remainingSec ?? 0;
-    const progress = !selected
-      ? 0
-      : isUnavailable || isRinging
+    const progress =
+      isUnavailable || isRinging
         ? 0
-        : state === 'idle'
+        : timer.state === 'idle'
           ? 1
-          : Math.min(1, Math.max(0, remainingSec / Math.max(1, durationSec)));
+          : Math.min(1, Math.max(0, timer.remainingSec / Math.max(1, timer.durationSec)));
 
     const radius = 47;
     const circumference = 2 * Math.PI * radius;
     const dashOffset = circumference * (1 - progress);
 
     let statusLabel = it ? 'Pronto' : 'Ready';
-    if (!selected) statusLabel = it ? 'Nessun timer' : 'No timers';
-    else if (isUnavailable) statusLabel = it ? 'Non disponibile' : 'Unavailable';
+    if (isUnavailable) statusLabel = it ? 'Offline' : 'Offline';
     else if (isRinging) statusLabel = it ? 'Scaduto' : 'Time’s up';
     else if (isActive) statusLabel = it ? 'In corso' : 'Running';
     else if (isPaused) statusLabel = it ? 'In pausa' : 'Paused';
 
-    const sourceTag =
-      selected?.timerName && selected.deviceName ? `${selected.deviceName} · ` : '';
-
+    const sourceTag = timer.timerName && timer.deviceName ? `${timer.deviceName} · ` : '';
     let footerText = '';
-    if (!selected) {
-      footerText = it
-        ? 'In ascolto su HA, Assist, Alexa e Google Home'
-        : 'Listening on HA, Assist, Alexa & Google Home';
-    } else if (isUnavailable) {
+    if (isUnavailable) {
       footerText = it ? 'Entità offline' : 'Entity offline';
     } else if (isRinging) {
       footerText = it
-        ? `${sourceTag}Durata ${formatSeconds(durationSec)} · Completato`
-        : `${sourceTag}Duration ${formatSeconds(durationSec)} · Completed`;
-    } else if (isActive && selected.finishesAtMs !== null) {
+        ? `${sourceTag}Completato`
+        : `${sourceTag}Completed`;
+    } else if (isActive && timer.finishesAtMs !== null) {
       footerText = it
-        ? `${sourceTag}Termina alle ${this._formatFinishTime(selected.finishesAtMs)} · ${formatSeconds(durationSec)}`
-        : `${sourceTag}Ends at ${this._formatFinishTime(selected.finishesAtMs)} · ${formatSeconds(durationSec)}`;
+        ? `${sourceTag}Fine ${this._formatFinishTime(timer.finishesAtMs)} · ${formatSeconds(timer.durationSec)}`
+        : `${sourceTag}Ends ${this._formatFinishTime(timer.finishesAtMs)} · ${formatSeconds(timer.durationSec)}`;
     } else if (isPaused) {
       footerText = it
-        ? `${sourceTag}In pausa · Durata ${formatSeconds(durationSec)}`
-        : `${sourceTag}Paused · Duration ${formatSeconds(durationSec)}`;
+        ? `${sourceTag}In pausa · ${formatSeconds(timer.durationSec)}`
+        : `${sourceTag}Paused · ${formatSeconds(timer.durationSec)}`;
     } else {
       footerText = it
-        ? `${sourceTag}Durata predefinita · ${formatSeconds(durationSec)}`
-        : `${sourceTag}Preset duration · ${formatSeconds(durationSec)}`;
+        ? `${sourceTag}Durata · ${formatSeconds(timer.durationSec)}`
+        : `${sourceTag}Preset · ${formatSeconds(timer.durationSec)}`;
     }
 
-    const useCustom = Boolean(selected && (!selected.nativeControllable || hasCustomAction) && hasCustomAction);
+    const useGoogleDelete = timer.source === 'google_home' && timer.canDeleteNative;
+    const useCustom = !timer.nativeControllable && !useGoogleDelete && hasCustomAction;
     const actionIcon = useCustom
-      ? this._config.custom_action_icon || 'mdi:stop-circle-outline'
-      : isRinging
-        ? 'mdi:stop'
-        : isActive
-          ? 'mdi:close'
-          : 'mdi:play';
+      ? this._config?.custom_action_icon || 'mdi:stop-circle-outline'
+      : useGoogleDelete
+        ? 'mdi:delete-outline'
+        : isRinging
+          ? 'mdi:stop'
+          : isActive
+            ? 'mdi:close'
+            : 'mdi:play';
     const actionLabel = useCustom
-      ? this._config.custom_action_label || (it ? 'Interrompi' : 'Stop')
-      : isRinging
+      ? this._config?.custom_action_label || (it ? 'Ferma' : 'Stop')
+      : useGoogleDelete
         ? it
-          ? 'Ferma'
-          : 'Stop'
-        : isActive
+          ? 'Elimina'
+          : 'Delete'
+        : isRinging
           ? it
-            ? 'Annulla'
-            : 'Cancel'
-          : it
-            ? 'Avvia'
-            : 'Start';
+            ? 'Ferma'
+            : 'Stop'
+          : isActive
+            ? it
+              ? 'Annulla'
+              : 'Cancel'
+            : it
+              ? 'Avvia'
+              : 'Start';
 
-    const isPending =
-      this._pending.isPending('custom') ||
-      (selected ? this._pending.isPending(`primary:${selected.entityId}`) : false);
+    const isPending = this._pending.isPending(`primary:${timer.id}`);
 
     const cardClasses = {
       'timer-root': true,
@@ -902,113 +1220,553 @@ export class M3eTimerCard extends LitElement {
       'is-paused': isPaused,
       'is-ringing': isRinging,
       'is-unavailable': isUnavailable,
-      'is-pressed': this._pressed,
-      'is-wide-card': Boolean(this._config.wide),
+      'is-pressed': this._pressedId === timer.id,
+      'is-wide-card': isSingleFull || Boolean(this._config?.wide),
     };
 
     return html`
-      <ha-card
-        class=${classMap(cardClasses)}
-        @pointerdown=${this._handlePointerDown}
-        @pointerup=${this._handlePointerRelease}
-        @pointerleave=${this._handlePointerRelease}
-        @pointercancel=${this._handlePointerRelease}
-        @click=${(e: MouseEvent) => this._handleCardClick(e, selected)}
-      >
-        <div class="state-layer" aria-hidden="true"></div>
+      <div class="carousel-slide ${isSingleFull ? 'is-full' : 'is-half'}">
+        <ha-card
+          class=${classMap(cardClasses)}
+          @pointerdown=${(e: PointerEvent) => {
+            if ((e.target as HTMLElement)?.closest('button')) return;
+            this._pressedId = timer.id;
+          }}
+          @pointerup=${() => {
+            this._pressedId = null;
+          }}
+          @pointerleave=${() => {
+            this._pressedId = null;
+          }}
+          @pointercancel=${() => {
+            this._pressedId = null;
+          }}
+          @click=${(e: MouseEvent) => this._handleCardClick(e, timer)}
+        >
+          <div class="state-layer" aria-hidden="true"></div>
 
-        <!-- Google Home Upcoming-inspired Header -->
-        <div class="header">
-          <div class="title-wrap">
-            <ha-icon class="leading-icon" .icon=${icon}></ha-icon>
-            <span class="title">${title}</span>
+          <div class="header">
+            <div class="title-wrap">
+              <ha-icon class="leading-icon" .icon=${icon}></ha-icon>
+              <span class="title">${title}</span>
+            </div>
+            <span class="status-chip">${statusLabel}</span>
           </div>
-          <span class="status-chip">${statusLabel}</span>
-        </div>
 
-        <!-- Google Clock Circular Countdown + Single M3 Action -->
-        <div class="body ${showActionBtn ? '' : 'is-centered'}">
-          <div class="ring-container">
-            <svg class="ring-svg" viewBox="0 0 112 112" aria-hidden="true">
-              <circle class="ring-track" cx="56" cy="56" r=${radius}></circle>
-              <circle
-                class="ring-progress"
-                cx="56"
-                cy="56"
-                r=${radius}
-                stroke-dasharray=${circumference.toFixed(2)}
-                stroke-dashoffset=${dashOffset.toFixed(2)}
-              ></circle>
-            </svg>
-            <div class="readout">
-              <span class="time-value">
-                ${!selected || isUnavailable ? '--:--' : formatSeconds(remainingSec)}
-              </span>
-              ${selected && (isActive || isPaused)
-                ? html`<span class="duration-sub">/ ${formatSeconds(durationSec)}</span>`
-                : nothing}
+          <div class="body ${canAct ? '' : 'is-centered'}">
+            <div class="ring-container">
+              <svg class="ring-svg" viewBox="0 0 112 112" aria-hidden="true">
+                <circle class="ring-track" cx="56" cy="56" r=${radius}></circle>
+                <circle
+                  class="ring-progress"
+                  cx="56"
+                  cy="56"
+                  r=${radius}
+                  stroke-dasharray=${circumference.toFixed(2)}
+                  stroke-dashoffset=${dashOffset.toFixed(2)}
+                ></circle>
+              </svg>
+              <div class="readout">
+                <span class="time-value">
+                  ${isUnavailable ? '--:--' : formatSeconds(timer.remainingSec)}
+                </span>
+                ${isActive || isPaused
+                  ? html`<span class="duration-sub">/ ${formatSeconds(timer.durationSec)}</span>`
+                  : nothing}
+              </div>
+            </div>
+
+            ${canAct
+              ? html`
+                  <button
+                    type="button"
+                    class="action-btn ${isActive || useGoogleDelete ? 'is-pill' : 'is-squircle'}"
+                    ?disabled=${isUnavailable}
+                    aria-label=${actionLabel}
+                    @click=${(e: Event) => this._handlePrimaryAction(e, timer)}
+                  >
+                    ${isPending
+                      ? html`<m3e-loading-indicator size="22" variant="default"></m3e-loading-indicator>`
+                      : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
+                    <span class="action-label">${actionLabel}</span>
+                  </button>
+                `
+              : nothing}
+          </div>
+
+          <div class="footer">${footerText}</div>
+        </ha-card>
+      </div>
+    `;
+  }
+
+  private _renderAddSlide(it: boolean) {
+    return html`
+      <div class="carousel-slide is-half">
+        <ha-card
+          class="timer-root add-timer-card ${this._pressedId === '__add__' ? 'is-pressed' : ''}"
+          role="button"
+          tabindex="0"
+          aria-label=${it ? 'Crea nuovo timer' : 'Create new timer'}
+          @pointerdown=${() => {
+            this._pressedId = '__add__';
+          }}
+          @pointerup=${() => {
+            this._pressedId = null;
+          }}
+          @pointerleave=${() => {
+            this._pressedId = null;
+          }}
+          @click=${(e: MouseEvent) => {
+            if (this._dragMoved) {
+              this._dragMoved = false;
+              return;
+            }
+            const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+            void this._openPopup('create', null, rect);
+          }}
+        >
+          <div class="state-layer" aria-hidden="true"></div>
+          <div class="add-card-inner">
+            <span class="add-fab-circle">
+              <ha-icon icon="mdi:plus"></ha-icon>
+            </span>
+            <span class="add-title">${it ? 'Nuovo timer' : 'New timer'}</span>
+            <span class="add-sub">${it ? 'Helper nativo HA' : 'Native HA helper'}</span>
+          </div>
+        </ha-card>
+      </div>
+    `;
+  }
+
+  private _renderEmptySlide(it: boolean) {
+    return html`
+      <div class="carousel-slide is-half">
+        <ha-card class="timer-root empty-timer-card">
+          <div class="header">
+            <div class="title-wrap">
+              <ha-icon class="leading-icon" icon="mdi:timer-outline"></ha-icon>
+              <span class="title">${this._config?.name || 'Timer'}</span>
+            </div>
+            <span class="status-chip">${it ? 'Pronto' : 'Ready'}</span>
+          </div>
+          <div class="body is-centered">
+            <div class="ring-container">
+              <svg class="ring-svg" viewBox="0 0 112 112" aria-hidden="true">
+                <circle class="ring-track" cx="56" cy="56" r="47"></circle>
+              </svg>
+              <div class="readout">
+                <span class="time-value">--:--</span>
+              </div>
+            </div>
+          </div>
+          <div class="footer">
+            ${it ? 'Nessun timer attivo' : 'No active timers'}
+          </div>
+        </ha-card>
+      </div>
+    `;
+  }
+
+  private _renderPopup() {
+    const it = this._isItalian();
+    const timer = this._popupTimer;
+    const isCreate = this._popupMode === 'create' || !timer;
+    const isActive = !isCreate && timer.state === 'active';
+    const isPaused = !isCreate && timer.state === 'paused';
+
+    const editedSec = this._editHours * 3600 + this._editMinutes * 60 + this._editSeconds;
+    const displaySec = isCreate || this._durationDirty ? editedSec : timer.remainingSec;
+    const durationSec = isCreate ? Math.max(1, editedSec) : timer.durationSec;
+    const displayProgress =
+      isCreate || this._durationDirty
+        ? 1
+        : Math.min(1, Math.max(0, timer.remainingSec / Math.max(1, timer.durationSec)));
+
+    const radius = 64;
+    const circumference = 2 * Math.PI * radius;
+    const dashOffset = circumference * (1 - displayProgress);
+
+    const popupTitle = isCreate
+      ? it
+        ? 'Nuovo timer'
+        : 'New timer'
+      : this._editName || timer.deviceName || 'Timer';
+    const popupSub = isCreate
+      ? it
+        ? 'Timer nativo Home Assistant'
+        : 'Native Home Assistant timer'
+      : isActive
+        ? it
+          ? 'In corso · Modificabile live'
+          : 'Running · Editable live'
+        : isPaused
+          ? it
+            ? 'In pausa'
+            : 'Paused'
+          : it
+            ? 'Pronto'
+            : 'Ready';
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    return html`
+      <dialog
+        class="m3e-dialog"
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          this._closePopup();
+        }}
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this._closePopup();
+        }}
+      >
+        <div
+          class="m3e-dialog-surface timer-sheet"
+          @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+        >
+          <header class="sheet-header">
+            <button
+              type="button"
+              class="icon-circle-btn"
+              aria-label=${it ? 'Chiudi' : 'Close'}
+              @click=${() => this._closePopup()}
+            >
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
+
+            <div class="sheet-title-col">
+              <span class="sheet-title">${popupTitle}</span>
+              <span class="sheet-subtitle">${popupSub}</span>
+            </div>
+
+            ${!isCreate
+              ? html`
+                  <button
+                    type="button"
+                    class="icon-circle-btn tonal"
+                    title=${it ? 'Crea nuovo timer' : 'Create new timer'}
+                    aria-label=${it ? 'Crea nuovo timer' : 'Create new timer'}
+                    @click=${() => this._seedPopup('create', null)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
+                `
+              : html`<span class="header-spacer"></span>`}
+          </header>
+
+          <!-- Live Ring + M3E Shape-Coded Transport (Edit Mode) -->
+          ${!isCreate
+            ? html`
+                <div class="popup-hero">
+                  <div class="popup-ring">
+                    <svg class="ring-svg" viewBox="0 0 148 148" aria-hidden="true">
+                      <circle class="ring-track" cx="74" cy="74" r=${radius}></circle>
+                      <circle
+                        class="ring-progress"
+                        cx="74"
+                        cy="74"
+                        r=${radius}
+                        stroke-dasharray=${circumference.toFixed(2)}
+                        stroke-dashoffset=${dashOffset.toFixed(2)}
+                      ></circle>
+                    </svg>
+                    <div class="readout">
+                      <span class="popup-time">${formatSeconds(displaySec)}</span>
+                      <span class="popup-sub">/ ${formatSeconds(durationSec)}</span>
+                    </div>
+                  </div>
+
+                  <div class="transport-row">
+                    <button
+                      type="button"
+                      class="m3-pill-btn ${isActive ? 'is-tonal' : 'is-primary'}"
+                      @click=${() => this._handlePopupStartPause()}
+                    >
+                      <ha-icon icon=${isActive ? 'mdi:pause' : 'mdi:play'}></ha-icon>
+                      <span>
+                        ${isActive
+                          ? it
+                            ? 'Pausa'
+                            : 'Pause'
+                          : isPaused
+                            ? it
+                              ? 'Riprendi'
+                              : 'Resume'
+                            : it
+                              ? 'Avvia'
+                              : 'Start'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="m3-squircle-btn"
+                      ?disabled=${!isActive && !isPaused}
+                      @click=${() => this._handlePopupCancel()}
+                    >
+                      <ha-icon icon="mdi:restart"></ha-icon>
+                      <span>${it ? 'Annulla' : 'Cancel'}</span>
+                    </button>
+                  </div>
+                </div>
+              `
+            : nothing}
+
+          <!-- Quick M3 Assist Preset Chips -->
+          <div class="quick-chips">
+            <button type="button" class="assist-chip" @click=${() => this._adjustSeconds(60)}>
+              +1 min
+            </button>
+            <button type="button" class="assist-chip" @click=${() => this._adjustSeconds(300)}>
+              +5 min
+            </button>
+            <button type="button" class="assist-chip" @click=${() => this._adjustSeconds(600, true)}>
+              10 min
+            </button>
+            <button type="button" class="assist-chip" @click=${() => this._adjustSeconds(900, true)}>
+              15 min
+            </button>
+          </div>
+
+          <!-- Revamped M3 Expressive Connected HH : MM : SS Time Picker -->
+          <div class="hms-picker">
+            ${(['h', 'm', 's'] as const).map((unit, idx) => {
+              const val =
+                unit === 'h'
+                  ? this._editHours
+                  : unit === 'm'
+                    ? this._editMinutes
+                    : this._editSeconds;
+              const label =
+                unit === 'h' ? (it ? 'Ore' : 'Hours') : unit === 'm' ? 'Min' : 'Sec';
+              return html`
+                ${idx > 0 ? html`<span class="hms-sep">:</span>` : nothing}
+                <div class="hms-column">
+                  <button
+                    type="button"
+                    class="hms-cap is-top"
+                    aria-label="+1"
+                    @click=${() => this._stepField(unit, 1)}
+                  >
+                    <ha-icon icon="mdi:plus"></ha-icon>
+                  </button>
+                  <div class="hms-readout">
+                    <input
+                      type="number"
+                      inputmode="numeric"
+                      class="hms-input"
+                      min="0"
+                      max=${unit === 'h' ? '23' : '59'}
+                      .value=${pad(val)}
+                      @change=${(e: Event) =>
+                        this._onFieldInput(unit, (e.target as HTMLInputElement).value)}
+                    />
+                    <span class="hms-unit">${label}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="hms-cap is-bottom"
+                    aria-label="-1"
+                    @click=${() => this._stepField(unit, -1)}
+                  >
+                    <ha-icon icon="mdi:minus"></ha-icon>
+                  </button>
+                </div>
+              `;
+            })}
+          </div>
+
+          <!-- Settings Group -->
+          <div class="settings-card">
+            <label class="field-row">
+              <span class="field-label">${it ? 'Nome timer' : 'Timer name'}</span>
+              <input
+                type="text"
+                class="m3-input"
+                .value=${this._editName}
+                placeholder=${it ? 'Es. Pasta, Lavatrice...' : 'e.g. Pasta, Laundry...'}
+                @input=${(e: InputEvent) => {
+                  this._editName = (e.target as HTMLInputElement).value;
+                }}
+              />
+            </label>
+
+            <div class="field-col">
+              <span class="field-label">${it ? 'Icona' : 'Icon'}</span>
+              <div class="icon-grid">
+                ${TIMER_ICONS.map(
+                  (ic) => html`
+                    <button
+                      type="button"
+                      class=${classMap({ 'icon-swatch': true, selected: this._editIcon === ic })}
+                      aria-label=${ic}
+                      @click=${() => {
+                        this._editIcon = ic;
+                      }}
+                    >
+                      <ha-icon .icon=${ic}></ha-icon>
+                    </button>
+                  `,
+                )}
+              </div>
+            </div>
+
+            <div
+              class="switch-row"
+              @click=${() => {
+                this._editRestore = !this._editRestore;
+              }}
+            >
+              <div class="switch-text">
+                <span class="field-label">
+                  ${it ? 'Ripristina al riavvio' : 'Restore on restart'}
+                </span>
+                <span class="field-hint">
+                  ${it
+                    ? 'Mantiene il timer attivo al riavvio di Home Assistant'
+                    : 'Keep remaining time across Home Assistant restarts'}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked=${String(this._editRestore)}
+                class=${classMap({ 'm3-switch': true, checked: this._editRestore })}
+              >
+                <span class="m3-switch-thumb"></span>
+              </button>
             </div>
           </div>
 
-          ${showActionBtn
-            ? html`
-                <button
-                  type="button"
-                  class="action-btn"
-                  ?disabled=${isUnavailable}
-                  aria-label=${actionLabel}
-                  @click=${(e: Event) => this._handlePrimaryAction(e, selected)}
-                >
-                  ${isPending
-                    ? html`<m3e-loading-indicator size="22" variant="default"></m3e-loading-indicator>`
-                    : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
-                  <span class="action-label">${actionLabel}</span>
-                </button>
-              `
-            : nothing}
+          <!-- Footer CTAs -->
+          <div class="sheet-footer">
+            ${isCreate
+              ? html`
+                  <button
+                    type="button"
+                    class="m3-squircle-btn footer-secondary"
+                    ?disabled=${this._saving}
+                    @click=${() => this._handleSaveHelper(false)}
+                  >
+                    <ha-icon icon="mdi:content-save-outline"></ha-icon>
+                    <span>${it ? 'Salva' : 'Save'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="m3-pill-btn is-primary footer-primary"
+                    ?disabled=${this._saving}
+                    @click=${() => this._handleSaveHelper(true)}
+                  >
+                    ${this._saving
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : html`<ha-icon icon="mdi:play"></ha-icon>`}
+                    <span>${it ? 'Crea e avvia' : 'Create & start'}</span>
+                  </button>
+                `
+              : html`
+                  <button
+                    type="button"
+                    class="m3-pill-btn is-primary footer-primary"
+                    ?disabled=${this._saving}
+                    @click=${() => this._handleSaveHelper(false)}
+                  >
+                    ${this._saving
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : html`<ha-icon icon="mdi:check"></ha-icon>`}
+                    <span>${it ? 'Salva modifiche' : 'Save changes'}</span>
+                  </button>
+                `}
+          </div>
         </div>
+      </dialog>
+    `;
+  }
 
-        <!-- Multi-Timer Switcher Chips (when 2+ timers are active across sources) -->
-        ${activeMulti.length > 1
-          ? html`
-              <div class="multi-strip">
-                ${activeMulti.map((t) => {
-                  const isSel = selected?.id === t.id;
-                  const chipLabel = t.timerName || t.deviceName;
-                  return html`
-                    <button
-                      type="button"
-                      class="timer-pill ${isSel ? 'is-selected' : ''}"
-                      @click=${(e: Event) => {
-                        e.stopPropagation();
-                        this._selectedTimerId = t.id;
-                      }}
-                    >
-                      <span class="pill-name">${chipLabel}</span>
-                      <span class="pill-time">${formatSeconds(t.remainingSec)}</span>
-                    </button>
-                  `;
-                })}
-              </div>
-            `
-          : nothing}
+  protected render() {
+    if (!this._config) return nothing;
+    const it = this._isItalian();
+    const timers = this._resolveAllTimers();
+    const count = timers.length;
 
-        <!-- Google Home Upcoming-inspired Bottom Metadata -->
-        <div class="footer">${footerText}</div>
-      </ha-card>
+    return html`
+      <div
+        class="timer-carousel ${count === 1 ? 'is-single' : 'is-multi'}"
+        @mousedown=${this._onTrackMouseDown}
+        @mousemove=${this._onTrackMouseMove}
+        @mouseup=${this._onTrackMouseUp}
+        @mouseleave=${this._onTrackMouseUp}
+      >
+        ${count === 0
+          ? html`${this._renderEmptySlide(it)}${this._renderAddSlide(it)}`
+          : count === 1
+            ? this._renderTimerTile(timers[0], true)
+            : html`
+                ${timers.map((t) => this._renderTimerTile(t, false))}
+                ${this._renderAddSlide(it)}
+              `}
+      </div>
+
+      ${this._popupOpen ? this._renderPopup() : nothing}
     `;
   }
 
   static styles = [
     m3eBaseStyles,
+    m3eDialogStyles,
     css`
       :host {
         display: block;
-        height: auto;
+        width: 100%;
+      }
+
+      /* M3 Horizontal Carousel Track (mirrors m3e-gallery-card) */
+      .timer-carousel {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        width: 100%;
+        overflow-x: auto;
+        overflow-y: visible;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+      }
+
+      .timer-carousel::-webkit-scrollbar {
+        display: none;
+      }
+
+      .timer-carousel.is-single {
+        overflow: visible;
+      }
+
+      .carousel-slide {
+        scroll-snap-align: start;
+        flex-shrink: 0;
+        display: flex;
+      }
+
+      .carousel-slide.is-full {
+        width: 100%;
+      }
+
+      .carousel-slide.is-half {
+        width: calc(50% - 5px);
+        min-width: 220px;
+      }
+
+      @media (max-width: 520px) {
+        .carousel-slide.is-half {
+          width: calc(78% - 5px);
+          min-width: 210px;
+        }
       }
 
       ha-card.timer-root {
         position: relative;
+        width: 100%;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -1034,7 +1792,7 @@ export class M3eTimerCard extends LitElement {
       ha-card.timer-root.is-ringing {
         background-color: var(--md-sys-color-error-container);
         color: var(--md-sys-color-on-error-container);
-        animation: m3e-ring-pulse 1.1s var(--m3e-spring-effects-default, ease-in-out) infinite alternate;
+        animation: m3e-ring-pulse 1.1s ease-in-out infinite alternate;
       }
 
       @keyframes m3e-ring-pulse {
@@ -1068,17 +1826,13 @@ export class M3eTimerCard extends LitElement {
         }
       }
 
-      ha-card.timer-root.is-pressed .state-layer {
-        background-color: color-mix(in srgb, currentColor 12%, transparent);
-      }
-
       .header {
         position: relative;
         z-index: 1;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
       }
 
       .title-wrap {
@@ -1089,7 +1843,7 @@ export class M3eTimerCard extends LitElement {
       }
 
       .leading-icon {
-        --mdc-icon-size: 22px;
+        --mdc-icon-size: 21px;
         flex-shrink: 0;
         color: var(--md-sys-color-primary);
       }
@@ -1103,10 +1857,9 @@ export class M3eTimerCard extends LitElement {
       }
 
       .title {
-        font-size: var(--md-sys-typescale-title-medium-size, 15.5px);
+        font-size: 15px;
         font-weight: 600;
         line-height: 20px;
-        letter-spacing: 0.15px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1114,11 +1867,10 @@ export class M3eTimerCard extends LitElement {
 
       .status-chip {
         flex-shrink: 0;
-        padding: 3px 10px;
-        border-radius: var(--md-sys-shape-corner-full, 9999px);
-        font-size: 11.5px;
+        padding: 3px 9px;
+        border-radius: 9999px;
+        font-size: 11px;
         font-weight: 600;
-        letter-spacing: 0.2px;
         background-color: var(--md-sys-color-surface-container-highest);
         color: var(--md-sys-color-on-surface-variant);
       }
@@ -1144,7 +1896,7 @@ export class M3eTimerCard extends LitElement {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 12px;
         margin: 10px 0;
       }
 
@@ -1154,8 +1906,8 @@ export class M3eTimerCard extends LitElement {
 
       .ring-container {
         position: relative;
-        width: 112px;
-        height: 112px;
+        width: 104px;
+        height: 104px;
         flex-shrink: 0;
         display: grid;
         place-items: center;
@@ -1177,18 +1929,12 @@ export class M3eTimerCard extends LitElement {
         stroke: color-mix(in srgb, var(--md-sys-color-on-primary-container) 18%, transparent);
       }
 
-      ha-card.is-ringing .ring-track {
-        stroke: color-mix(in srgb, var(--md-sys-color-on-error-container) 22%, transparent);
-      }
-
       .ring-progress {
         fill: none;
         stroke: var(--md-sys-color-primary);
         stroke-width: 7;
         stroke-linecap: round;
-        transition:
-          stroke-dashoffset 240ms linear,
-          stroke var(--m3e-spring-effects-default, 250ms cubic-bezier(0.2, 0, 0, 1));
+        transition: stroke-dashoffset 240ms linear;
       }
 
       ha-card.is-paused .ring-progress {
@@ -1210,16 +1956,15 @@ export class M3eTimerCard extends LitElement {
       }
 
       .time-value {
-        font-size: 22px;
+        font-size: 20px;
         font-weight: 600;
         line-height: 1.1;
-        letter-spacing: -0.3px;
         font-variant-numeric: tabular-nums;
       }
 
       .duration-sub {
         margin-top: 2px;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 500;
         opacity: 0.78;
         font-variant-numeric: tabular-nums;
@@ -1228,51 +1973,42 @@ export class M3eTimerCard extends LitElement {
       .action-btn {
         appearance: none;
         border: none;
-        outline: none;
         cursor: pointer;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 4px;
-        min-width: 76px;
-        height: 68px;
-        padding: 0 16px;
-        border-radius: var(--md-sys-shape-corner-large-increased, 20px);
+        gap: 3px;
+        min-width: 68px;
+        height: 64px;
+        padding: 0 14px;
+        border-radius: 20px;
         background-color: var(--md-sys-color-primary);
         color: var(--md-sys-color-on-primary);
         font-family: inherit;
         transition:
           border-radius var(--m3e-spring-spatial-default, 500ms cubic-bezier(0.2, 0, 0, 1)),
           transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
-          background-color var(--m3e-spring-effects-default, 250ms cubic-bezier(0.2, 0, 0, 1)),
-          color var(--m3e-spring-effects-default, 250ms cubic-bezier(0.2, 0, 0, 1));
+          background-color var(--m3e-spring-effects-default, 250ms cubic-bezier(0.2, 0, 0, 1));
       }
 
-      .action-btn ha-icon {
-        --mdc-icon-size: 24px;
-      }
-
-      .action-label {
-        font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.2px;
+      .action-btn.is-pill {
+        border-radius: 9999px;
       }
 
       ha-card.is-active .action-btn {
-        border-radius: var(--md-sys-shape-corner-full, 9999px);
         background-color: var(--md-sys-color-on-primary-container);
         color: var(--md-sys-color-primary-container);
       }
 
       ha-card.is-ringing .action-btn {
-        border-radius: var(--md-sys-shape-corner-full, 9999px);
         background-color: var(--md-sys-color-error);
         color: var(--md-sys-color-on-error);
       }
 
       .action-btn:active:not(:disabled) {
-        transform: scale(0.93);
+        transform: scale(0.92);
+        border-radius: 14px;
       }
 
       .action-btn:disabled {
@@ -1280,57 +2016,16 @@ export class M3eTimerCard extends LitElement {
         cursor: not-allowed;
       }
 
-      /* Multi-timer switcher pills */
-      .multi-strip {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        overflow-x: auto;
-        scrollbar-width: none;
-        margin-bottom: 8px;
-      }
-
-      .multi-strip::-webkit-scrollbar {
-        display: none;
-      }
-
-      .timer-pill {
-        flex: 0 0 auto;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 10px;
-        border: 0;
-        border-radius: 9999px;
-        background: color-mix(in srgb, currentColor 10%, transparent);
-        color: inherit;
-        font: inherit;
+      .action-label {
         font-size: 11.5px;
-        font-weight: 500;
-        cursor: pointer;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .timer-pill.is-selected {
-        background: color-mix(in srgb, currentColor 22%, transparent);
         font-weight: 600;
-      }
-
-      .pill-name {
-        max-width: 110px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
 
       .footer {
         position: relative;
         z-index: 1;
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 500;
-        line-height: 17px;
         color: var(--md-sys-color-on-surface-variant);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
@@ -1343,8 +2038,469 @@ export class M3eTimerCard extends LitElement {
         opacity: 0.88;
       }
 
-      ha-card.is-ringing .footer {
-        color: var(--md-sys-color-on-error-container);
+      /* + Add Timer Carousel Card */
+      .add-timer-card {
+        justify-content: center;
+        align-items: center;
+      }
+
+      .add-card-inner {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        text-align: center;
+      }
+
+      .add-fab-circle {
+        width: 56px;
+        height: 56px;
+        border-radius: 18px;
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        display: grid;
+        place-items: center;
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .add-timer-card:active .add-fab-circle {
+        border-radius: 9999px;
+        transform: scale(0.92);
+      }
+
+      .add-fab-circle ha-icon {
+        --mdc-icon-size: 28px;
+      }
+
+      .add-title {
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .add-sub {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      /* =====================================================================
+         M3E NATIVE TIMER CREATE / EDIT POPUP
+         ===================================================================== */
+      .timer-sheet {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        max-width: 440px;
+        width: 100%;
+      }
+
+      .sheet-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .sheet-title-col {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+
+      .sheet-title {
+        font-size: 17px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+
+      .sheet-subtitle {
+        font-size: 12.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .icon-circle-btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background-color: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        flex-shrink: 0;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius var(--m3e-spring-spatial-fast);
+      }
+
+      .icon-circle-btn:active {
+        transform: scale(0.92);
+        border-radius: 14px;
+      }
+
+      .icon-circle-btn.tonal {
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .header-spacer {
+        width: 42px;
+        flex-shrink: 0;
+      }
+
+      .popup-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .popup-ring {
+        position: relative;
+        width: 148px;
+        height: 148px;
+        display: grid;
+        place-items: center;
+      }
+
+      .popup-time {
+        font-size: 30px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .popup-sub {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .transport-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+      }
+
+      /* M3E Shape-Coded Buttons: Pill = Primary/Active, Squircle = Secondary/Cancel */
+      .m3-pill-btn,
+      .m3-squircle-btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        flex: 1 1 0;
+        height: 50px;
+        padding: 0 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .m3-pill-btn {
+        border-radius: 9999px;
+      }
+
+      .m3-pill-btn.is-primary {
+        background-color: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+      }
+
+      .m3-pill-btn.is-tonal {
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .m3-pill-btn:active:not(:disabled) {
+        transform: scale(0.96);
+        border-radius: 16px;
+      }
+
+      .m3-squircle-btn {
+        border-radius: 16px;
+        background-color: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .m3-squircle-btn:active:not(:disabled) {
+        transform: scale(0.96);
+        border-radius: 12px;
+      }
+
+      .m3-squircle-btn:disabled,
+      .m3-pill-btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+
+      .quick-chips {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .assist-chip {
+        appearance: none;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background-color: var(--md-sys-color-surface-container-low);
+        color: var(--md-sys-color-on-surface);
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .assist-chip:active {
+        transform: scale(0.94);
+        border-radius: 9999px;
+        background-color: var(--md-sys-color-secondary-container);
+      }
+
+      /* Revamped Connected M3 Expressive HH:MM:SS Picker */
+      .hms-picker {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .hms-column {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+        width: 86px;
+      }
+
+      .hms-cap {
+        appearance: none;
+        border: 0;
+        height: 34px;
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-primary);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .hms-cap.is-top {
+        border-radius: 18px 18px 6px 6px;
+      }
+
+      .hms-cap.is-bottom {
+        border-radius: 6px 6px 18px 18px;
+      }
+
+      .hms-cap:active {
+        transform: scale(0.95);
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .hms-cap ha-icon {
+        --mdc-icon-size: 18px;
+      }
+
+      .hms-readout {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 8px 4px 6px;
+        border-radius: 6px;
+        background: var(--md-sys-color-surface-container-high);
+      }
+
+      .hms-input {
+        width: 100%;
+        border: 0;
+        outline: none;
+        background: transparent;
+        color: var(--md-sys-color-on-surface);
+        font-family: inherit;
+        font-size: 28px;
+        font-weight: 600;
+        line-height: 1.1;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        -moz-appearance: textfield;
+      }
+
+      .hms-input::-webkit-inner-spin-button,
+      .hms-input::-webkit-outer-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+      }
+
+      .hms-unit {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .hms-sep {
+        font-size: 24px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .settings-card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        border-radius: 24px;
+        background-color: var(--md-sys-color-surface-container-high);
+      }
+
+      .field-row,
+      .field-col {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .field-label {
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+
+      .field-hint {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-input {
+        height: 44px;
+        padding: 0 14px;
+        border-radius: 14px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+        font-family: inherit;
+        font-size: 14px;
+      }
+
+      .icon-grid {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        gap: 6px;
+      }
+
+      .icon-swatch {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface-variant);
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .icon-swatch.selected {
+        border-radius: 14px;
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .switch-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        cursor: pointer;
+      }
+
+      .switch-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .m3-switch {
+        appearance: none;
+        border: 2px solid var(--md-sys-color-outline);
+        background-color: var(--md-sys-color-surface-container-highest);
+        width: 52px;
+        height: 32px;
+        border-radius: 9999px;
+        padding: 2px;
+        cursor: pointer;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        transition: background-color 200ms ease, border-color 200ms ease;
+      }
+
+      .m3-switch.checked {
+        background-color: var(--md-sys-color-primary);
+        border-color: var(--md-sys-color-primary);
+      }
+
+      .m3-switch-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 9999px;
+        background-color: var(--md-sys-color-outline);
+        transform: translateX(2px);
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          width 150ms ease,
+          height 150ms ease;
+      }
+
+      .m3-switch.checked .m3-switch-thumb {
+        width: 24px;
+        height: 24px;
+        background-color: var(--md-sys-color-on-primary);
+        transform: translateX(20px);
+      }
+
+      .sheet-footer {
+        display: flex;
+        gap: 10px;
+      }
+
+      .footer-secondary {
+        flex: 0.7 1 0;
+      }
+
+      .footer-primary {
+        flex: 1.3 1 0;
       }
     `,
   ];

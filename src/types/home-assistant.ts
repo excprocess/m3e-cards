@@ -628,8 +628,8 @@ export interface M3ETimerCardConfig extends LovelaceCardConfig {
   name?: string;
   /** Optional custom MDI icon */
   icon?: string;
-  /** Tap action on card body: 'more-info' (default), 'toggle', 'none' */
-  tap_action?: 'more-info' | 'toggle' | 'none';
+  /** Tap action on card body: 'popup' (default), 'more-info', 'toggle', 'none' */
+  tap_action?: 'popup' | 'more-info' | 'toggle' | 'none';
   /** Wide card press scale variant */
   wide?: boolean;
   /** Custom action button label (for Alexa / Google Home / Voice timers without native cancel, or custom override) */
@@ -642,6 +642,23 @@ export interface M3ETimerCardConfig extends LovelaceCardConfig {
   custom_action_service?: string;
   /** Optional service data payload (supports {{entity_id}}, {{timer_name}}, {{device_name}}) */
   custom_action_data?: Record<string, unknown>;
+}
+
+export interface M3EAlarmCardConfig extends LovelaceCardConfig {
+  /** Optional primary alarm sensor entity (Alexa sensor.*_next_alarm) */
+  entity?: string;
+  /** Optional additional alarm sensor entities */
+  entities?: string[];
+  /** Automatically discover all Alexa Media Player alarms (active & disabled) */
+  auto_detect?: boolean;
+  /** Show disabled/inactive alarms in addition to active ones (default: true) */
+  show_disabled?: boolean;
+  /** Optional custom title */
+  name?: string;
+  /** Optional custom icon */
+  icon?: string;
+  /** Tap action on alarm card: 'popup' (default), 'more-info', 'none' */
+  tap_action?: 'popup' | 'more-info' | 'none';
 }
 
 export interface M3ETimelineCardConfig extends LovelaceCardConfig {
@@ -729,4 +746,8 @@ export interface M3EGalleryCardConfig extends LovelaceCardConfig {
   /** Optional SamsungTV Smart server-side thumbnail resize (/api/samsungtv_smart/thumbnail) */
   server_thumbnails?: boolean;
   thumbnail_width?: number;
+  /** Pin the current Samsung Frame Art / Cast artwork as the first item in the carousel */
+  show_current_artwork?: boolean;
+  /** Optional Frame Art sensor / image entity (auto-detected from target_entity if omitted) */
+  current_artwork_entity?: string;
 }

@@ -63,6 +63,8 @@ export class M3EGalleryCardEditor extends LitElement {
           target_entity: 'Dispositivo di destinazione (Chromecast / TV)',
           action_label: 'Etichetta pulsante personalizzata',
           tap_action: 'Azione al tap sull’immagine',
+          show_current_artwork: 'Mostra opera attuale (Frame Art) come prima immagine',
+          current_artwork_entity: 'Sensore / Immagine Frame Art (opzionale, auto da TV)',
         }
       : {
           title: 'Title (optional)',
@@ -79,6 +81,8 @@ export class M3EGalleryCardEditor extends LitElement {
           target_entity: 'Target device (Chromecast / TV)',
           action_label: 'Custom button label',
           tap_action: 'Tap action on image',
+          show_current_artwork: 'Show current Frame Art artwork first in carousel',
+          current_artwork_entity: 'Frame Art sensor / image entity (optional, auto from TV)',
         };
     return labels[schema.name] ?? schema.name;
   };
@@ -102,6 +106,8 @@ export class M3EGalleryCardEditor extends LitElement {
       target_entity: this._config.target_entity ?? this._config.frame_tv_entity ?? '',
       action_label: this._config.action_label ?? '',
       tap_action: this._config.tap_action ?? 'popup',
+      show_current_artwork: Boolean(this._config.show_current_artwork),
+      current_artwork_entity: this._config.current_artwork_entity ?? '',
     };
 
     const sourceSchema = [
@@ -147,6 +153,15 @@ export class M3EGalleryCardEditor extends LitElement {
         ? [
             { name: 'target_entity', selector: { entity: { domain: 'media_player' } } },
             { name: 'action_label', selector: { text: {} } },
+            { name: 'show_current_artwork', selector: { boolean: {} } },
+            ...(data.show_current_artwork
+              ? [
+                  {
+                    name: 'current_artwork_entity',
+                    selector: { entity: { domain: ['sensor', 'image', 'media_player'] } },
+                  },
+                ]
+              : []),
           ]
         : []),
       {

@@ -13,7 +13,7 @@ export class M3ETimerCardEditor extends LitElement {
       config.entity?.trim() || (Array.isArray(config.entities) && config.entities.length > 0),
     );
     this._config = {
-      tap_action: 'more-info',
+      tap_action: 'popup',
       auto_detect: config.auto_detect ?? !hasExplicit,
       include_ha_timers: config.include_ha_timers !== false,
       include_voice_assist: config.include_voice_assist !== false,
@@ -161,6 +161,7 @@ export class M3ETimerCardEditor extends LitElement {
           select: {
             mode: 'dropdown',
             options: [
+              { value: 'popup', label: isIt ? 'Popup Timer M3E (crea / modifica)' : 'M3E Timer Popup (create / edit)' },
               { value: 'more-info', label: isIt ? 'Dettagli (More-info)' : 'More info' },
               { value: 'toggle', label: isIt ? 'Avvia / Annulla' : 'Start / Cancel' },
               { value: 'none', label: isIt ? 'Nessuna azione' : 'None' },
@@ -217,8 +218,8 @@ export class M3ETimerCardEditor extends LitElement {
           <div class="panel-body">
             <div class="hint">
               ${isIt
-                ? 'Alexa Media Player e Google Home non espongono un servizio nativo di arresto timer: configura qui uno script, un pulsante o un servizio personalizzato alternativo.'
-                : 'Alexa Media Player and Google Home do not expose a native cancel service: configure an alternative script, button, or custom service here.'}
+                ? 'Google Home usa automaticamente google_home.delete_timer con il timer_id. Alexa Media Player invece non espone un arresto nativo: configura qui uno script o servizio personalizzato.'
+                : 'Google Home automatically uses google_home.delete_timer with timer_id. Alexa Media Player has no native cancel: configure a custom script or service here.'}
             </div>
             <ha-form
               .hass=${this.hass}

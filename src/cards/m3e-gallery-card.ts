@@ -30,6 +30,7 @@ interface GalleryImage {
   name: string;
   content_id: string;
   subfolder: string;
+  isCurrentArtwork?: boolean;
 }
 
 interface GalleryFolderSet {
@@ -217,17 +218,122 @@ export class M3EGalleryCard extends LitElement {
     return [...out];
   }
 
+  private _resolveCurrentArtwork(): {
+    contentId: string;
+    pictureUrl: string;
+    label: string;
+    sig: string;
+  } | null {
+    if (!this.hass || !this._config?.show_current_artwork) return null;
+    const explicitId = this._config.current_artwork_entity?.trim();
+    const targetPlayerId = this._resolveTargetEntity();
+    const targetPlayer = targetPlayerId ? this.hass.states[targetPlayerId] : undefined;
+
+    let artEnt: HassEntity | undefined = explicitId ? this.hass.states[explicitId] : undefined;
+    if (!artEnt && targetPlayerId) {
+      const slug = targetPlayerId.replace(/^media_player\./, '');
+      const candidates = [
+        `image.${slug}_art`,
+        `image.${slug}_current_artwork`,
+        `image.${slug}_artwork`,
+        `sensor.${slug}_art`,
+        `sensor.${slug}_current_artwork`,
+        `sensor.${slug}_frame_art`,
+      ];
+      for (const cid of candidates) {
+        if (this.hass.states[cid]) {
+          artEnt = this.hass.states[cid];
+          break;
+        }
+      }
+    }
+
+    const source = artEnt ?? targetPlayer;
+    if (!source) return null;
+    const a = source.attributes as Record<string, unknown>;
+    const pa = (targetPlayer?.attributes ?? {}) as Record<string, unknown>;
+
+    const rawCid =
+      (typeof a.art_content_id === 'string' && a.art_content_id.trim()) ||
+      (typeof a.content_id === 'string' && a.content_id.trim()) ||
+      (typeof pa.art_content_id === 'string' && pa.art_content_id.trim()) ||
+      (typeof pa.media_content_id === 'string' && pa.media_content_id.trim()) ||
+      (artEnt?.entity_id.startsWith('sensor.') &&
+      !['unavailable', 'unknown', 'off', 'none', ''].includes(String(artEnt.state ?? '').trim().toLowerCase())
+        ? String(artEnt.state).trim()
+        : '');
+
+    const picUrl = String(
+      a.entity_picture_local ||
+        a.entity_picture ||
+        pa.entity_picture_local ||
+        pa.entity_picture ||
+        '',
+    ).trim();
+
+    if (!rawCid && !picUrl) return null;
+
+    const label =
+      (typeof a.media_title === 'string' && a.media_title.trim()) ||
+      (typeof pa.media_title === 'string' && pa.media_title.trim()) ||
+      (rawCid ? rawCid.replace(/[_-]+/g, ' ') : this._isIt ? 'Opera attuale' : 'Current artwork');
+
+    return {
+      contentId: rawCid,
+      pictureUrl: picUrl,
+      label,
+      sig: `${rawCid}|${picUrl}`,
+    };
+  }
+
+  private _applyCurrentArtworkFirst(list: GalleryImage[]): GalleryImage[] {
+    const cur = this._resolveCurrentArtwork();
+    if (!cur) return list;
+
+    const normCid = cur.contentId.toLowerCase();
+    const matchIdx = normCid
+      ? list.findIndex(
+          (img) =>
+            img.content_id.toLowerCase() === normCid ||
+            img.filename.replace(/\.[^/.]+$/, '').toLowerCase() === normCid,
+        )
+      : -1;
+
+    if (matchIdx >= 0) {
+      const matched: GalleryImage = { ...list[matchIdx], isCurrentArtwork: true };
+      const rest = list.filter((_, i) => i !== matchIdx);
+      return [matched, ...rest];
+    }
+
+    if (cur.pictureUrl) {
+      const synthetic: GalleryImage = {
+        path: cur.pictureUrl,
+        file: null,
+        filename: cur.contentId || 'current_artwork',
+        name: cur.label,
+        content_id: cur.contentId,
+        subfolder: '',
+        isCurrentArtwork: true,
+      };
+      return [synthetic, ...list];
+    }
+
+    return list;
+  }
+
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (!this._config) return false;
     let sensorChanged = false;
     if (changedProps.has('hass') && this.hass) {
       const sensors = this._configuredSensors();
-      const key = JSON.stringify(
-        sensors.map((id) => {
+      const curArtSig = this._resolveCurrentArtwork()?.sig ?? '';
+      const key = JSON.stringify([
+        curArtSig,
+        ...sensors.map((id) => {
           const a = this.hass?.states[id]?.attributes;
           return a ? [a.file_list, a.file_urls, a.images, a.thumbnails, a.items, a.path] : null;
         }),
-      );
+      ]);
       if (key !== this._lastSensorKey) {
         this._lastSensorKey = key;
         this._rebuildImages();
@@ -436,7 +542,7 @@ export class M3EGalleryCard extends LitElement {
     const active =
       this._folderSets.find((s) => s.key === this._activeFolderKey) ?? this._folderSets[0];
     this._activeFolderKey = active?.key ?? null;
-    this._images = active?.images ?? [];
+    this._images = this._applyCurrentArtworkFirst(active?.images ?? []);
   }
 
   private _thumbUrl(img: GalleryImage): string {
@@ -894,6 +1000,19 @@ export class M3EGalleryCard extends LitElement {
                         decoding="async"
                         draggable="false"
                       />
+                      ${img.isCurrentArtwork
+                        ? html`
+                            <span class="current-art-badge" aria-hidden="true">
+                              <svg viewBox="0 0 24 24">
+                                <path
+                                  fill="currentColor"
+                                  d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
+                                />
+                              </svg>
+                              <span>${isIt ? 'In onda' : 'On TV'}</span>
+                            </span>
+                          `
+                        : nothing}
                       ${this._config?.show_filename
                         ? html`
                             <span class="item-scrim" aria-hidden="true">
@@ -1084,7 +1203,7 @@ export class M3EGalleryCard extends LitElement {
                   @m3e-select=${(e: CustomEvent<{ value: string }>) => {
                     this._activeFolderKey = e.detail.value;
                     const hit = this._folderSets.find((s) => s.key === e.detail.value);
-                    this._images = hit?.images ?? [];
+                    this._images = this._applyCurrentArtworkFirst(hit?.images ?? []);
                     this._closeFolderSheet();
                     if (this._trackEl) this._trackEl.scrollLeft = 0;
                   }}
@@ -1256,6 +1375,32 @@ export class M3EGalleryCard extends LitElement {
         object-fit: cover;
         display: block;
         pointer-events: none;
+      }
+
+      .current-art-badge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        background: rgba(18, 20, 24, 0.58);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+
+      .current-art-badge svg {
+        width: 13px;
+        height: 13px;
+        flex-shrink: 0;
       }
 
       .item-scrim {

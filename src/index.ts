@@ -1,3 +1,4 @@
+import './cards/m3e-alarm-card';
 import './cards/m3e-assist-card';
 import './cards/m3e-glance-card';
 import './cards/m3e-history-card';
@@ -24,6 +25,7 @@ import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge'
 
 initM3ENavigationPickerBridge();
 
+export { M3EAlarmCard } from './cards/m3e-alarm-card';
 export { M3EAssistCard } from './cards/m3e-assist-card';
 export { M3EGalleryCard } from './cards/m3e-gallery-card';
 export { M3EGlanceCard } from './cards/m3e-glance-card';
@@ -49,6 +51,7 @@ export { M3ETimelineFeature } from './features/m3e-timeline-feature';
 export type {
   HomeAssistant,
   HassEntity,
+  M3EAlarmCardConfig,
   M3EAssistCardConfig,
   M3EGlanceCardConfig,
   M3EGlanceItemConfig,
@@ -473,6 +476,25 @@ registerCard({
         folder_sensor: entityId,
         carousel_layout: 'multi_browse',
         action_mode: 'cast',
+      },
+    };
+  },
+});
+
+registerCard({
+  type: 'm3e-alarm-card',
+  name: 'Alarm Card (Alexa)',
+  description:
+    'Material 3 Expressive alarm carousel mirroring Timer Card, auto-detecting active and disabled Alexa Media Player alarms with native enable/disable, skip next, delete, and create actions.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    if (!entityId.toLowerCase().endsWith('_next_alarm')) return null;
+    return {
+      config: {
+        type: 'custom:m3e-alarm-card',
+        entity: entityId,
+        auto_detect: true,
+        show_disabled: true,
       },
     };
   },
