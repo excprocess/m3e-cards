@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, PropertyValues } from 'lit';
+import { LitElement, html, css, svg, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { styleMap } from 'lit/directives/style-map.js';
@@ -19,8 +19,37 @@ import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
 import '../editors/m3e-transit-card-editor';
 
+interface GtfsStopPoint {
+  name: string;
+  lat?: number;
+  lon?: number;
+  time?: string;
+  sequence?: number;
+}
+
+interface GtfsVehicleFeature {
+  id: string;
+  label: string;
+  line?: string;
+  tripId?: string;
+  lat: number;
+  lon: number;
+  bearing?: number;
+}
+
+interface GtfsRouteGeo {
+  line: string;
+  coords: Array<[number, number]>; // [lat, lon]
+  stops: GtfsStopPoint[];
+}
+
 interface GtfsDepartureRaw {
   trip_id?: string;
+  vehicle_id?: string | number;
+  vehicle_label?: string | number;
+  vehicle?: string | number;
+  bus_id?: string | number;
+  matricola?: string | number;
   route_short_name?: string;
   route_id?: string;
   route?: string;
@@ -36,8 +65,10 @@ interface GtfsDepartureRaw {
   destination_stop?: string;
   destination_stop_name?: string;
   departure?: string;
+  departure_datetime?: string;
   departure_time?: string;
   departure_realtime?: string;
+  departure_realtime_datetime?: string;
   scheduled_time?: string;
   arrival?: string;
   arrival_time?: string;
@@ -45,6 +76,7 @@ interface GtfsDepartureRaw {
   duration_min?: number;
   delay?: number;
   delay_rt?: number;
+  delay_realtime?: number;
   delay_minutes?: number;
   minutes?: number;
   real_time?: boolean;
@@ -57,6 +89,12 @@ interface GtfsDepartureRaw {
   alerts?: Array<string | { text?: string; header_text?: string; cause?: string }>;
   occupancy_status?: string | number;
   icon?: string;
+  stops_count?: number;
+  origin_lat?: number;
+  origin_lon?: number;
+  dest_lat?: number;
+  dest_lon?: number;
+  stops?: GtfsStopPoint[];
 }
 
 interface TransitLineMeta {
@@ -70,15 +108,21 @@ interface TransitLineMeta {
   alertText?: string;
   quietSource: boolean;
   stopName?: string;
+  destName?: string;
+  originLat?: number;
+  originLon?: number;
+  destLat?: number;
+  destLon?: number;
+  stopsCount?: number;
   positionsUrl?: string;
   routeUrl?: string;
-  lat?: number;
-  lon?: number;
 }
 
 interface NormalizedDeparture {
   id: string;
   entityId: string;
+  tripId?: string;
+  vehicleLabel?: string;
   line: string;
   lineBg: string;
   lineFg: string;
@@ -91,11 +135,18 @@ interface NormalizedDeparture {
   arrivalClock?: string;
   durationMin?: number;
   statusKind: 'on_time' | 'early' | 'delayed' | 'scheduled' | 'cancelled' | 'not_stopping';
-  deltaMin: number;
+  deltaMin: number; // positive magnitude in minutes
+  signedDeltaMin: number; // negative = early, positive = delayed
   shortTurnStop?: string;
   alertText?: string;
   isRealtime: boolean;
   occupancyLevel: 0 | 1 | 2 | 3;
+  stopsCount?: number;
+  originLat?: number;
+  originLon?: number;
+  destLat?: number;
+  destLon?: number;
+  stops: GtfsStopPoint[];
 }
 
 interface NormalizedJourney {
@@ -111,9 +162,14 @@ interface NormalizedJourney {
     fromStop: string;
     toStop: string;
     departClock: string;
+    scheduledClock: string;
     arriveClock: string;
     isRealtime: boolean;
+    signedDeltaMin: number;
+    vehicleLabel?: string;
     notStopping?: boolean;
+    stopsCount?: number;
+    stops: GtfsStopPoint[];
     walkMinAfter?: number;
     waitMinAfter?: number;
   }>;
@@ -122,6 +178,14 @@ interface NormalizedJourney {
   statusKind: 'on_time' | 'early' | 'delayed' | 'scheduled';
   deltaMin: number;
   entityId: string;
+}
+
+function cleanAttrStr(raw: unknown): string {
+  if (raw === undefined || raw === null) return '';
+  const s = String(raw).trim();
+  const low = s.toLowerCase();
+  if (!s || low === 'none' || low === 'null' || low === 'unknown' || low === 'no info') return '';
+  return s;
 }
 
 function normalizeHex(raw?: string): string | undefined {
@@ -167,19 +231,17 @@ function parseTimestampMs(raw?: string, nowMs = Date.now()): number | null {
   const s = raw.trim();
   if (!s) return null;
 
-  // ISO 8601 or "YYYY-MM-DD HH:MM:SS" (standard vingerha/gtfs2 format)
   if (/^\d{4}-\d{2}-\d{2}[T\s]\d{1,2}:\d{2}/.test(s)) {
     const normalized = s.includes('T') ? s : s.replace(' ', 'T');
     const ms = Date.parse(normalized);
     if (!Number.isNaN(ms)) return ms;
   }
 
-  // Plain "HH:MM" or "HH:MM:SS"
   const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   if (m) {
     const target = new Date(nowMs);
     target.setHours(Number(m[1]), Number(m[2]), Number(m[3] || 0), 0);
-    let diffMin = (target.getTime() - nowMs) / 60000;
+    const diffMin = (target.getTime() - nowMs) / 60000;
     if (diffMin < -720) target.setDate(target.getDate() + 1);
     else if (diffMin > 720) target.setDate(target.getDate() - 1);
     return target.getTime();
@@ -199,18 +261,6 @@ function formatClock(raw?: string): string {
   }
   const m = s.match(/(\d{1,2}):(\d{2})/);
   return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
-}
-
-function parseMinutesFromNow(dep: GtfsDepartureRaw, nowMs: number): number {
-  if (typeof dep.minutes === 'number' && !Number.isNaN(dep.minutes)) {
-    return Math.round(dep.minutes);
-  }
-  const rawTime = dep.departure_realtime || dep.departure_time || dep.departure;
-  const ms = parseTimestampMs(rawTime, nowMs);
-  if (ms !== null) {
-    return Math.round((ms - nowMs) / 60000);
-  }
-  return 0;
 }
 
 function parseOccupancy(raw?: string | number): 0 | 1 | 2 | 3 {
@@ -233,8 +283,20 @@ function normalizePlaceName(name: string): string {
 }
 
 function toFiniteCoord(val: unknown): number | undefined {
+  if (val === undefined || val === null || val === '') return undefined;
   const n = Number(val);
   return Number.isFinite(n) && Math.abs(n) > 0.0001 ? n : undefined;
+}
+
+// Web Mercator projection helpers for real OSM/CartoDB slippy tile map inside Shadow DOM
+const TILE_SIZE = 256;
+function latLonToWorldPx(lat: number, lon: number, zoom: number): { x: number; y: number } {
+  const scale = TILE_SIZE * Math.pow(2, zoom);
+  const x = ((lon + 180) / 360) * scale;
+  const sinLat = Math.sin((lat * Math.PI) / 180);
+  const clampedSin = Math.max(-0.9999, Math.min(0.9999, sinLat));
+  const y = (0.5 - Math.log((1 + clampedSin) / (1 - clampedSin)) / (4 * Math.PI)) * scale;
+  return { x, y };
 }
 
 @customElement('m3e-transit-card')
@@ -256,18 +318,28 @@ export class M3eTransitCard extends LitElement {
   @state() private _sheetMode: 'departure' | 'journey' | 'map' = 'departure';
   @state() private _activeDep: NormalizedDeparture | null = null;
   @state() private _activeJourney: NormalizedJourney | null = null;
+
+  // Interactive Tile Map state
+  @state() private _mapCenterLat = 41.9028;
+  @state() private _mapCenterLon = 12.4964;
+  @state() private _mapZoom = 13;
   @state() private _mapLocked = false;
-  @state() private _mapZoom = 1;
+  @state() private _liveVehicles: GtfsVehicleFeature[] = [];
+  @state() private _routeGeos: GtfsRouteGeo[] = [];
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
 
-  // Remember line identity even when offline/night
   private _identityCache = new Map<
     string,
     { line: string; bg: string; fg: string; modeIcon: string }
   >();
   private _clockTimer?: number;
+  private _geoTimer?: number;
+  private _mapDragActive = false;
+  private _mapDragStartX = 0;
+  private _mapDragStartY = 0;
+  private _mapDragStartCenterWorld = { x: 0, y: 0 };
 
   public setConfig(config: M3ETransitCardConfig): void {
     const entries = this._normalizeEntries(config);
@@ -331,12 +403,12 @@ export class M3eTransitCard extends LitElement {
           .filter((id) => {
             if (!id.startsWith('sensor.')) return false;
             const ent = hass.states[id];
-            const attrs = ent?.attributes ?? {};
+            const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
             return (
               id.toLowerCase().includes('gtfs') ||
               Array.isArray(attrs.next_departures_lines) ||
               Array.isArray(attrs.next_departures) ||
-              attrs.origin_stop_name !== undefined
+              attrs.origin_station_stop_name !== undefined
             );
           })
           .slice(0, 3)
@@ -358,12 +430,12 @@ export class M3eTransitCard extends LitElement {
   ): { config: M3ETransitCardConfig } | null {
     if (!entityId.startsWith('sensor.')) return null;
     const ent = hass.states[entityId];
-    const attrs = ent?.attributes ?? {};
+    const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
     const isGtfs =
       Array.isArray(attrs.next_departures_lines) ||
       Array.isArray(attrs.next_departures) ||
       Array.isArray(attrs.departures) ||
-      attrs.origin_stop_name !== undefined ||
+      attrs.origin_station_stop_name !== undefined ||
       entityId.toLowerCase().includes('gtfs');
     if (!isGtfs) return null;
     return {
@@ -384,6 +456,10 @@ export class M3eTransitCard extends LitElement {
     this._clockTimer = window.setInterval(() => {
       this._nowMs = Date.now();
     }, 15000);
+    this._geoTimer = window.setInterval(() => {
+      void this._fetchGeoJsonFeeds();
+    }, 30000);
+    void this._fetchGeoJsonFeeds();
   }
 
   public disconnectedCallback(): void {
@@ -391,6 +467,10 @@ export class M3eTransitCard extends LitElement {
     if (this._clockTimer) {
       window.clearInterval(this._clockTimer);
       this._clockTimer = undefined;
+    }
+    if (this._geoTimer) {
+      window.clearInterval(this._geoTimer);
+      this._geoTimer = undefined;
     }
     forceCloseDialog(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = false;
@@ -414,8 +494,12 @@ export class M3eTransitCard extends LitElement {
       changedProps.has('_sheetMode') ||
       changedProps.has('_activeDep') ||
       changedProps.has('_activeJourney') ||
+      changedProps.has('_mapCenterLat') ||
+      changedProps.has('_mapCenterLon') ||
+      changedProps.has('_mapZoom') ||
       changedProps.has('_mapLocked') ||
-      changedProps.has('_mapZoom')
+      changedProps.has('_liveVehicles') ||
+      changedProps.has('_routeGeos')
     ) {
       return true;
     }
@@ -431,7 +515,7 @@ export class M3eTransitCard extends LitElement {
   }
 
   private _isItalian(): boolean {
-    const lang = this.hass ? getLocale(this.hass) : 'en';
+    const lang = this.hass ? getLocale(this.hass) : 'it';
     return lang.toLowerCase().startsWith('it');
   }
 
@@ -445,47 +529,202 @@ export class M3eTransitCard extends LitElement {
     return stopName;
   }
 
+  private _resolveLineColor(
+    line: string,
+    entryColor?: string,
+    attrColor?: string,
+    attrTextColor?: string,
+  ): { bg: string; fg: string } {
+    const cfgLineColor = this._config?.line_colors?.[line];
+    const hexBg =
+      normalizeHex(cfgLineColor) || normalizeHex(entryColor) || normalizeHex(attrColor);
+    if (hexBg) {
+      const fg = normalizeHex(attrTextColor) || contrastText(hexBg);
+      return { bg: hexBg, fg };
+    }
+    return {
+      bg: 'var(--md-sys-color-primary-container)',
+      fg: 'var(--md-sys-color-on-primary-container)',
+    };
+  }
+
+  private async _fetchGeoJsonFeeds(): Promise<void> {
+    if (!this._config) return;
+    const entries = this._normalizeEntries(this._config);
+    const posUrls = new Set<string>();
+    const routeUrls = new Map<string, string>(); // url -> line hint
+
+    if (this._config.positions_url) posUrls.add(this._config.positions_url);
+    if (this._config.route_url) routeUrls.set(this._config.route_url, '');
+
+    for (const entry of entries) {
+      const attrs = (this.hass?.states[entry.entity]?.attributes ?? {}) as Record<string, unknown>;
+      const lineHint =
+        entry.line || cleanAttrStr(attrs.route_route_short_name ?? attrs.route_short_name);
+      const pUrl = entry.positions_url || cleanAttrStr(attrs.positions_url);
+      const rUrl = entry.route_url || cleanAttrStr(attrs.route_url);
+      if (pUrl) posUrls.add(pUrl);
+      if (rUrl) routeUrls.set(rUrl, lineHint);
+    }
+
+    if (posUrls.size > 0) {
+      const vehicles: GtfsVehicleFeature[] = [];
+      for (const url of posUrls) {
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const json = (await res.json()) as {
+            features?: Array<{
+              geometry?: { type?: string; coordinates?: number[] };
+              properties?: Record<string, unknown>;
+            }>;
+          };
+          for (const f of json.features ?? []) {
+            if (f.geometry?.type !== 'Point' || !Array.isArray(f.geometry.coordinates)) continue;
+            const [lon, lat] = f.geometry.coordinates;
+            if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+            const p = f.properties ?? {};
+            const label =
+              cleanAttrStr(p.vehicle_label ?? p.label ?? p.vehicle_id ?? p.matricola ?? p.id) ||
+              'Bus';
+            vehicles.push({
+              id: cleanAttrStr(p.id ?? p.vehicle_id ?? label) || `${lat},${lon}`,
+              label,
+              line: cleanAttrStr(p.route_short_name ?? p.route_id ?? p.route ?? p.line),
+              tripId: cleanAttrStr(p.trip_id),
+              lat,
+              lon,
+              bearing: typeof p.bearing === 'number' ? p.bearing : undefined,
+            });
+          }
+        } catch {
+          // ignore unreachable optional GeoJSON
+        }
+      }
+      this._liveVehicles = vehicles;
+    }
+
+    if (routeUrls.size > 0) {
+      const geos: GtfsRouteGeo[] = [];
+      for (const [url, lineHint] of routeUrls.entries()) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const json = (await res.json()) as {
+            features?: Array<{
+              geometry?: { type?: string; coordinates?: unknown };
+              properties?: Record<string, unknown>;
+            }>;
+          };
+          const coords: Array<[number, number]> = [];
+          const stops: GtfsStopPoint[] = [];
+          let detectedLine = lineHint;
+          for (const f of json.features ?? []) {
+            const p = f.properties ?? {};
+            if (!detectedLine) {
+              detectedLine = cleanAttrStr(p.route_short_name ?? p.route_id ?? p.line);
+            }
+            if (f.geometry?.type === 'LineString' && Array.isArray(f.geometry.coordinates)) {
+              for (const pt of f.geometry.coordinates as number[][]) {
+                if (Array.isArray(pt) && pt.length >= 2) {
+                  coords.push([Number(pt[1]), Number(pt[0])]);
+                }
+              }
+            } else if (f.geometry?.type === 'Point' && Array.isArray(f.geometry.coordinates)) {
+              const [lon, lat] = f.geometry.coordinates as number[];
+              const name = cleanAttrStr(p.stop_name ?? p.name ?? p.title);
+              if (name && Number.isFinite(lat) && Number.isFinite(lon)) {
+                stops.push({
+                  name,
+                  lat,
+                  lon,
+                  sequence: typeof p.stop_sequence === 'number' ? p.stop_sequence : undefined,
+                });
+              }
+            }
+          }
+          if (coords.length > 0 || stops.length > 0) {
+            geos.push({ line: detectedLine, coords, stops });
+          }
+        } catch {
+          // ignore unreachable optional GeoJSON
+        }
+      }
+      this._routeGeos = geos;
+    }
+  }
+
   /**
-   * Extract normalized GtfsDepartureRaw[] from any vingerha/gtfs2 sensor:
-   * - Local stop / multi-line sensor (`next_departures_lines`)
-   * - Detailed departure list (`next_departures_detailed` or object[] in `next_departures` / `departures`)
-   * - Standard vingerha/gtfs2 route sensor (`next_departures` as ISO/datetime `string[]` + `origin_stop_departure_*` attrs)
-   * - Single-departure fallback (numeric minutes or HH:MM state)
+   * Extract normalized GtfsDepartureRaw[] from ANY real vingerha/gtfs2 sensor:
+   * 1. Local Stop multi-line sensor (`next_departures_lines` as OBJECT[])
+   * 2. Route sensor (`next_departures` string[] paired with `next_departures_realtime`, `next_delays_realtime`,
+   *    `next_departures_destination_arrival_times`, `next_departures_trips`, `origin_station_stop_*`, `destination_station_stop_*`)
+   * 3. Detailed object arrays (`next_departures_detailed` / `departures`)
    */
   private _extractRawDepartures(ent: HassEntity, fallbackLine: string): GtfsDepartureRaw[] {
     const attrs = ent.attributes as Record<string, unknown>;
 
-    // 1. vingerha/gtfs2 Local Stop multi-line array (`next_departures_lines`)
-    if (Array.isArray(attrs.next_departures_lines) && attrs.next_departures_lines.length > 0) {
+    // 1. vingerha/gtfs2 Local Stop multi-line sensor (`next_departures_lines` containing objects)
+    if (
+      Array.isArray(attrs.next_departures_lines) &&
+      attrs.next_departures_lines.length > 0 &&
+      typeof attrs.next_departures_lines[0] === 'object' &&
+      attrs.next_departures_lines[0] !== null
+    ) {
+      const stopLat = toFiniteCoord(attrs.latitude);
+      const stopLon = toFiniteCoord(attrs.longitude);
       return attrs.next_departures_lines
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
-        .map((row) => ({
-          ...(row as GtfsDepartureRaw),
-          route_short_name: String(
-            row.route_short_name ?? row.route ?? row.route_id ?? fallbackLine,
-          ),
-          departure_time: String(row.departure_realtime ?? row.departure_time ?? row.departure ?? ''),
-          scheduled_time: String(row.scheduled_time ?? row.departure ?? row.departure_time ?? ''),
-          arrival_time: row.arrival_realtime
-            ? String(row.arrival_realtime)
-            : row.arrival_time
-              ? String(row.arrival_time)
-              : row.arrival
-                ? String(row.arrival)
-                : undefined,
-          origin_stop: String(row.stop_name ?? row.origin_stop ?? attrs.origin_stop_name ?? ''),
-          headsign: String(row.headsign ?? row.trip_headsign ?? row.destination ?? ''),
-          delay:
-            typeof row.delay_rt === 'number'
-              ? row.delay_rt
-              : typeof row.delay === 'number'
-                ? row.delay
-                : undefined,
-          real_time: Boolean(row.real_time || row.is_realtime || row.departure_realtime),
-        }));
+        .map((row) => {
+          const schedIso = cleanAttrStr(
+            row.departure_datetime ?? row.scheduled_time ?? row.departure_time ?? row.departure,
+          );
+          const rtIso = cleanAttrStr(row.departure_realtime_datetime ?? row.departure_realtime);
+          const hasDelayNum =
+            typeof row.delay_realtime === 'number' && Number.isFinite(row.delay_realtime);
+          const hasRt = Boolean(rtIso || hasDelayNum || row.real_time || row.is_realtime);
+
+          let delaySec: number | undefined;
+          if (hasDelayNum) {
+            delaySec = row.delay_realtime as number;
+          } else if (typeof row.delay_rt === 'number') {
+            delaySec = row.delay_rt;
+          } else if (typeof row.delay === 'number') {
+            delaySec = row.delay;
+          } else if (rtIso && schedIso) {
+            const rMs = parseTimestampMs(rtIso, this._nowMs);
+            const sMs = parseTimestampMs(schedIso, this._nowMs);
+            if (rMs !== null && sMs !== null) {
+              delaySec = Math.round((rMs - sMs) / 1000);
+            }
+          }
+
+          return {
+            ...(row as GtfsDepartureRaw),
+            trip_id: cleanAttrStr(row.trip_id) || undefined,
+            vehicle_label:
+              cleanAttrStr(
+                row.vehicle_label ?? row.vehicle_id ?? row.vehicle ?? row.bus_id ?? row.matricola,
+              ) || undefined,
+            route_short_name:
+              cleanAttrStr(row.route_short_name ?? row.route ?? row.route_id) || fallbackLine,
+            departure_time: rtIso || schedIso,
+            departure_realtime: rtIso || undefined,
+            scheduled_time: schedIso,
+            arrival_time:
+              cleanAttrStr(row.arrival_realtime ?? row.arrival_time ?? row.arrival) || undefined,
+            origin_stop: cleanAttrStr(row.stop_name ?? row.origin_stop ?? attrs.origin_station_stop_name),
+            headsign: cleanAttrStr(row.headsign ?? row.trip_headsign ?? row.destination),
+            delay_realtime: delaySec,
+            real_time: hasRt,
+            origin_lat: stopLat,
+            origin_lon: stopLon,
+          };
+        });
     }
 
-    // 2. Detailed list (`next_departures_detailed` / `departures` / `next_departures`)
+    // 2. vingerha/gtfs2 Route Sensor (`next_departures` ISO strings + parallel realtime/delay/arrival/trip arrays)
     const candidateArray =
       (Array.isArray(attrs.next_departures_detailed) && attrs.next_departures_detailed.length > 0
         ? attrs.next_departures_detailed
@@ -496,59 +735,129 @@ export class M3eTransitCard extends LitElement {
             : null) as unknown[] | null;
 
     if (candidateArray) {
-      const originDep = String(
-        attrs.origin_stop_departure_realtime ?? attrs.origin_stop_departure_time ?? '',
+      const originName = cleanAttrStr(
+        attrs.origin_station_stop_name ?? attrs.origin_stop_name ?? attrs.stop_name,
       );
-      const destArr = String(
-        attrs.destination_stop_arrival_realtime ?? attrs.destination_stop_arrival_time ?? '',
+      const destName = cleanAttrStr(
+        attrs.destination_station_stop_name ?? attrs.destination_stop_name,
       );
-      const originMs = parseTimestampMs(originDep, this._nowMs);
-      const destMs = parseTimestampMs(destArr, this._nowMs);
-      const inferredDuration =
-        originMs !== null && destMs !== null && destMs > originMs
-          ? Math.round((destMs - originMs) / 60000)
+      const tripHeadsign = cleanAttrStr(attrs.trip_trip_headsign ?? attrs.trip_headsign ?? attrs.headsign);
+      // Prefer destination_station_stop_name when distinct from origin (fixes ATAC loop headsign bug!)
+      const resolvedDest =
+        destName && normalizePlaceName(destName) !== normalizePlaceName(originName)
+          ? destName
+          : tripHeadsign && normalizePlaceName(tripHeadsign) !== normalizePlaceName(originName)
+            ? tripHeadsign
+            : destName || tripHeadsign || fallbackLine;
+
+      const originLat = toFiniteCoord(attrs.origin_station_stop_lat ?? attrs.latitude);
+      const originLon = toFiniteCoord(attrs.origin_station_stop_lon ?? attrs.longitude);
+      const destLat = toFiniteCoord(attrs.destination_station_stop_lat);
+      const destLon = toFiniteCoord(attrs.destination_station_stop_lon);
+
+      const origSeq = Number(attrs.origin_stop_sequence);
+      const destSeq = Number(attrs.destination_stop_sequence);
+      const stopsCount =
+        Number.isFinite(origSeq) && Number.isFinite(destSeq) && destSeq > origSeq
+          ? destSeq - origSeq
           : undefined;
-      const sensorDelay =
-        typeof attrs.origin_stop_delay === 'number'
-          ? attrs.origin_stop_delay
-          : typeof attrs.delay_rt === 'number'
-            ? attrs.delay_rt
-            : typeof attrs.delay === 'number'
-              ? attrs.delay
-              : undefined;
-      const sensorHasRt = Boolean(
-        attrs.origin_stop_departure_realtime ||
-          attrs.destination_stop_arrival_realtime ||
-          attrs.delay_rt !== undefined,
-      );
+
+      const rtArray = Array.isArray(attrs.next_departures_realtime)
+        ? (attrs.next_departures_realtime as unknown[])
+        : [];
+      const delayArray = Array.isArray(attrs.next_delays_realtime)
+        ? (attrs.next_delays_realtime as unknown[])
+        : [];
+      const arrArray = Array.isArray(attrs.next_departures_destination_arrival_times)
+        ? (attrs.next_departures_destination_arrival_times as unknown[])
+        : [];
+      const tripArray = Array.isArray(attrs.next_departures_trips)
+        ? (attrs.next_departures_trips as unknown[])
+        : [];
+      const headsignArray = Array.isArray(attrs.next_departures_headsign)
+        ? (attrs.next_departures_headsign as unknown[])
+        : [];
+      const lineArray = Array.isArray(attrs.next_departures_lines)
+        ? (attrs.next_departures_lines as unknown[])
+        : [];
+
+      const routeLine =
+        cleanAttrStr(attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id) ||
+        fallbackLine;
+      const routeColor = cleanAttrStr(attrs.route_route_color ?? attrs.route_color) || undefined;
+      const routeTextColor =
+        cleanAttrStr(attrs.route_route_text_color ?? attrs.route_text_color) || undefined;
+      const routeType = (attrs.route_route_type ?? attrs.route_type ?? attrs.route_type_name) as
+        | number
+        | string
+        | undefined;
 
       return candidateArray
         .map((item, idx): GtfsDepartureRaw | null => {
           if (typeof item === 'string') {
-            // Standard vingerha/gtfs2 route sensor: `next_departures` is string[] of timestamps!
-            const isFirst = idx === 0;
-            const depStr = isFirst && attrs.origin_stop_departure_realtime
-              ? String(attrs.origin_stop_departure_realtime)
-              : item;
+            const schedStr = item;
+            const rtStr = cleanAttrStr(rtArray[idx]);
+            const rawDelay = delayArray[idx];
+            const hasDelayNum = typeof rawDelay === 'number' && Number.isFinite(rawDelay);
+            const hasRt = Boolean(rtStr || hasDelayNum);
+
+            let delaySec: number | undefined;
+            if (hasDelayNum) {
+              delaySec = rawDelay as number;
+            } else if (rtStr) {
+              const rMs = parseTimestampMs(rtStr, this._nowMs);
+              const sMs = parseTimestampMs(schedStr, this._nowMs);
+              if (rMs !== null && sMs !== null) {
+                delaySec = Math.round((rMs - sMs) / 1000);
+              }
+            }
+
+            // Parse line from "2026-12-03T14:08:00+00:00 (447)" if present
+            let itemLine = routeLine;
+            const rawLineStr = cleanAttrStr(lineArray[idx]);
+            const lineMatch = rawLineStr.match(/\(([^)]+)\)\s*$/);
+            if (lineMatch && lineMatch[1]) itemLine = lineMatch[1].trim();
+
+            // Parse headsign from "2026-12-03T14:08:00+00:00 (REBIBBIA (MB))" if destName is missing/equal
+            let itemHeadsign = resolvedDest;
+            if (!destName || normalizePlaceName(destName) === normalizePlaceName(originName)) {
+              const rawHs = cleanAttrStr(headsignArray[idx]);
+              const hsMatch = rawHs.match(/\((.+)\)\s*$/);
+              if (hsMatch && hsMatch[1] && normalizePlaceName(hsMatch[1]) !== normalizePlaceName(originName)) {
+                itemHeadsign = hsMatch[1].trim();
+              }
+            }
+
+            const arrStr = cleanAttrStr(arrArray[idx]) || (idx === 0 ? cleanAttrStr(attrs.arrival) : '');
+            const depMs = parseTimestampMs(rtStr || schedStr, this._nowMs);
+            const arrMs = parseTimestampMs(arrStr, this._nowMs);
+            const durationMin =
+              depMs !== null && arrMs !== null && arrMs > depMs
+                ? Math.round((arrMs - depMs) / 60000)
+                : undefined;
+
+            const tripId = cleanAttrStr(tripArray[idx]) || (idx === 0 ? cleanAttrStr(attrs.trip_trip_id) : '');
+
             return {
-              route_short_name: String(attrs.route_short_name ?? fallbackLine),
-              route_color: attrs.route_color ? String(attrs.route_color) : undefined,
-              route_text_color: attrs.route_text_color ? String(attrs.route_text_color) : undefined,
-              route_type: attrs.route_type as number | string | undefined,
-              origin_stop: String(attrs.origin_stop_name ?? attrs.stop_name ?? ''),
-              headsign: String(
-                attrs.trip_headsign ??
-                  attrs.headsign ??
-                  attrs.destination_stop_name ??
-                  attrs.route_long_name ??
-                  fallbackLine,
-              ),
-              departure_time: depStr,
-              scheduled_time: item,
-              arrival_time: isFirst && destArr ? destArr : undefined,
-              duration_min: inferredDuration,
-              delay: isFirst ? sensorDelay : undefined,
-              real_time: isFirst ? sensorHasRt : false,
+              trip_id: tripId || undefined,
+              route_short_name: itemLine,
+              route_color: routeColor,
+              route_text_color: routeTextColor,
+              route_type: routeType,
+              origin_stop: originName,
+              headsign: itemHeadsign,
+              departure_time: rtStr || schedStr,
+              departure_realtime: rtStr || undefined,
+              scheduled_time: schedStr,
+              arrival_time: arrStr || undefined,
+              duration_min: durationMin,
+              delay_realtime: delaySec,
+              real_time: hasRt,
+              stops_count: stopsCount,
+              origin_lat: originLat,
+              origin_lon: originLon,
+              dest_lat: destLat,
+              dest_lon: destLon,
             };
           }
           if (item && typeof item === 'object') {
@@ -557,58 +866,6 @@ export class M3eTransitCard extends LitElement {
           return null;
         })
         .filter((x): x is GtfsDepartureRaw => x !== null);
-    }
-
-    // 3. Single-departure route sensor fallback (e.g. `origin_stop_departure_time` or numeric state)
-    const directDep = String(
-      attrs.origin_stop_departure_realtime ?? attrs.origin_stop_departure_time ?? '',
-    ).trim();
-    const numericState = /^\d+(\.\d+)?$/.test(String(ent.state ?? '').trim())
-      ? Number(ent.state)
-      : null;
-
-    if (directDep || numericState !== null || /^\d{1,2}:\d{2}/.test(String(ent.state ?? ''))) {
-      const destArr = String(
-        attrs.destination_stop_arrival_realtime ?? attrs.destination_stop_arrival_time ?? '',
-      ).trim();
-      const depTime = directDep || (/^\d{1,2}:\d{2}/.test(ent.state) ? ent.state : undefined);
-      const originMs = parseTimestampMs(depTime, this._nowMs);
-      const destMs = parseTimestampMs(destArr, this._nowMs);
-      const durationMin =
-        originMs !== null && destMs !== null && destMs > originMs
-          ? Math.round((destMs - originMs) / 60000)
-          : undefined;
-
-      return [
-        {
-          route_short_name: String(attrs.route_short_name ?? fallbackLine),
-          route_color: attrs.route_color ? String(attrs.route_color) : undefined,
-          route_text_color: attrs.route_text_color ? String(attrs.route_text_color) : undefined,
-          route_type: attrs.route_type as number | string | undefined,
-          origin_stop: String(attrs.origin_stop_name ?? attrs.stop_name ?? ''),
-          headsign: String(
-            attrs.trip_headsign ??
-              attrs.headsign ??
-              attrs.destination_stop_name ??
-              attrs.route_long_name ??
-              fallbackLine,
-          ),
-          departure_time: depTime,
-          scheduled_time: String(attrs.origin_stop_departure_time ?? depTime ?? ''),
-          arrival_time: destArr || undefined,
-          duration_min: durationMin,
-          minutes: depTime ? undefined : (numericState ?? undefined),
-          delay:
-            typeof attrs.origin_stop_delay === 'number'
-              ? attrs.origin_stop_delay
-              : typeof attrs.delay_rt === 'number'
-                ? attrs.delay_rt
-                : typeof attrs.delay === 'number'
-                  ? attrs.delay
-                  : undefined,
-          real_time: Boolean(attrs.origin_stop_departure_realtime || attrs.delay_rt !== undefined),
-        },
-      ];
     }
 
     return [];
@@ -634,6 +891,12 @@ export class M3eTransitCard extends LitElement {
       return { lineMetas, departures, journeys: [], alerts: [], defaultTitle, hasRealtime };
     }
 
+    // Index live vehicles by trip_id for instant matricola enrichment
+    const vehicleByTrip = new Map<string, GtfsVehicleFeature>();
+    for (const v of this._liveVehicles) {
+      if (v.tripId) vehicleByTrip.set(v.tripId, v);
+    }
+
     for (const entry of entries) {
       const ent = this.hass.states[entry.entity];
       const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
@@ -642,56 +905,66 @@ export class M3eTransitCard extends LitElement {
       const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
       const rawLine =
         entry.line ||
-        (attrs.route_short_name ? String(attrs.route_short_name) : '') ||
+        cleanAttrStr(attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id) ||
         cached?.line ||
-        String(attrs.friendly_name ?? entry.entity).slice(0, 6) ||
+        cleanAttrStr(attrs.friendly_name).slice(0, 6) ||
         '?';
 
-      const bg =
-        normalizeHex(entry.color) ||
-        normalizeHex(attrs.route_color ? String(attrs.route_color) : undefined) ||
-        cached?.bg ||
-        'var(--md-sys-color-primary-container)';
+      const { bg, fg } = this._resolveLineColor(
+        rawLine,
+        entry.color,
+        cleanAttrStr(attrs.route_route_color ?? attrs.route_color),
+        cleanAttrStr(attrs.route_route_text_color ?? attrs.route_text_color),
+      );
 
-      const fg =
-        normalizeHex(attrs.route_text_color ? String(attrs.route_text_color) : undefined) ||
-        (bg.startsWith('#') ? contrastText(bg) : 'var(--md-sys-color-on-primary-container)');
-
-      const modeIcon =
-        attrs.route_type !== undefined
-          ? getModeIcon(attrs.route_type as number | string, attrs.icon ? String(attrs.icon) : undefined)
-          : cached?.modeIcon || getModeIcon(undefined, attrs.icon ? String(attrs.icon) : undefined);
+      const modeIcon = getModeIcon(
+        (attrs.route_route_type ?? attrs.route_type ?? attrs.route_type_name) as
+          | number
+          | string
+          | undefined,
+        cleanAttrStr(attrs.icon) || cached?.modeIcon,
+      );
 
       if (!isUnavailable) {
         this._identityCache.set(entry.entity, { line: rawLine, bg, fg, modeIcon });
       }
 
-      const stopName = String(attrs.origin_stop_name ?? attrs.stop_name ?? '').trim() || undefined;
+      const stopName =
+        cleanAttrStr(attrs.origin_station_stop_name ?? attrs.origin_stop_name ?? attrs.stop_name) ||
+        undefined;
+      const destName =
+        cleanAttrStr(attrs.destination_station_stop_name ?? attrs.destination_stop_name) ||
+        undefined;
       if (!defaultTitle && stopName) defaultTitle = this._resolvePlaceAlias(stopName);
 
-      // Operator alerts
+      // Operator alerts (ignoring "no info" / "None")
       let lineAlertText: string | undefined;
       const rawAlerts = attrs.alerts;
       if (Array.isArray(rawAlerts) && rawAlerts.length) {
         for (const al of rawAlerts) {
           const text =
             typeof al === 'string'
-              ? al
-              : (al as { text?: string; header_text?: string })?.text ||
-                (al as { text?: string; header_text?: string })?.header_text;
+              ? cleanAttrStr(al)
+              : cleanAttrStr(
+                  (al as { text?: string; header_text?: string })?.text ||
+                    (al as { text?: string; header_text?: string })?.header_text,
+                );
           if (text) {
             if (!lineAlertText) lineAlertText = text;
             alertSet.add(`${rawLine}: ${text}`);
           }
         }
-      } else if (typeof attrs.alert === 'string' && attrs.alert.trim()) {
-        lineAlertText = attrs.alert.trim();
-        alertSet.add(`${rawLine}: ${lineAlertText}`);
+      }
+      for (const k of ['origin_stop_alert', 'destination_stop_alert', 'alert']) {
+        const t = cleanAttrStr(attrs[k]);
+        if (t) {
+          if (!lineAlertText) lineAlertText = t;
+          alertSet.add(`${rawLine}: ${t}`);
+        }
       }
 
       const listToParse = isUnavailable ? [] : this._extractRawDepartures(ent, rawLine);
 
-      // Detect resting line
       let restingLabel: string | undefined;
       if (!isUnavailable && listToParse.length === 0) {
         const d = attrs.resumes_in_days;
@@ -704,10 +977,21 @@ export class M3eTransitCard extends LitElement {
       }
 
       const isMultiLineStopSensor =
-        Array.isArray(attrs.next_departures_lines) && attrs.next_departures_lines.length > 0;
+        Array.isArray(attrs.next_departures_lines) &&
+        attrs.next_departures_lines.length > 0 &&
+        typeof attrs.next_departures_lines[0] === 'object';
 
-      const lat = toFiniteCoord(attrs.latitude ?? attrs.origin_stop_latitude);
-      const lon = toFiniteCoord(attrs.longitude ?? attrs.origin_stop_longitude);
+      const originLat = toFiniteCoord(attrs.origin_station_stop_lat ?? attrs.latitude);
+      const originLon = toFiniteCoord(attrs.origin_station_stop_lon ?? attrs.longitude);
+      const destLat = toFiniteCoord(attrs.destination_station_stop_lat);
+      const destLon = toFiniteCoord(attrs.destination_station_stop_lon);
+
+      const origSeq = Number(attrs.origin_stop_sequence);
+      const destSeq = Number(attrs.destination_stop_sequence);
+      const stopsCount =
+        Number.isFinite(origSeq) && Number.isFinite(destSeq) && destSeq > origSeq
+          ? destSeq - origSeq
+          : undefined;
 
       if (!isMultiLineStopSensor) {
         seenChipLines.add(rawLine);
@@ -722,10 +1006,14 @@ export class M3eTransitCard extends LitElement {
           alertText: lineAlertText,
           quietSource: isUnavailable,
           stopName,
-          positionsUrl: entry.positions_url || (attrs.positions_url ? String(attrs.positions_url) : undefined),
-          routeUrl: entry.route_url || (attrs.route_url ? String(attrs.route_url) : undefined),
-          lat,
-          lon,
+          destName,
+          originLat,
+          originLon,
+          destLat,
+          destLon,
+          stopsCount,
+          positionsUrl: entry.positions_url || cleanAttrStr(attrs.positions_url) || undefined,
+          routeUrl: entry.route_url || cleanAttrStr(attrs.route_url) || undefined,
         });
       }
 
@@ -734,17 +1022,19 @@ export class M3eTransitCard extends LitElement {
       listToParse.forEach((raw, idx) => {
         if (raw.no_boarding) return;
 
-        const depLine = String(raw.route_short_name || raw.route || raw.route_id || rawLine).trim();
-        const depBg = normalizeHex(raw.route_color) || bg;
-        const depFg =
-          normalizeHex(raw.route_text_color) ||
-          (depBg.startsWith('#') ? contrastText(depBg) : fg);
+        const depLine =
+          cleanAttrStr(raw.route_short_name ?? raw.route ?? raw.route_id) || rawLine;
+        const { bg: depBg, fg: depFg } = this._resolveLineColor(
+          depLine,
+          entry.color,
+          raw.route_color,
+          raw.route_text_color,
+        );
         const depModeIcon = getModeIcon(
-          raw.route_type ?? (attrs.route_type as number | string | undefined),
-          raw.icon ?? (attrs.icon ? String(attrs.icon) : undefined),
+          raw.route_type ?? (attrs.route_route_type as number | string | undefined),
+          raw.icon ?? cleanAttrStr(attrs.icon),
         );
 
-        // For multi-line local_stop sensors, auto-register each distinct line as a Filter Chip!
         if (isMultiLineStopSensor && !seenChipLines.has(depLine)) {
           seenChipLines.add(depLine);
           lineMetas.push({
@@ -757,79 +1047,154 @@ export class M3eTransitCard extends LitElement {
             alertText: lineAlertText,
             quietSource: false,
             stopName: raw.origin_stop || raw.stop_name || stopName,
-            positionsUrl: entry.positions_url || (attrs.positions_url ? String(attrs.positions_url) : undefined),
-            routeUrl: entry.route_url || (attrs.route_url ? String(attrs.route_url) : undefined),
-            lat,
-            lon,
+            destName: raw.headsign || destName,
+            originLat: raw.origin_lat ?? originLat,
+            originLon: raw.origin_lon ?? originLon,
+            destLat: raw.dest_lat ?? destLat,
+            destLon: raw.dest_lon ?? destLon,
+            positionsUrl: entry.positions_url || cleanAttrStr(attrs.positions_url) || undefined,
+            routeUrl: entry.route_url || cleanAttrStr(attrs.route_url) || undefined,
           });
         }
 
-        const minutes = parseMinutesFromNow(raw, this._nowMs);
-        // Keep cancelled/not_stopping visible up to 5 min past departure
+        const depRawStr = raw.departure_realtime || raw.departure_time || raw.departure;
+        const depMs = parseTimestampMs(depRawStr, this._nowMs);
+        const minutes =
+          typeof raw.minutes === 'number' && !Number.isNaN(raw.minutes)
+            ? Math.round(raw.minutes)
+            : depMs !== null
+              ? Math.round((depMs - this._nowMs) / 60000)
+              : 0;
+
         if ((raw.cancelled || raw.not_stopping) && minutes < -5) return;
 
-        let deltaMin = 0;
-        if (typeof raw.delay_minutes === 'number') deltaMin = Math.round(raw.delay_minutes);
-        else if (typeof raw.delay_rt === 'number') {
-          deltaMin =
-            Math.abs(raw.delay_rt) > 90 ? Math.round(raw.delay_rt / 60) : Math.round(raw.delay_rt);
-        } else if (typeof raw.delay === 'number') {
-          deltaMin = Math.abs(raw.delay) > 90 ? Math.round(raw.delay / 60) : Math.round(raw.delay);
+        // Compute signed delay in minutes (negative = early, positive = delayed)
+        let signedDeltaMin = 0;
+        let hasDelayInfo = false;
+        if (typeof raw.delay_minutes === 'number' && Number.isFinite(raw.delay_minutes)) {
+          signedDeltaMin = Math.round(raw.delay_minutes);
+          hasDelayInfo = true;
+        } else if (typeof raw.delay_realtime === 'number' && Number.isFinite(raw.delay_realtime)) {
+          signedDeltaMin = Math.round(raw.delay_realtime / 60);
+          hasDelayInfo = true;
+        } else if (typeof raw.delay_rt === 'number' && Number.isFinite(raw.delay_rt)) {
+          signedDeltaMin =
+            Math.abs(raw.delay_rt) > 60 ? Math.round(raw.delay_rt / 60) : Math.round(raw.delay_rt);
+          hasDelayInfo = true;
+        } else if (typeof raw.delay === 'number' && Number.isFinite(raw.delay)) {
+          signedDeltaMin =
+            Math.abs(raw.delay) > 60 ? Math.round(raw.delay / 60) : Math.round(raw.delay);
+          hasDelayInfo = true;
         }
 
         const isRealtime = Boolean(
-          raw.real_time || raw.is_realtime || raw.departure_realtime || deltaMin !== 0,
+          raw.real_time || raw.is_realtime || raw.departure_realtime || hasDelayInfo,
         );
         if (isRealtime) hasRealtime = true;
 
         let statusKind: NormalizedDeparture['statusKind'] = 'scheduled';
         if (raw.cancelled) statusKind = 'cancelled';
         else if (raw.not_stopping) statusKind = 'not_stopping';
-        else if (deltaMin > 0) statusKind = 'delayed';
-        else if (deltaMin < 0) statusKind = 'early';
+        else if (isRealtime && signedDeltaMin > 0) statusKind = 'delayed';
+        else if (isRealtime && signedDeltaMin < 0) statusKind = 'early';
         else if (isRealtime) statusKind = 'on_time';
 
         const firstRawAlert = raw.alerts?.[0];
         const depAlert =
           typeof firstRawAlert === 'string'
-            ? firstRawAlert
-            : firstRawAlert?.text || firstRawAlert?.header_text;
+            ? cleanAttrStr(firstRawAlert)
+            : cleanAttrStr(firstRawAlert?.text || firstRawAlert?.header_text);
         if (depAlert) alertSet.add(`${depLine}: ${depAlert}`);
 
-        const departClock = formatClock(raw.departure_realtime || raw.departure_time || raw.departure);
+        const departClock = formatClock(depRawStr);
         const schedClock = formatClock(raw.scheduled_time || raw.departure_time || raw.departure);
         const arrClock = raw.no_alighting
           ? undefined
           : formatClock(raw.arrival_realtime || raw.arrival_time || raw.arrival);
 
+        const originLabel = this._resolvePlaceAlias(
+          raw.origin_stop || raw.stop_name || stopName || '',
+        );
+        const headsignLabel =
+          raw.headsign ||
+          raw.trip_headsign ||
+          raw.destination_stop ||
+          raw.destination_stop_name ||
+          raw.destination ||
+          destName ||
+          depLine;
+
+        const liveVeh = raw.trip_id ? vehicleByTrip.get(raw.trip_id) : undefined;
+        const vehicleLabel =
+          cleanAttrStr(
+            liveVeh?.label ??
+              raw.vehicle_label ??
+              raw.vehicle_id ??
+              raw.vehicle ??
+              raw.bus_id ??
+              raw.matricola,
+          ) || undefined;
+
+        // Build stops list from raw.stops, route GeoJSON, or origin → destination
+        const routeGeo = this._routeGeos.find((g) => g.line === depLine);
+        const stops: GtfsStopPoint[] =
+          Array.isArray(raw.stops) && raw.stops.length > 0
+            ? raw.stops
+            : routeGeo && routeGeo.stops.length > 0
+              ? routeGeo.stops
+              : [
+                  ...(originLabel
+                    ? [
+                        {
+                          name: originLabel,
+                          time: departClock,
+                          lat: raw.origin_lat ?? originLat,
+                          lon: raw.origin_lon ?? originLon,
+                        },
+                      ]
+                    : []),
+                  ...(headsignLabel &&
+                  normalizePlaceName(headsignLabel) !== normalizePlaceName(originLabel)
+                    ? [
+                        {
+                          name: headsignLabel,
+                          time: arrClock,
+                          lat: raw.dest_lat ?? destLat,
+                          lon: raw.dest_lon ?? destLon,
+                        },
+                      ]
+                    : []),
+                ];
+
         departures.push({
           id: `${entry.entity}-${depLine}-${idx}-${departClock || minutes}`,
           entityId: entry.entity,
+          tripId: raw.trip_id,
+          vehicleLabel,
           line: depLine,
           lineBg: depBg,
           lineFg: depFg,
           modeIcon: depModeIcon,
-          origin: this._resolvePlaceAlias(raw.origin_stop || raw.stop_name || stopName || ''),
-          headsign:
-            raw.headsign ||
-            raw.trip_headsign ||
-            raw.destination_stop ||
-            raw.destination_stop_name ||
-            raw.destination ||
-            (attrs.destination_stop_name ? String(attrs.destination_stop_name) : '') ||
-            (attrs.friendly_name ? String(attrs.friendly_name) : '') ||
-            depLine,
+          origin: originLabel,
+          headsign: headsignLabel,
           minutes,
           departureClock: departClock,
           scheduledClock: schedClock,
           arrivalClock: arrClock,
           durationMin: raw.duration_min,
           statusKind,
-          deltaMin: Math.abs(deltaMin),
+          deltaMin: Math.abs(signedDeltaMin),
+          signedDeltaMin,
           shortTurnStop: raw.short_turn_stop,
-          alertText: depAlert,
+          alertText: depAlert || undefined,
           isRealtime,
           occupancyLevel: parseOccupancy(raw.occupancy_status),
+          stopsCount: raw.stops_count ?? stopsCount,
+          originLat: raw.origin_lat ?? originLat,
+          originLon: raw.origin_lon ?? originLon,
+          destLat: raw.dest_lat ?? destLat,
+          destLon: raw.dest_lon ?? destLon,
+          stops,
         });
       });
     }
@@ -856,23 +1221,34 @@ export class M3eTransitCard extends LitElement {
       departures
         .filter((d) => d.minutes >= 0 && d.statusKind !== 'cancelled')
         .forEach((d) => {
+          const fromLabel = d.origin || (this._isItalian() ? 'Fermata' : 'Origin');
+          const sameEndpoint =
+            normalizePlaceName(fromLabel) === normalizePlaceName(d.headsign);
+          const toLabel = sameEndpoint
+            ? `${d.headsign} (${this._isItalian() ? 'Capolinea' : 'Terminus'})`
+            : d.headsign;
           journeys.push({
             id: `direct-${d.id}`,
             name: d.headsign,
-            from: d.origin || (this._isItalian() ? 'Fermata' : 'Origin'),
-            to: d.headsign,
+            from: fromLabel,
+            to: toLabel,
             legs: [
               {
                 line: d.line,
                 lineBg: d.lineBg,
                 lineFg: d.lineFg,
                 modeIcon: d.modeIcon,
-                fromStop: d.origin || (this._isItalian() ? 'Partenza' : 'Origin'),
-                toStop: d.shortTurnStop || d.headsign,
+                fromStop: fromLabel,
+                toStop: d.shortTurnStop || toLabel,
                 departClock: d.departureClock,
+                scheduledClock: d.scheduledClock,
                 arriveClock: d.arrivalClock || '',
                 isRealtime: d.isRealtime,
+                signedDeltaMin: d.signedDeltaMin,
+                vehicleLabel: d.vehicleLabel,
                 notStopping: d.statusKind === 'not_stopping',
+                stopsCount: d.stopsCount,
+                stops: d.stops,
               },
             ],
             minutesUntilDepart: d.minutes,
@@ -900,12 +1276,12 @@ export class M3eTransitCard extends LitElement {
         (d) =>
           d.minutes >= 0 &&
           d.statusKind !== 'cancelled' &&
-          normalizePlaceName(d.origin) === normFrom,
+          (!normFrom || normalizePlaceName(d.origin).includes(normFrom) || normFrom.includes(normalizePlaceName(d.origin))),
       );
 
       for (const leg1 of firstLegs) {
         const leg1Dest = normalizePlaceName(this._resolvePlaceAlias(leg1.headsign));
-        if (leg1Dest === normTo) {
+        if (leg1Dest === normTo || leg1Dest.includes(normTo) || normTo.includes(leg1Dest)) {
           journeys.push({
             id: `trip-direct-${leg1.id}`,
             name: trip.name || trip.to,
@@ -920,8 +1296,13 @@ export class M3eTransitCard extends LitElement {
                 fromStop: trip.from,
                 toStop: trip.to,
                 departClock: leg1.departureClock,
+                scheduledClock: leg1.scheduledClock,
                 arriveClock: leg1.arrivalClock || '',
                 isRealtime: leg1.isRealtime,
+                signedDeltaMin: leg1.signedDeltaMin,
+                vehicleLabel: leg1.vehicleLabel,
+                stopsCount: leg1.stopsCount,
+                stops: leg1.stops,
               },
             ],
             minutesUntilDepart: leg1.minutes,
@@ -942,7 +1323,8 @@ export class M3eTransitCard extends LitElement {
             d.entityId !== leg1.entityId &&
             d.statusKind !== 'cancelled' &&
             normalizePlaceName(d.origin) === leg1Dest &&
-            normalizePlaceName(this._resolvePlaceAlias(d.headsign)) === normTo &&
+            (normalizePlaceName(this._resolvePlaceAlias(d.headsign)) === normTo ||
+              normalizePlaceName(this._resolvePlaceAlias(d.headsign)).includes(normTo)) &&
             d.minutes >= leg1ArrivalMin + 2 &&
             d.minutes - leg1ArrivalMin <= maxWait,
         );
@@ -965,8 +1347,13 @@ export class M3eTransitCard extends LitElement {
                 fromStop: trip.from,
                 toStop: leg1.headsign,
                 departClock: leg1.departureClock,
+                scheduledClock: leg1.scheduledClock,
                 arriveClock: leg1.arrivalClock || '',
                 isRealtime: leg1.isRealtime,
+                signedDeltaMin: leg1.signedDeltaMin,
+                vehicleLabel: leg1.vehicleLabel,
+                stopsCount: leg1.stopsCount,
+                stops: leg1.stops,
                 walkMinAfter: 2,
                 waitMinAfter: waitMin,
               },
@@ -978,8 +1365,13 @@ export class M3eTransitCard extends LitElement {
                 fromStop: connecting.origin,
                 toStop: trip.to,
                 departClock: connecting.departureClock,
+                scheduledClock: connecting.scheduledClock,
                 arriveClock: connecting.arrivalClock || '',
                 isRealtime: connecting.isRealtime,
+                signedDeltaMin: connecting.signedDeltaMin,
+                vehicleLabel: connecting.vehicleLabel,
+                stopsCount: connecting.stopsCount,
+                stops: connecting.stops,
               },
             ],
             minutesUntilDepart: leg1.minutes,
@@ -999,10 +1391,49 @@ export class M3eTransitCard extends LitElement {
     return journeys;
   }
 
+  private _fitMapToPoints(lineMetas: TransitLineMeta[]): void {
+    const pts: Array<[number, number]> = [];
+    for (const m of lineMetas) {
+      if (m.originLat !== undefined && m.originLon !== undefined) pts.push([m.originLat, m.originLon]);
+      if (m.destLat !== undefined && m.destLon !== undefined) pts.push([m.destLat, m.destLon]);
+    }
+    for (const v of this._liveVehicles) {
+      pts.push([v.lat, v.lon]);
+    }
+    for (const g of this._routeGeos) {
+      for (const c of g.coords) pts.push(c);
+      for (const s of g.stops) {
+        if (s.lat !== undefined && s.lon !== undefined) pts.push([s.lat, s.lon]);
+      }
+    }
+    if (pts.length === 0) return;
+
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    for (const [lat, lon] of pts) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+    }
+
+    this._mapCenterLat = (minLat + maxLat) / 2;
+    this._mapCenterLon = (minLon + maxLon) / 2;
+
+    const spanLat = Math.max(0.004, maxLat - minLat);
+    const spanLon = Math.max(0.004, maxLon - minLon);
+    const maxSpan = Math.max(spanLat, spanLon * 0.75);
+    const estZoom = Math.floor(Math.log2(0.45 / maxSpan)) + 9;
+    this._mapZoom = Math.max(11, Math.min(16, estZoom));
+  }
+
   private async _openSheet(
     mode: 'departure' | 'journey' | 'map',
     dep?: NormalizedDeparture,
     journey?: NormalizedJourney,
+    lineMetas?: TransitLineMeta[],
   ): Promise<void> {
     if (this._popupOpen && this._dialogEl) {
       if (this._dialogEl.open && this._dialogEl.matches(':modal')) return;
@@ -1011,6 +1442,10 @@ export class M3eTransitCard extends LitElement {
     this._sheetMode = mode;
     this._activeDep = dep ?? null;
     this._activeJourney = journey ?? null;
+    if (mode === 'map' && lineMetas) {
+      this._fitMapToPoints(lineMetas);
+      void this._fetchGeoJsonFeeds();
+    }
     this._popupOpen = true;
     this._isClosing = false;
     await this.updateComplete;
@@ -1054,6 +1489,41 @@ export class M3eTransitCard extends LitElement {
     );
   }
 
+  private _onMapPointerDown = (e: PointerEvent): void => {
+    if (this._mapLocked) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._mapDragActive = true;
+    this._mapDragStartX = e.clientX;
+    this._mapDragStartY = e.clientY;
+    this._mapDragStartCenterWorld = latLonToWorldPx(
+      this._mapCenterLat,
+      this._mapCenterLon,
+      this._mapZoom,
+    );
+  };
+
+  private _onMapPointerMove = (e: PointerEvent): void => {
+    if (!this._mapDragActive || this._mapLocked) return;
+    const dx = e.clientX - this._mapDragStartX;
+    const dy = e.clientY - this._mapDragStartY;
+    const scale = TILE_SIZE * Math.pow(2, this._mapZoom);
+    const nx = this._mapDragStartCenterWorld.x - dx;
+    const ny = this._mapDragStartCenterWorld.y - dy;
+    const lon = (nx / scale) * 360 - 180;
+    const n = Math.PI - (2 * Math.PI * ny) / scale;
+    const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+    this._mapCenterLat = Math.max(-85, Math.min(85, lat));
+    this._mapCenterLon = Math.max(-180, Math.min(180, lon));
+  };
+
+  private _onMapPointerUp = (e: PointerEvent): void => {
+    if (!this._mapDragActive) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    this._mapDragActive = false;
+  };
+
   private _handlePointerDown = (e: PointerEvent): void => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, [role="button"]')) return;
@@ -1064,26 +1534,191 @@ export class M3eTransitCard extends LitElement {
     if (this._pressed) this._pressed = false;
   };
 
-  private _getLiveMapEntities(lineMetas: TransitLineMeta[]): string[] {
-    if (!this.hass) return [];
-    const ids = new Set<string>();
-    for (const m of lineMetas) {
-      const ent = this.hass.states[m.entityId];
-      if (
-        ent &&
-        toFiniteCoord(ent.attributes.latitude) !== undefined &&
-        toFiniteCoord(ent.attributes.longitude) !== undefined
-      ) {
-        ids.add(m.entityId);
+  private _renderInteractiveTileMap(lineMetas: TransitLineMeta[]) {
+    const W = 380;
+    const H = 260;
+    const z = this._mapZoom;
+    const centerWorld = latLonToWorldPx(this._mapCenterLat, this._mapCenterLon, z);
+    const originX = centerWorld.x - W / 2;
+    const originY = centerWorld.y - H / 2;
+
+    const minTileX = Math.floor(originX / TILE_SIZE);
+    const maxTileX = Math.floor((originX + W) / TILE_SIZE);
+    const minTileY = Math.floor(originY / TILE_SIZE);
+    const maxTileY = Math.floor((originY + H) / TILE_SIZE);
+    const maxIndex = Math.pow(2, z);
+    const isDark = this.hass?.themes?.darkMode !== false;
+    const tileStyle = isDark ? 'dark_all' : 'rastertiles/voyager';
+
+    const tiles: Array<{ url: string; left: number; top: number }> = [];
+    for (let tx = minTileX; tx <= maxTileX; tx++) {
+      for (let ty = minTileY; ty <= maxTileY; ty++) {
+        if (ty < 0 || ty >= maxIndex) continue;
+        const wrappedX = ((tx % maxIndex) + maxIndex) % maxIndex;
+        const sub = ['a', 'b', 'c', 'd'][(wrappedX + ty) & 3];
+        tiles.push({
+          url: `https://${sub}.basemaps.cartocdn.com/${tileStyle}/${z}/${wrappedX}/${ty}@2x.png`,
+          left: tx * TILE_SIZE - originX,
+          top: ty * TILE_SIZE - originY,
+        });
       }
     }
-    // Also pick up any gtfs2 geo_location entities if present
-    for (const id of Object.keys(this.hass.states)) {
-      if (id.startsWith('geo_location.') && id.toLowerCase().includes('gtfs')) {
-        ids.add(id);
-      }
-    }
-    return Array.from(ids);
+
+    const project = (lat: number, lon: number) => {
+      const p = latLonToWorldPx(lat, lon, z);
+      return { x: p.x - originX, y: p.y - originY };
+    };
+
+    return html`
+      <div
+        class="map-canvas ${this._mapLocked ? 'is-locked' : ''}"
+        @pointerdown=${this._onMapPointerDown}
+        @pointermove=${this._onMapPointerMove}
+        @pointerup=${this._onMapPointerUp}
+        @pointercancel=${this._onMapPointerUp}
+      >
+        <div class="tile-layer" aria-hidden="true">
+          ${tiles.map(
+            (t) => html`
+              <img
+                class="map-tile"
+                src=${t.url}
+                alt=""
+                draggable="false"
+                style=${styleMap({
+                  left: `${t.left}px`,
+                  top: `${t.top}px`,
+                })}
+              />
+            `,
+          )}
+        </div>
+
+        <!-- SVG Route Polylines & Dotted Stops Overlay -->
+        <svg class="map-overlay-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
+          ${lineMetas.map((meta) => {
+            const strokeColor = meta.bg.startsWith('#') ? meta.bg : 'var(--md-sys-color-primary)';
+            const geo = this._routeGeos.find((g) => g.line === meta.line);
+
+            // Route polyline (real GeoJSON coords or smooth path between origin & destination)
+            let pathD = '';
+            const dots: Array<{ x: number; y: number; name?: string; major?: boolean }> = [];
+
+            if (geo && geo.coords.length >= 2) {
+              const pts = geo.coords.map(([lat, lon]) => project(lat, lon));
+              pathD = pts
+                .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+                .join(' ');
+              for (const st of geo.stops) {
+                if (st.lat !== undefined && st.lon !== undefined) {
+                  const sp = project(st.lat, st.lon);
+                  dots.push({ x: sp.x, y: sp.y, name: st.name });
+                }
+              }
+            } else if (meta.originLat !== undefined && meta.originLon !== undefined) {
+              const p1 = project(meta.originLat, meta.originLon);
+              dots.push({ x: p1.x, y: p1.y, name: meta.stopName, major: true });
+              if (meta.destLat !== undefined && meta.destLon !== undefined) {
+                const p2 = project(meta.destLat, meta.destLon);
+                const mx = (p1.x + p2.x) / 2;
+                const my = (p1.y + p2.y) / 2 - 14;
+                pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+                // Interpolated dotted stops along route when intermediate GeoJSON isn't provided
+                const steps = Math.min(8, Math.max(3, Math.round((meta.stopsCount ?? 5) / 4)));
+                for (let k = 1; k < steps; k++) {
+                  const t = k / steps;
+                  const ix = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * mx + t * t * p2.x;
+                  const iy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * my + t * t * p2.y;
+                  dots.push({ x: ix, y: iy });
+                }
+                dots.push({ x: p2.x, y: p2.y, name: meta.destName, major: true });
+              }
+            }
+
+            return svg`
+              ${pathD
+                ? svg`
+                    <path
+                      d=${pathD}
+                      fill="none"
+                      stroke=${strokeColor}
+                      stroke-width="4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-dasharray=${meta.restingLabel ? '6 6' : 'none'}
+                      opacity="0.92"
+                    />
+                  `
+                : nothing}
+              ${dots.map((d) =>
+                d.major
+                  ? svg`
+                      <circle cx=${d.x.toFixed(1)} cy=${d.y.toFixed(1)} r="7" fill="var(--md-sys-color-surface)" stroke=${strokeColor} stroke-width="3" />
+                    `
+                  : svg`
+                      <circle cx=${d.x.toFixed(1)} cy=${d.y.toFixed(1)} r="3.5" fill="var(--md-sys-color-surface)" stroke=${strokeColor} stroke-width="2" />
+                    `,
+              )}
+            `;
+          })}
+
+          <!-- Live Vehicle Markers from positions_url GeoJSON -->
+          ${this._liveVehicles.map((v) => {
+            const vp = project(v.lat, v.lon);
+            const meta = lineMetas.find((m) => m.line === v.line);
+            const bg = meta?.bg.startsWith('#') ? meta.bg : 'var(--md-sys-color-primary)';
+            return svg`
+              <g transform="translate(${vp.x.toFixed(1)}, ${vp.y.toFixed(1)})">
+                <circle r="11" fill=${bg} stroke="var(--md-sys-color-surface)" stroke-width="2.5" />
+                <text y="3.5" text-anchor="middle" fill=${meta?.fg || '#fff'} font-size="8.5" font-weight="700">${v.line || '•'}</text>
+              </g>
+            `;
+          })}
+        </svg>
+
+        <!-- M3 Small FAB Controls -->
+        <div class="map-fabs" @pointerdown=${(e: Event) => e.stopPropagation()}>
+          <button
+            type="button"
+            class="m3-small-fab"
+            aria-label="Zoom in"
+            @click=${() => {
+              this._mapZoom = Math.min(17, this._mapZoom + 1);
+            }}
+          >
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </button>
+          <button
+            type="button"
+            class="m3-small-fab"
+            aria-label="Zoom out"
+            @click=${() => {
+              this._mapZoom = Math.max(10, this._mapZoom - 1);
+            }}
+          >
+            <ha-icon icon="mdi:minus"></ha-icon>
+          </button>
+          <button
+            type="button"
+            class="m3-small-fab"
+            aria-label="Center map"
+            @click=${() => this._fitMapToPoints(lineMetas)}
+          >
+            <ha-icon icon="mdi:crosshairs-gps"></ha-icon>
+          </button>
+          <button
+            type="button"
+            class=${classMap({ 'm3-small-fab': true, locked: this._mapLocked })}
+            aria-label=${this._isItalian() ? 'Blocca vista' : 'Lock view'}
+            @click=${() => {
+              this._mapLocked = !this._mapLocked;
+            }}
+          >
+            <ha-icon icon=${this._mapLocked ? 'mdi:lock' : 'mdi:lock-open-outline'}></ha-icon>
+          </button>
+        </div>
+      </div>
+    `;
   }
 
   private _renderSheet(lineMetas: TransitLineMeta[]) {
@@ -1102,19 +1737,18 @@ export class M3eTransitCard extends LitElement {
 
     const headerSub =
       this._sheetMode === 'map'
-        ? `${lineMetas.length} ${it ? 'linee monitorate' : 'tracked lines'}`
+        ? `${lineMetas.length} ${it ? 'linee monitorate' : 'tracked lines'}${
+            this._liveVehicles.length
+              ? ` · ${this._liveVehicles.length} ${it ? 'mezzi live' : 'live vehicles'}`
+              : ''
+          }`
         : this._sheetMode === 'journey' && journey
           ? `${journey.legs.length > 1 ? `${journey.legs.length - 1} ${it ? 'cambio' : 'transfer'}` : it ? 'Diretto' : 'Direct'}${journey.totalDurationMin ? ` · ${journey.totalDurationMin} min` : ''}`
           : dep
-            ? `${it ? 'Linea' : 'Line'} ${dep.line}`
+            ? `${it ? 'Linea' : 'Line'} ${dep.line}${dep.vehicleLabel ? ` · #${dep.vehicleLabel}` : dep.tripId ? ` · #${dep.tripId}` : ''}`
             : '';
 
     const moreInfoEntity = dep?.entityId || journey?.entityId || lineMetas[0]?.entityId;
-    const liveMapEntities = this._sheetMode === 'map' ? this._getLiveMapEntities(lineMetas) : [];
-    const hasNativeHaMap =
-      liveMapEntities.length > 0 &&
-      typeof customElements !== 'undefined' &&
-      Boolean(customElements.get('ha-map'));
 
     return html`
       <dialog
@@ -1163,82 +1797,10 @@ export class M3eTransitCard extends LitElement {
               : html`<div class="header-spacer"></div>`}
           </div>
 
-          <!-- Map Pane (Live ha-map when GPS/geo_location available, else Vector Schematic + M3 Small FABs) -->
+          <!-- Interactive Slippy Tile Map Pane -->
           ${this._sheetMode === 'map'
             ? html`
-                <div class="map-canvas">
-                  ${hasNativeHaMap
-                    ? html`
-                        <ha-map
-                          class="native-ha-map"
-                          .hass=${this.hass}
-                          .entities=${liveMapEntities}
-                          .autoFit=${!this._mapLocked}
-                          .fitZones=${false}
-                          .darkMode=${this.hass?.themes?.darkMode !== false}
-                        ></ha-map>
-                      `
-                    : html`
-                        <div
-                          class="map-stage"
-                          style=${styleMap({ transform: `scale(${this._mapZoom})` })}
-                        >
-                          <svg class="map-svg" viewBox="0 0 360 220" aria-hidden="true">
-                            ${lineMetas.map((meta, idx) => {
-                              const y = 44 + idx * 44;
-                              return html`
-                                <path
-                                  d="M 28 ${y} C 120 ${y - 16}, 220 ${y + 18}, 332 ${y}"
-                                  fill="none"
-                                  stroke=${meta.bg}
-                                  stroke-width="5"
-                                  stroke-linecap="round"
-                                  stroke-dasharray=${meta.restingLabel ? '6 6' : 'none'}
-                                  opacity=${meta.quietSource ? '0.4' : '0.92'}
-                                ></path>
-                                <circle cx="28" cy=${y} r="5" fill=${meta.bg}></circle>
-                                <circle cx="332" cy=${y} r="5" fill=${meta.bg}></circle>
-                              `;
-                            })}
-                          </svg>
-                        </div>
-
-                        <div class="map-fabs">
-                          <button
-                            type="button"
-                            class="m3-small-fab"
-                            aria-label="Zoom in"
-                            @click=${() => {
-                              this._mapZoom = Math.min(1.6, +(this._mapZoom + 0.15).toFixed(2));
-                            }}
-                          >
-                            <ha-icon icon="mdi:plus"></ha-icon>
-                          </button>
-                          <button
-                            type="button"
-                            class="m3-small-fab"
-                            aria-label="Zoom out"
-                            @click=${() => {
-                              this._mapZoom = Math.max(0.85, +(this._mapZoom - 0.15).toFixed(2));
-                            }}
-                          >
-                            <ha-icon icon="mdi:minus"></ha-icon>
-                          </button>
-                          <button
-                            type="button"
-                            class=${classMap({ 'm3-small-fab': true, locked: this._mapLocked })}
-                            aria-label=${it ? 'Blocca vista' : 'Lock view'}
-                            @click=${() => {
-                              this._mapLocked = !this._mapLocked;
-                            }}
-                          >
-                            <ha-icon
-                              icon=${this._mapLocked ? 'mdi:lock' : 'mdi:lock-open-outline'}
-                            ></ha-icon>
-                          </button>
-                        </div>
-                      `}
-                </div>
+                ${this._renderInteractiveTileMap(lineMetas)}
 
                 <div class="sheet-meta-list">
                   ${lineMetas.map(
@@ -1251,13 +1813,20 @@ export class M3eTransitCard extends LitElement {
                           ${m.line}
                         </span>
                         <div class="meta-text">
-                          <span class="meta-primary">${m.stopName || m.entityId}</span>
+                          <span class="meta-primary">
+                            ${m.stopName || m.entityId}${m.destName && m.destName !== m.stopName ? ` → ${m.destName}` : ''}
+                          </span>
                           <span class="meta-secondary">
                             ${m.quietSource
                               ? it
                                 ? 'Sorgente silenziosa'
                                 : 'Quiet source'
-                              : m.restingLabel || (it ? 'Feed attivo' : 'Feed active')}
+                              : m.restingLabel ||
+                                (m.stopsCount
+                                  ? `${m.stopsCount} ${it ? 'fermate' : 'stops'}`
+                                  : it
+                                    ? 'Feed attivo'
+                                    : 'Feed active')}
                           </span>
                         </div>
                       </div>
@@ -1267,25 +1836,28 @@ export class M3eTransitCard extends LitElement {
               `
             : nothing}
 
-          <!-- Journey Stepper Timeline -->
+          <!-- Journey Stepper Timeline with Stops -->
           ${this._sheetMode === 'journey' && journey
             ? html`
                 <div class="stepper-card">
-                  ${journey.legs.map(
-                    (leg, i) => html`
+                  ${journey.legs.map((leg, i) => {
+                    const railColor = leg.lineBg.startsWith('#')
+                      ? leg.lineBg
+                      : 'var(--md-sys-color-primary)';
+                    return html`
                       <div class="stepper-leg">
                         <div class="stepper-rail">
                           <span
                             class="rail-dot"
-                            style=${styleMap({ backgroundColor: leg.lineBg })}
+                            style=${styleMap({ backgroundColor: railColor })}
                           ></span>
                           <span
                             class="rail-line"
-                            style=${styleMap({ backgroundColor: leg.lineBg })}
+                            style=${styleMap({ backgroundColor: railColor })}
                           ></span>
                           <span
                             class="rail-dot hollow"
-                            style=${styleMap({ borderColor: leg.lineBg })}
+                            style=${styleMap({ borderColor: railColor })}
                           ></span>
                         </div>
                         <div class="stepper-content">
@@ -1303,8 +1875,38 @@ export class M3eTransitCard extends LitElement {
                             </span>
                             ${leg.isRealtime
                               ? html`<span class="rt-tag">${it ? 'Tempo reale' : 'Realtime'}</span>`
+                              : html`<span class="sched-tag">${it ? 'Programmato' : 'Scheduled'}</span>`}
+                            ${leg.stopsCount
+                              ? html`<span class="stops-count-tag">
+                                  · ${leg.stopsCount} ${it ? 'fermate' : 'stops'}
+                                </span>`
                               : nothing}
                           </div>
+
+                          ${leg.stops.length > 2
+                            ? html`
+                                <div class="intermediate-stops">
+                                  ${leg.stops.slice(1, -1).slice(0, 6).map(
+                                    (st) => html`
+                                      <div class="inter-stop-row">
+                                        <span
+                                          class="inter-dot"
+                                          style=${styleMap({ borderColor: railColor })}
+                                        ></span>
+                                        <span class="inter-name">${st.name}</span>
+                                        ${st.time ? html`<span class="inter-time">${st.time}</span>` : nothing}
+                                      </div>
+                                    `,
+                                  )}
+                                  ${leg.stops.length - 2 > 6
+                                    ? html`<span class="inter-more">
+                                        +${leg.stops.length - 8} ${it ? 'altre fermate' : 'more stops'}
+                                      </span>`
+                                    : nothing}
+                                </div>
+                              `
+                            : nothing}
+
                           <div class="leg-row">
                             <span class="leg-stop">${leg.toStop}</span>
                             <span class="leg-clock">
@@ -1329,13 +1931,13 @@ export class M3eTransitCard extends LitElement {
                             </div>
                           `
                         : nothing}
-                    `,
-                  )}
+                    `;
+                  })}
                 </div>
               `
             : nothing}
 
-          <!-- Single Departure Detail -->
+          <!-- Single Departure Detail + Route Stops Timeline -->
           ${this._sheetMode === 'departure' && dep
             ? html`
                 <div class="dep-detail-card">
@@ -1360,9 +1962,60 @@ export class M3eTransitCard extends LitElement {
                       </span>
                       <span class="detail-eta-sub">
                         ${dep.departureClock}${dep.arrivalClock ? ` → ${dep.arrivalClock}` : ''}
+                        ${dep.signedDeltaMin !== 0 && dep.scheduledClock && dep.scheduledClock !== dep.departureClock
+                          ? html` · <span class="clock-val struck">${dep.scheduledClock}</span>`
+                          : nothing}
                       </span>
                     </div>
                   </div>
+
+                  <!-- Vertical Stops Timeline (colored with line color) -->
+                  ${dep.stops.length > 0
+                    ? html`
+                        <div class="dep-stops-list">
+                          ${dep.stops.map((st, sIdx) => {
+                            const dotColor = dep.lineBg.startsWith('#')
+                              ? dep.lineBg
+                              : 'var(--md-sys-color-primary)';
+                            const isEnd = sIdx === dep.stops.length - 1;
+                            return html`
+                              <div class="dep-stop-row">
+                                <div class="dep-stop-rail">
+                                  ${sIdx > 0
+                                    ? html`<span
+                                        class="dep-rail-seg"
+                                        style=${styleMap({ backgroundColor: dotColor })}
+                                      ></span>`
+                                    : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                  <span
+                                    class="dep-rail-dot ${isEnd ? 'is-hollow' : ''}"
+                                    style=${styleMap(
+                                      isEnd
+                                        ? { borderColor: dotColor }
+                                        : { backgroundColor: dotColor },
+                                    )}
+                                  ></span>
+                                  ${!isEnd
+                                    ? html`<span
+                                        class="dep-rail-seg"
+                                        style=${styleMap({ backgroundColor: dotColor })}
+                                      ></span>`
+                                    : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                </div>
+                                <span class="dep-stop-name">${st.name}</span>
+                                ${st.time ? html`<span class="dep-stop-time">${st.time}</span>` : nothing}
+                              </div>
+                            `;
+                          })}
+                          ${dep.stopsCount && dep.stops.length <= 2
+                            ? html`<div class="stops-count-hint">
+                                ${dep.stopsCount} ${it ? 'fermate lungo il percorso' : 'stops along route'}
+                              </div>`
+                            : nothing}
+                        </div>
+                      `
+                    : nothing}
+
                   ${dep.shortTurnStop
                     ? html`
                         <div class="detail-note">
@@ -1460,7 +2113,7 @@ export class M3eTransitCard extends LitElement {
                 <button
                   type="button"
                   class="m3-tonal-btn"
-                  @click=${() => this._openSheet('map')}
+                  @click=${() => this._openSheet('map', undefined, undefined, lineMetas)}
                 >
                   <ha-icon icon="mdi:map-outline"></ha-icon>
                   <span>${it ? 'Mappa' : 'Map'}</span>
@@ -1469,12 +2122,14 @@ export class M3eTransitCard extends LitElement {
             : nothing}
         </div>
 
-        <!-- Official M3 Outlined Segmented Button (Lines | Journeys) -->
+        <!-- M3 Expressive Sliding Segmented Button (Linee | Viaggi) -->
         <div
-          class="m3-segmented-btn"
+          class="m3-segmented-btn ${this._viewMode === 'journeys' ? 'is-right' : 'is-left'}"
           role="group"
           aria-label=${it ? 'Modalità visualizzazione' : 'View mode'}
         >
+          <span class="seg-slider" aria-hidden="true"></span>
+
           <button
             type="button"
             class=${classMap({ 'seg-segment': true, selected: this._viewMode === 'lines' })}
@@ -1483,9 +2138,9 @@ export class M3eTransitCard extends LitElement {
               this._viewMode = 'lines';
             }}
           >
-            ${this._viewMode === 'lines'
-              ? html`<ha-icon class="seg-check" icon="mdi:check"></ha-icon>`
-              : nothing}
+            <span class="seg-check-wrap ${this._viewMode === 'lines' ? 'is-shown' : ''}">
+              <ha-icon class="seg-check" icon="mdi:check"></ha-icon>
+            </span>
             <span>${it ? 'Linee' : 'Lines'}</span>
           </button>
 
@@ -1497,9 +2152,9 @@ export class M3eTransitCard extends LitElement {
               this._viewMode = 'journeys';
             }}
           >
-            ${this._viewMode === 'journeys'
-              ? html`<ha-icon class="seg-check" icon="mdi:check"></ha-icon>`
-              : nothing}
+            <span class="seg-check-wrap ${this._viewMode === 'journeys' ? 'is-shown' : ''}">
+              <ha-icon class="seg-check" icon="mdi:check"></ha-icon>
+            </span>
             <span>${it ? 'Viaggi' : 'Journeys'}</span>
           </button>
         </div>
@@ -1547,14 +2202,12 @@ export class M3eTransitCard extends LitElement {
                   ? html`
                       <button
                         type="button"
-                        class="m3-text-btn"
+                        class="m3-text-btn ${this._showPrevious ? 'is-expanded' : ''}"
                         @click=${() => {
                           this._showPrevious = !this._showPrevious;
                         }}
                       >
-                        <ha-icon
-                          icon=${this._showPrevious ? 'mdi:chevron-up' : 'mdi:chevron-down'}
-                        ></ha-icon>
+                        <ha-icon class="toggle-chevron" icon="mdi:chevron-down"></ha-icon>
                         <span>${it ? 'Precedenti' : 'Previous'}</span>
                       </button>
                     `
@@ -1629,12 +2282,18 @@ export class M3eTransitCard extends LitElement {
                                 ? 'In orario'
                                 : 'On time'
                               : dep.statusKind === 'early'
-                                ? `${it ? 'Anticipo' : 'Early'} ${dep.deltaMin} min`
+                                ? `-${dep.deltaMin} min`
                                 : dep.statusKind === 'delayed'
                                   ? `+${dep.deltaMin} min`
                                   : it
                                     ? 'Programmato'
                                     : 'Scheduled';
+
+                      const matricolaBadge = dep.vehicleLabel
+                        ? `#${dep.vehicleLabel}`
+                        : dep.tripId
+                          ? `#${dep.tripId}`
+                          : '';
 
                       return html`
                         <button
@@ -1665,8 +2324,17 @@ export class M3eTransitCard extends LitElement {
                                     · ${dep.departureClock}
                                   </span>`
                                 : nothing}
+                              ${dep.signedDeltaMin !== 0 &&
+                              dep.scheduledClock &&
+                              dep.scheduledClock !== dep.departureClock &&
+                              !isStruck
+                                ? html`<span class="clock-val struck">(${dep.scheduledClock})</span>`
+                                : nothing}
                               ${this._config?.show_duration && dep.arrivalClock && !isStruck
                                 ? html`<span>→ ${dep.arrivalClock}</span>`
+                                : nothing}
+                              ${matricolaBadge
+                                ? html`<span class="matricola-chip">${matricolaBadge}</span>`
                                 : nothing}
                               ${dep.shortTurnStop
                                 ? html`<span class="short-turn">· ${dep.shortTurnStop}</span>`
@@ -1861,46 +2529,90 @@ export class M3eTransitCard extends LitElement {
         --mdc-icon-size: 18px;
       }
 
-      /* Official M3 Outlined Segmented Button */
+      /* M3 Expressive Sliding Segmented Toggle */
       .m3-segmented-btn {
+        position: relative;
         display: grid;
         grid-template-columns: 1fr 1fr;
         height: 40px;
-        border: 1px solid var(--md-sys-color-outline);
+        padding: 3px;
+        box-sizing: border-box;
+        border: 1px solid var(--md-sys-color-outline-variant);
         border-radius: 20px;
+        background-color: var(--md-sys-color-surface-container-high);
         overflow: hidden;
-        background-color: transparent;
+      }
+
+      .seg-slider {
+        position: absolute;
+        top: 3px;
+        bottom: 3px;
+        left: 3px;
+        width: calc(50% - 3px);
+        border-radius: 17px;
+        background-color: var(--md-sys-color-secondary-container);
+        transform: translateX(0%);
+        transition: transform 300ms cubic-bezier(0.2, 0, 0, 1);
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .m3-segmented-btn.is-right .seg-slider {
+        transform: translateX(100%);
       }
 
       .seg-segment {
+        position: relative;
+        z-index: 1;
         appearance: none;
         border: none;
         background: transparent;
-        color: var(--md-sys-color-on-surface);
+        color: var(--md-sys-color-on-surface-variant);
         font-family: inherit;
         font-size: 14px;
         font-weight: 500;
-        letter-spacing: 0.1px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
         cursor: pointer;
         padding: 0 12px;
+        border-radius: 17px;
         -webkit-tap-highlight-color: transparent;
         transition:
-          background-color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1)),
-          color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
+          color 200ms cubic-bezier(0.2, 0, 0, 1),
+          transform 160ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .seg-segment + .seg-segment {
-        border-left: 1px solid var(--md-sys-color-outline);
+      .seg-segment:active {
+        transform: scale(0.96);
       }
 
       .seg-segment.selected {
-        background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         font-weight: 600;
+      }
+
+      .seg-check-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 0;
+        opacity: 0;
+        margin-right: 0;
+        overflow: hidden;
+        transform: scale(0.6);
+        transition:
+          width 240ms cubic-bezier(0.2, 0, 0, 1),
+          margin-right 240ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 180ms ease,
+          transform 240ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .seg-check-wrap.is-shown {
+        width: 18px;
+        margin-right: 6px;
+        opacity: 1;
+        transform: scale(1);
       }
 
       .seg-check {
@@ -1933,17 +2645,19 @@ export class M3eTransitCard extends LitElement {
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
         transition:
-          background-color var(--m3e-spring-effects-fast),
-          border-color var(--m3e-spring-effects-fast),
+          border-radius 240ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+          border-color 200ms ease,
           transform 160ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .m3-filter-chip:active {
-        transform: scale(0.95);
+        transform: scale(0.94);
       }
 
       .m3-filter-chip.selected {
         border-color: transparent;
+        border-radius: 16px;
         background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         font-weight: 600;
@@ -1983,7 +2697,7 @@ export class M3eTransitCard extends LitElement {
         background: transparent;
         color: var(--md-sys-color-primary);
         height: 32px;
-        padding: 0 8px;
+        padding: 0 10px;
         border-radius: 16px;
         display: inline-flex;
         align-items: center;
@@ -1994,10 +2708,20 @@ export class M3eTransitCard extends LitElement {
         cursor: pointer;
         margin-left: auto;
         -webkit-tap-highlight-color: transparent;
+        transition: background-color 180ms ease;
       }
 
-      .m3-text-btn ha-icon {
+      .m3-text-btn.is-expanded {
+        background-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+      }
+
+      .toggle-chevron {
         --mdc-icon-size: 18px;
+        transition: transform 240ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-text-btn.is-expanded .toggle-chevron {
+        transform: rotate(180deg);
       }
 
       /* M3 Filled Alert Card */
@@ -2024,7 +2748,7 @@ export class M3eTransitCard extends LitElement {
         white-space: nowrap;
       }
 
-      /* M3 Expressive Segmented List Items (2px gap, 16px outer / 4px inner radius) */
+      /* M3 Expressive Segmented List Items */
       .segmented-list {
         display: flex;
         flex-direction: column;
@@ -2130,16 +2854,16 @@ export class M3eTransitCard extends LitElement {
 
       .seg-item.highlighted .item-supporting {
         color: var(--md-sys-color-on-primary-container);
-        opacity: 0.88;
+        opacity: 0.9;
       }
 
       .st-label.on_time {
-        color: var(--success-color, var(--md-sys-color-primary));
+        color: var(--success-color, #4caf50);
         font-weight: 600;
       }
 
       .st-label.early {
-        color: var(--warning-color, var(--md-sys-color-tertiary));
+        color: var(--info-color, #64b5f6);
         font-weight: 600;
       }
 
@@ -2152,6 +2876,15 @@ export class M3eTransitCard extends LitElement {
 
       .clock-val.struck {
         text-decoration: line-through;
+        opacity: 0.7;
+      }
+
+      .matricola-chip {
+        padding: 1px 6px;
+        border-radius: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        background-color: color-mix(in srgb, currentColor 12%, transparent);
       }
 
       .short-turn {
@@ -2216,7 +2949,7 @@ export class M3eTransitCard extends LitElement {
       }
 
       .sheet-title {
-        font-size: 17px;
+        font-size: 16.5px;
         font-weight: 600;
       }
 
@@ -2252,30 +2985,48 @@ export class M3eTransitCard extends LitElement {
         width: 40px;
       }
 
-      /* Map Canvas inside Bottom Sheet */
+      /* Interactive Slippy Tile Map Canvas */
       .map-canvas {
         position: relative;
-        height: 240px;
+        width: 100%;
+        height: 260px;
         border-radius: 20px;
         overflow: hidden;
         background-color: var(--md-sys-color-surface-container-highest);
+        touch-action: none;
+        user-select: none;
+        cursor: grab;
       }
 
-      .native-ha-map {
+      .map-canvas:active:not(.is-locked) {
+        cursor: grabbing;
+      }
+
+      .map-canvas.is-locked {
+        cursor: default;
+      }
+
+      .tile-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .map-tile {
+        position: absolute;
+        width: 256px;
+        height: 256px;
         display: block;
-        width: 100%;
-        height: 100%;
+        pointer-events: none;
       }
 
-      .map-stage {
+      .map-overlay-svg {
+        position: absolute;
+        inset: 0;
         width: 100%;
         height: 100%;
-        transition: transform var(--m3e-spring-spatial-fast);
-      }
-
-      .map-svg {
-        width: 100%;
-        height: 100%;
+        pointer-events: none;
+        z-index: 2;
       }
 
       .map-fabs {
@@ -2284,20 +3035,22 @@ export class M3eTransitCard extends LitElement {
         top: 12px;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 6px;
+        z-index: 4;
       }
 
       .m3-small-fab {
         appearance: none;
         border: none;
         cursor: pointer;
-        width: 40px;
-        height: 40px;
+        width: 36px;
+        height: 36px;
         border-radius: 12px;
         display: grid;
         place-items: center;
         background-color: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         -webkit-tap-highlight-color: transparent;
         transition:
           transform 180ms cubic-bezier(0.2, 0, 0, 1),
@@ -2316,7 +3069,7 @@ export class M3eTransitCard extends LitElement {
       .sheet-meta-list {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 8px;
       }
 
       .sheet-meta-row {
@@ -2331,11 +3084,15 @@ export class M3eTransitCard extends LitElement {
       .meta-text {
         display: flex;
         flex-direction: column;
+        min-width: 0;
       }
 
       .meta-primary {
-        font-size: 14px;
+        font-size: 13.5px;
         font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .meta-secondary {
@@ -2407,6 +3164,7 @@ export class M3eTransitCard extends LitElement {
 
       .leg-badge-row {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 8px;
       }
@@ -2428,7 +3186,53 @@ export class M3eTransitCard extends LitElement {
       .rt-tag {
         font-size: 11.5px;
         font-weight: 600;
-        color: var(--md-sys-color-primary);
+        color: var(--success-color, var(--md-sys-color-primary));
+      }
+
+      .sched-tag,
+      .stops-count-tag {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .intermediate-stops {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 4px 0;
+      }
+
+      .inter-stop-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .inter-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        border: 1.5px solid;
+        flex-shrink: 0;
+      }
+
+      .inter-name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .inter-time {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .inter-more {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+        padding-left: 14px;
       }
 
       .transfer-pill {
@@ -2466,6 +3270,71 @@ export class M3eTransitCard extends LitElement {
         font-size: 13px;
         color: var(--md-sys-color-on-surface-variant);
         font-variant-numeric: tabular-nums;
+      }
+
+      .dep-stops-list {
+        display: flex;
+        flex-direction: column;
+        padding-top: 4px;
+      }
+
+      .dep-stop-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 36px;
+      }
+
+      .dep-stop-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        align-self: stretch;
+        width: 14px;
+      }
+
+      .dep-rail-seg {
+        width: 2.5px;
+        flex: 1;
+      }
+
+      .dep-rail-seg.is-spacer {
+        background: transparent !important;
+      }
+
+      .dep-rail-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .dep-rail-dot.is-hollow {
+        background: transparent;
+        border: 2px solid;
+        box-sizing: border-box;
+      }
+
+      .dep-stop-name {
+        flex: 1;
+        font-size: 13.5px;
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .dep-stop-time {
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .stops-count-hint {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+        padding: 4px 0 0 24px;
       }
 
       .detail-note {
