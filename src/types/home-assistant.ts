@@ -728,6 +728,8 @@ export interface M3ETrainCardConfig extends LovelaceCardConfig {
   show_departed?: boolean;
   /** Show destination/origin filter chips (default: true) */
   show_filters?: boolean;
+  /** Minutes before train departure/arrival to display the alternating blinking railway departure indicator (default: 5, set 0 to disable) */
+  imminent_minutes?: number;
   /** Wide card press scale variant (default: true) */
   wide?: boolean;
   /** Optional transparent background bypassing Material You Utilities card_type (default: false) */

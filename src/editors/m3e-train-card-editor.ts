@@ -13,6 +13,7 @@ export class M3ETrainCardEditor extends LitElement {
       max_trains: config.max_trains ?? 6,
       show_filters: config.show_filters !== false,
       show_departed: config.show_departed === true,
+      imminent_minutes: config.imminent_minutes ?? 5,
       wide: config.wide !== false,
       transparent: config.transparent === true,
       ...config,
@@ -57,6 +58,7 @@ export class M3ETrainCardEditor extends LitElement {
           max_trains: 'Numero massimo di treni',
           show_filters: 'Mostra chip filtro destinazione / origine',
           show_departed: 'Mostra treni già partiti/arrivati di default',
+          imminent_minutes: 'Soglia indicatore lampeggiante partenza/arrivo (min, 0 = disattivo)',
           wide: 'Scala pressione card larga (wide)',
           transparent: 'Sfondo trasparente (bypassa Material You Utilities)',
         }
@@ -69,6 +71,7 @@ export class M3ETrainCardEditor extends LitElement {
           max_trains: 'Maximum trains',
           show_filters: 'Show destination / origin filter chips',
           show_departed: 'Show departed/arrived trains by default',
+          imminent_minutes: 'Imminent departure/arrival blinker threshold (min, 0 = off)',
           wide: 'Wide card press scale',
           transparent: 'Transparent background (bypasses Material You Utilities)',
         };
@@ -106,6 +109,10 @@ export class M3ETrainCardEditor extends LitElement {
         selector: { number: { min: 2, max: 15, step: 1, mode: 'slider' } },
       },
       {
+        name: 'imminent_minutes',
+        selector: { number: { min: 0, max: 30, step: 1, mode: 'slider', unit_of_measurement: 'min' } },
+      },
+      {
         type: 'grid',
         name: '',
         schema: [
@@ -130,6 +137,7 @@ export class M3ETrainCardEditor extends LitElement {
       subtitle: this._config.subtitle ?? '',
       icon: this._config.icon ?? '',
       max_trains: this._config.max_trains ?? 6,
+      imminent_minutes: this._config.imminent_minutes ?? 5,
       show_filters: this._config.show_filters !== false,
       show_departed: this._config.show_departed === true,
       transparent: this._config.transparent === true,

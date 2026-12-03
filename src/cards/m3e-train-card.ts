@@ -263,6 +263,7 @@ export class M3eTrainCard extends LitElement {
       max_trains: 6,
       show_departed: false,
       show_filters: true,
+      imminent_minutes: 5,
       wide: true,
       transparent: false,
       ...config,
@@ -878,11 +879,9 @@ export class M3eTrainCard extends LitElement {
           : 'Scheduled'
         : effectiveDelay > 0
           ? `+${effectiveDelay} min`
-          : effectiveDelay < 0
-            ? `${effectiveDelay} min`
-            : it
-              ? 'In orario'
-              : 'On time';
+          : it
+            ? 'In orario'
+            : 'On time';
 
     const heroLocationTitle = nextStation
       ? `${nextStation}${nextExpectedTime && nextExpectedTime !== '--:--' ? ` (${nextExpectedTime})` : ''}`
@@ -1225,6 +1224,15 @@ export class M3eTrainCard extends LitElement {
 
                 const isDelayed = (train.delayMin ?? 0) > 0 || train.isCancelled;
                 const isEarly = (train.delayMin ?? 0) < 0;
+                const imminentThreshold = this._config?.imminent_minutes ?? 5;
+                const effectiveMin = train.minutesFromNow + Math.max(0, train.delayMin ?? 0);
+                const isImminent =
+                  !train.isPassed &&
+                  !train.isCancelled &&
+                  imminentThreshold > 0 &&
+                  train.timeClock !== '--:--' &&
+                  effectiveMin >= 0 &&
+                  effectiveMin <= imminentThreshold;
 
                 const statusPart = train.isCancelled
                   ? it
@@ -1244,11 +1252,9 @@ export class M3eTrainCard extends LitElement {
                         : 'Scheduled'
                       : train.delayMin > 0
                         ? `+${train.delayMin} min`
-                        : train.delayMin < 0
-                          ? `${train.delayMin} min`
-                          : it
-                            ? 'In orario'
-                            : 'On time';
+                        : it
+                          ? 'In orario'
+                          : 'On time';
 
                 return html`
                   <button
@@ -1278,10 +1284,36 @@ export class M3eTrainCard extends LitElement {
                     </div>
 
                     <div class="train-trailing">
+                      ${isImminent
+                        ? html`
+                            <span
+                              class="railway-signal"
+                              title=${this._direction === 'departures'
+                                ? it
+                                  ? 'In partenza'
+                                  : 'Departing soon'
+                                : it
+                                  ? 'In arrivo'
+                                  : 'Arriving soon'}
+                              aria-label=${this._direction === 'departures'
+                                ? it
+                                  ? 'In partenza'
+                                  : 'Departing soon'
+                                : it
+                                  ? 'In arrivo'
+                                  : 'Arriving soon'}
+                            >
+                              <span class="rw-dot rw-dot-a"></span>
+                              <span class="rw-dot rw-dot-b"></span>
+                            </span>
+                          `
+                        : nothing}
+
                       <span
                         class=${classMap({
                           'time-pill': true,
                           next: isNextUpcoming && !isDelayed,
+                          early: isEarly && !isDelayed,
                           delayed: isDelayed,
                           passed: train.isPassed,
                         })}
@@ -1655,7 +1687,7 @@ export class M3eTrainCard extends LitElement {
       }
 
       .train-sub.early {
-        color: var(--info-color, #64b5f6);
+        color: var(--success-color, #4caf50);
         font-weight: 600;
       }
 
@@ -1665,6 +1697,57 @@ export class M3eTrainCard extends LitElement {
         gap: 6px;
         flex-shrink: 0;
         font-variant-numeric: tabular-nums;
+      }
+
+      /* Classic alternating 2-dot railway departure/arrival indicator */
+      .railway-signal {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 5px 7px;
+        border-radius: 10px;
+        background-color: var(--md-sys-color-surface-container-highest);
+      }
+
+      .rw-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: #f59e0b;
+      }
+
+      .rw-dot-a {
+        animation: m3e-rw-a 1s ease-in-out infinite;
+      }
+
+      .rw-dot-b {
+        animation: m3e-rw-b 1s ease-in-out infinite;
+      }
+
+      @keyframes m3e-rw-a {
+        0%,
+        45% {
+          opacity: 1;
+          box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+        }
+        55%,
+        100% {
+          opacity: 0.18;
+          box-shadow: none;
+        }
+      }
+
+      @keyframes m3e-rw-b {
+        0%,
+        45% {
+          opacity: 0.18;
+          box-shadow: none;
+        }
+        55%,
+        100% {
+          opacity: 1;
+          box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
+        }
       }
 
       .time-pill {
@@ -1683,6 +1766,16 @@ export class M3eTrainCard extends LitElement {
       .time-pill.next {
         background-color: var(--md-sys-color-primary);
         color: var(--md-sys-color-on-primary);
+      }
+
+      .time-pill.early {
+        background-color: color-mix(in srgb, var(--success-color, #4caf50) 20%, transparent);
+        color: var(--success-color, #4caf50);
+      }
+
+      .time-pill.next.early {
+        background-color: var(--success-color, #4caf50);
+        color: #ffffff;
       }
 
       .time-pill.delayed {
@@ -1846,6 +1939,11 @@ export class M3eTrainCard extends LitElement {
 
       .delay-badge ha-icon {
         --mdc-icon-size: 16px;
+      }
+
+      .delay-badge.early {
+        background-color: color-mix(in srgb, var(--success-color, #4caf50) 20%, transparent);
+        color: var(--success-color, #4caf50);
       }
 
       .delay-badge.delayed {

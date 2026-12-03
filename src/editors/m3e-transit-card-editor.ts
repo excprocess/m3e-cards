@@ -15,11 +15,11 @@ import {
   placeResolver,
   planTrips,
   resolveGtfsSensorUrls,
-  resolveHaColor,
   sliceRouteStops,
   type GtfsParsedStop,
   type TripRide,
 } from '../utils/gtfs-transit';
+import { buildM3BadgeTonalPalette } from '../utils/m3-color-harmony';
 
 interface PlaceRow {
   name: string;
@@ -671,11 +671,14 @@ export class M3ETransitCardEditor extends LitElement {
                   </div>
                   <div class="color-preview-strip">
                     ${detectedLines.map((line) => {
-                      const c = resolveHaColor(this._config?.line_colors?.[line]);
+                      const pal = buildM3BadgeTonalPalette(
+                        this._config?.line_colors?.[line],
+                        this.hass?.themes?.darkMode !== false,
+                      );
                       return html`
                         <span
                           class="preview-pill"
-                          style=${c ? `background:${c.bg};color:${c.fg};` : ''}
+                          style=${pal ? `background:${pal.accent};color:${pal.onAccent};` : ''}
                         >
                           ${line}
                         </span>
