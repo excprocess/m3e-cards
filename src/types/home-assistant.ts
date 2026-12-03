@@ -677,7 +677,7 @@ export interface M3ETransitCardConfig extends LovelaceCardConfig {
   trips?: Array<[string, string] | M3ETransitTripConfig>;
   /** Optional place alias map for stop name normalization & transfer matching */
   places?: Record<string, string[]>;
-  /** Optional custom HEX color per line number (affects ONLY line badge, map dots/route, and journey stops rail) */
+  /** Optional custom HA ui_color name or HEX color per line number (affects ONLY line badge, map dots/route, and journey stops rail) */
   line_colors?: Record<string, string>;
   /** Optional GeoJSON URL for live vehicle positions (e.g. /local/gtfs2/positions.json) */
   positions_url?: string;
@@ -693,6 +693,8 @@ export interface M3ETransitCardConfig extends LovelaceCardConfig {
   max_departures?: number;
   /** Maximum transfer wait minutes for chained journeys (default: 120) */
   max_transfer_wait?: number;
+  /** Maximum transfers allowed when planning custom trips (default: 3) */
+  max_changes?: number;
   /** Show arrival time & trip duration when available (default: true) */
   show_duration?: boolean;
   /** Show recently departed trips by default (default: false) */

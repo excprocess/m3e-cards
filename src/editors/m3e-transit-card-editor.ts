@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type {
   HomeAssistant,
@@ -6,18 +6,43 @@ import type {
   M3ETransitTripConfig,
 } from '../types/home-assistant';
 import { getLocale } from '../utils/i18n';
+import {
+  cleanGtfsStr,
+  fetchGtfsJsonShared,
+  isAnyGtfsSensor,
+  isGtfsLocalStopSensor,
+  parseRouteGeoJson,
+  placeResolver,
+  planTrips,
+  resolveGtfsSensorUrls,
+  resolveHaColor,
+  sliceRouteStops,
+  type GtfsParsedStop,
+  type TripRide,
+} from '../utils/gtfs-transit';
+
+interface PlaceRow {
+  name: string;
+  stops: string[];
+}
 
 function normalizeTrips(
   raw?: Array<[string, string] | M3ETransitTripConfig>,
 ): M3ETransitTripConfig[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((t) => (Array.isArray(t) ? { from: t[0] ?? '', to: t[1] ?? '' } : { ...t }));
+  return raw.map((t) =>
+    Array.isArray(t) ? { from: t[0] ?? '', to: t[1] ?? '' } : { ...t },
+  );
 }
 
 @customElement('m3e-transit-card-editor')
 export class M3ETransitCardEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3ETransitCardConfig;
+  @state() private _stopsByEntity: Record<string, GtfsParsedStop[]> = {};
+  @state() private _loadingStops = false;
+
+  private _lastLoadSig = '';
 
   public setConfig(config: M3ETransitCardConfig): void {
     const list = Array.isArray(config.entities)
@@ -32,6 +57,8 @@ export class M3ETransitCardEditor extends LitElement {
 
     this._config = {
       max_departures: config.max_departures ?? 4,
+      max_transfer_wait: config.max_transfer_wait ?? 120,
+      max_changes: config.max_changes ?? 3,
       show_duration: config.show_duration !== false,
       show_previous: config.show_previous === true,
       show_map: config.show_map !== false,
@@ -44,8 +71,20 @@ export class M3ETransitCardEditor extends LitElement {
     };
   }
 
+  protected updated(changedProps: PropertyValues): void {
+    super.updated(changedProps);
+    if ((changedProps.has('hass') || changedProps.has('_config')) && this.hass && this._config) {
+      const entities = this._config.entities ?? [];
+      const sig = `${entities.join(',')}|${this._config.route_url ?? ''}|${this._config.positions_url ?? ''}`;
+      if (sig !== this._lastLoadSig) {
+        this._lastLoadSig = sig;
+        void this._loadEditorRoutes();
+      }
+    }
+  }
+
   private get _isIt(): boolean {
-    return getLocale(this.hass) === 'it';
+    return getLocale(this.hass).toLowerCase().startsWith('it');
   }
 
   private _emit(next: M3ETransitCardConfig): void {
@@ -59,7 +98,162 @@ export class M3ETransitCardEditor extends LitElement {
     );
   }
 
-  private _onChanged = (e: CustomEvent<{ value: Record<string, unknown> }>): void => {
+  private async _loadEditorRoutes(): Promise<void> {
+    if (!this.hass || !this._config) return;
+    const entities = this._config.entities ?? [];
+    if (!entities.length) {
+      this._stopsByEntity = {};
+      return;
+    }
+
+    this._loadingStops = true;
+    const nextStops: Record<string, GtfsParsedStop[]> = {};
+
+    await Promise.all(
+      entities.map(async (entityId) => {
+        const urls = resolveGtfsSensorUrls(this.hass, entityId, {
+          positions_url: this._config?.positions_url,
+          route_url: this._config?.route_url,
+        });
+        const attrs = (this.hass?.states[entityId]?.attributes ?? {}) as Record<string, unknown>;
+        const collected: GtfsParsedStop[] = [];
+        const seenNames = new Set<string>();
+
+        for (const item of urls) {
+          if (!item.routeUrl) continue;
+          const gj = await fetchGtfsJsonShared(item.routeUrl, 5 * 60000);
+          if (!gj) continue;
+          const parsed = parseRouteGeoJson(gj, item.routeKey, item.routeUrl, item.lineHint);
+          if (!parsed) continue;
+          const sliced = sliceRouteStops(parsed, attrs);
+          for (const st of sliced) {
+            const key = st.name.toLowerCase();
+            if (seenNames.has(key)) continue;
+            seenNames.add(key);
+            collected.push(st);
+          }
+        }
+        nextStops[entityId] = collected;
+      }),
+    );
+
+    this._stopsByEntity = nextStops;
+    this._loadingStops = false;
+  }
+
+  private _gtfsCandidateEntities(): string[] | undefined {
+    if (!this.hass) return undefined;
+    const selected = this._config?.entities ?? [];
+    const found = Object.keys(this.hass.states).filter((id) =>
+      isAnyGtfsSensor(id, this.hass!.states[id]),
+    );
+    const merged = Array.from(new Set([...found, ...selected]));
+    return merged.length > 0 ? merged.sort((a, b) => a.localeCompare(b)) : undefined;
+  }
+
+  private _discoverLines(): string[] {
+    const set = new Set<string>();
+    const ids = this._config?.entities ?? [];
+    for (const id of ids) {
+      const attrs = (this.hass?.states[id]?.attributes ?? {}) as Record<string, unknown>;
+      const routeShort = cleanGtfsStr(
+        attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id,
+      );
+      if (routeShort) set.add(routeShort);
+      if (Array.isArray(attrs.next_departures_lines)) {
+        for (const item of attrs.next_departures_lines) {
+          if (item && typeof item === 'object') {
+            const r = cleanGtfsStr(
+              (item as Record<string, unknown>).route_short_name ??
+                (item as Record<string, unknown>).route,
+            );
+            if (r) set.add(r);
+          } else if (typeof item === 'string') {
+            const m = item.match(/\(([^/()]+)(?:\/[^)]*)?\)\s*$/);
+            if (m && m[1] && m[1].trim().toLowerCase() !== 'none') {
+              set.add(m[1].trim());
+            }
+          }
+        }
+      }
+    }
+    for (const k of Object.keys(this._config?.line_colors ?? {})) {
+      if (k) set.add(k);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }
+
+  private _editorRides(): TripRide[] {
+    const placeOf = placeResolver(this._config?.places);
+    const out: TripRide[] = [];
+    for (const entityId of this._config?.entities ?? []) {
+      const attrs = (this.hass?.states[entityId]?.attributes ?? {}) as Record<string, unknown>;
+      const stops = this._stopsByEntity[entityId] ?? [];
+      if (stops.length >= 2) {
+        out.push({
+          entity: entityId,
+          stops: stops.map((s) => ({
+            name: s.name,
+            key: placeOf(s.name).key,
+            board: !s.noBoard,
+            alight: !s.noAlight,
+          })),
+        });
+      } else {
+        const o = cleanGtfsStr(attrs.origin_station_stop_name ?? attrs.stop_name);
+        const d = cleanGtfsStr(attrs.destination_station_stop_name);
+        if (o && d && o.toLowerCase() !== d.toLowerCase()) {
+          out.push({
+            entity: entityId,
+            stops: [
+              { name: o, key: placeOf(o).key, board: true, alight: true },
+              { name: d, key: placeOf(d).key, board: true, alight: true },
+            ],
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  private _allStopOptions(): Array<{ value: string; label: string }> {
+    const set = new Set<string>();
+    const add = (v: unknown) => {
+      const s = cleanGtfsStr(v);
+      if (s) set.add(s);
+    };
+
+    for (const placeName of Object.keys(this._config?.places ?? {})) {
+      add(placeName);
+    }
+    for (const stops of Object.values(this._stopsByEntity)) {
+      for (const s of stops) add(s.name);
+    }
+    for (const id of this._config?.entities ?? []) {
+      const attrs = (this.hass?.states[id]?.attributes ?? {}) as Record<string, unknown>;
+      add(attrs.origin_station_stop_name ?? attrs.stop_name);
+      add(attrs.destination_station_stop_name);
+      if (Array.isArray(attrs.next_departures_lines)) {
+        for (const row of attrs.next_departures_lines) {
+          if (row && typeof row === 'object') {
+            add((row as Record<string, unknown>).stop_name);
+            add((row as Record<string, unknown>).headsign);
+          }
+        }
+      }
+    }
+    for (const t of normalizeTrips(this._config?.trips)) {
+      add(t.from);
+      add(t.to);
+    }
+
+    return Array.from(set)
+      .sort((a, b) => a.localeCompare(b))
+      .map((s) => ({ value: s, label: s }));
+  }
+
+  private _onFormChanged = (e: CustomEvent<{ value: Record<string, unknown> }>): void => {
+    e.stopPropagation();
     if (!this._config) return;
     const next: M3ETransitCardConfig = {
       ...this._config,
@@ -72,51 +266,22 @@ export class M3ETransitCardEditor extends LitElement {
     if (!next.route_url) delete next.route_url;
     if (Array.isArray(next.entities) && Array.isArray(next.lines)) {
       const hasComplexLine = next.lines.some((l) => typeof l !== 'string');
-      if (!hasComplexLine) {
-        delete next.lines;
-      }
+      if (!hasComplexLine) delete next.lines;
     }
     this._emit(next);
   };
 
-  private _discoverLines(): string[] {
-    const set = new Set<string>();
-    const ids = this._config?.entities ?? [];
-    for (const id of ids) {
-      const attrs = (this.hass?.states[id]?.attributes ?? {}) as Record<string, unknown>;
-      const routeShort = String(
-        attrs.route_route_short_name ?? attrs.route_short_name ?? '',
-      ).trim();
-      if (routeShort && routeShort.toLowerCase() !== 'none') set.add(routeShort);
-      if (Array.isArray(attrs.next_departures_lines)) {
-        for (const item of attrs.next_departures_lines) {
-          if (item && typeof item === 'object') {
-            const r = String(
-              (item as Record<string, unknown>).route_short_name ??
-                (item as Record<string, unknown>).route ??
-                '',
-            ).trim();
-            if (r) set.add(r);
-          } else if (typeof item === 'string') {
-            const m = item.match(/\(([^)]+)\)\s*$/);
-            if (m && m[1]) set.add(m[1].trim());
-          }
-        }
-      }
-    }
-    for (const k of Object.keys(this._config?.line_colors ?? {})) {
-      if (k) set.add(k);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }
-
-  private _setLineColor(line: string, color: string): void {
+  private _onColorsChanged = (e: CustomEvent<{ value: Record<string, unknown> }>): void => {
+    e.stopPropagation();
     if (!this._config) return;
-    const nextColors = { ...(this._config.line_colors ?? {}) };
-    if (color) {
-      nextColors[line] = color;
-    } else {
-      delete nextColors[line];
+    const raw = e.detail.value ?? {};
+    const nextColors: Record<string, string> = {};
+    for (const [k, val] of Object.entries(raw)) {
+      if (!k.startsWith('line_')) continue;
+      const lineName = k.slice(5);
+      if (typeof val === 'string' && val.trim() && val.trim().toLowerCase() !== 'none') {
+        nextColors[lineName] = val.trim();
+      }
     }
     const next: M3ETransitCardConfig = { ...this._config };
     if (Object.keys(nextColors).length > 0) {
@@ -125,7 +290,7 @@ export class M3ETransitCardEditor extends LitElement {
       delete next.line_colors;
     }
     this._emit(next);
-  }
+  };
 
   private _addTrip(): void {
     if (!this._config) return;
@@ -134,16 +299,23 @@ export class M3ETransitCardEditor extends LitElement {
     this._emit({ ...this._config, trips });
   }
 
-  private _updateTrip(idx: number, patch: Partial<M3ETransitTripConfig>): void {
+  private _onTripChanged(idx: number, e: CustomEvent<{ value: Record<string, unknown> }>): void {
+    e.stopPropagation();
     if (!this._config) return;
     const trips = normalizeTrips(this._config.trips);
     if (!trips[idx]) return;
-    trips[idx] = { ...trips[idx], ...patch };
-    if (!trips[idx].name) delete trips[idx].name;
+    const v = e.detail.value ?? {};
+    const updated: M3ETransitTripConfig = {
+      from: cleanGtfsStr(v.from),
+      to: cleanGtfsStr(v.to),
+      ...(cleanGtfsStr(v.name) ? { name: cleanGtfsStr(v.name) } : {}),
+    };
+    trips[idx] = updated;
     this._emit({ ...this._config, trips });
   }
 
-  private _removeTrip(idx: number): void {
+  private _removeTrip(idx: number, ev: Event): void {
+    ev.stopPropagation();
     if (!this._config) return;
     const trips = normalizeTrips(this._config.trips);
     trips.splice(idx, 1);
@@ -153,36 +325,103 @@ export class M3ETransitCardEditor extends LitElement {
     this._emit(next);
   }
 
+  private _placeRows(): PlaceRow[] {
+    const pl = this._config?.places;
+    if (!pl || typeof pl !== 'object' || Array.isArray(pl)) return [];
+    return Object.entries(pl).map(([name, stops]) => ({
+      name,
+      stops: Array.isArray(stops) ? stops.map(String) : [String(stops)],
+    }));
+  }
+
+  private _emitPlaces(rows: PlaceRow[]): void {
+    if (!this._config) return;
+    const out: Record<string, string[]> = {};
+    for (const r of rows) {
+      if (r.name.trim() && r.stops.length > 0) {
+        out[r.name.trim()] = r.stops;
+      }
+    }
+    const next: M3ETransitCardConfig = { ...this._config };
+    if (Object.keys(out).length > 0) next.places = out;
+    else delete next.places;
+    this._emit(next);
+  }
+
+  private _addPlace(): void {
+    const rows = this._placeRows();
+    const label = this._isIt ? `Interscambio ${rows.length + 1}` : `Place ${rows.length + 1}`;
+    rows.push({ name: label, stops: [] });
+    if (!this._config) return;
+    const out: Record<string, string[]> = { ...(this._config.places ?? {}), [label]: [] };
+    this._emit({ ...this._config, places: out });
+  }
+
+  private _onPlaceChanged(idx: number, e: CustomEvent<{ value: Record<string, unknown> }>): void {
+    e.stopPropagation();
+    const rows = this._placeRows();
+    if (!rows[idx]) return;
+    const v = e.detail.value ?? {};
+    rows[idx] = {
+      name: String(v.name ?? '').trim(),
+      stops: Array.isArray(v.stops) ? v.stops.map(String).filter(Boolean) : [],
+    };
+    this._emitPlaces(rows);
+  }
+
+  private _removePlace(idx: number, ev: Event): void {
+    ev.stopPropagation();
+    const rows = this._placeRows();
+    rows.splice(idx, 1);
+    this._emitPlaces(rows);
+  }
+
   private _computeLabel = (schema: { name: string }): string => {
     const isIt = this._isIt;
+    if (schema.name.startsWith('line_')) {
+      const lineName = schema.name.slice(5);
+      return isIt ? `Linea ${lineName}` : `Line ${lineName}`;
+    }
     const labels: Record<string, string> = isIt
       ? {
-          entities: 'Sensori linee / fermate (GTFS2)',
-          positions_url: 'URL GeoJSON posizioni mezzi live (opzionale, es. /local/gtfs2/...)',
-          route_url: 'URL GeoJSON percorso e fermate (opzionale, es. /local/gtfs2/...)',
+          entities: 'Sensori GTFS2 (linee o fermate)',
+          positions_url: 'Override URL GeoJSON posizioni live (opzionale)',
+          route_url: 'Override URL GeoJSON percorso e fermate (opzionale)',
           title: 'Titolo fermata / card',
           icon: 'Icona intestazione',
           max_departures: 'Numero massimo di partenze',
+          max_transfer_wait: 'Attesa massima cambio (minuti)',
+          max_changes: 'Numero massimo di cambi',
           show_duration: 'Mostra orario di arrivo e durata',
           show_previous: 'Mostra corse precedenti di default',
           show_map: 'Mostra pulsante Mappa live',
           mode_icons: 'Mostra icone mezzo sui chip filtro',
           wide: 'Scala pressione card larga (wide)',
           transparent: 'Sfondo trasparente (bypassa Material You Utilities)',
+          from: 'Fermata di partenza',
+          to: 'Fermata di arrivo',
+          name: 'Nome personalizzato',
+          stops: 'Fermate raggruppate',
         }
       : {
-          entities: 'Line / stop sensors (GTFS2)',
-          positions_url: 'Live vehicle positions GeoJSON URL (optional, e.g. /local/gtfs2/...)',
-          route_url: 'Route shape & stops GeoJSON URL (optional, e.g. /local/gtfs2/...)',
+          entities: 'GTFS2 sensors (routes or local stops)',
+          positions_url: 'Override live vehicle positions GeoJSON URL (optional)',
+          route_url: 'Override route & stops GeoJSON URL (optional)',
           title: 'Stop / card title',
           icon: 'Header icon',
           max_departures: 'Maximum departures',
+          max_transfer_wait: 'Max transfer wait (minutes)',
+          max_changes: 'Max transfers',
           show_duration: 'Show arrival time & duration',
           show_previous: 'Show previous departures by default',
           show_map: 'Show Live Map button',
           mode_icons: 'Show transport mode icons on filter chips',
           wide: 'Wide card press scale',
           transparent: 'Transparent background (bypasses Material You Utilities)',
+          from: 'From stop',
+          to: 'To stop',
+          name: 'Custom name',
+          stops: 'Grouped stops',
         };
     return labels[schema.name] ?? schema.name;
   };
@@ -190,17 +429,75 @@ export class M3ETransitCardEditor extends LitElement {
   protected render() {
     if (!this.hass || !this._config) return nothing;
     const isIt = this._isIt;
+    const entities = this._config.entities ?? [];
+    const gtfsCandidates = this._gtfsCandidateEntities();
+    const hasLocalStop = entities.some((id) =>
+      isGtfsLocalStopSensor(id, this.hass?.states[id]),
+    );
     const detectedLines = this._discoverLines();
+    const stopOptions = this._allStopOptions();
+    const rides = this._editorRides();
+    const placeOf = placeResolver(this._config.places);
     const trips = normalizeTrips(this._config.trips);
+    const places = this._placeRows();
 
     const sourceSchema = [
       {
         name: 'entities',
         required: true,
-        selector: { entity: { domain: 'sensor', multiple: true } },
+        selector: {
+          entity: {
+            domain: 'sensor',
+            multiple: true,
+            ...(gtfsCandidates ? { include_entities: gtfsCandidates } : {}),
+          },
+        },
       },
-      { name: 'positions_url', selector: { text: {} } },
-      { name: 'route_url', selector: { text: {} } },
+    ];
+
+    const colorsSchema =
+      detectedLines.length > 1
+        ? [
+            {
+              type: 'grid',
+              name: '',
+              schema: detectedLines.map((line) => ({
+                name: `line_${line}`,
+                selector: { ui_color: { include_none: true } },
+              })),
+            },
+          ]
+        : detectedLines.map((line) => ({
+            name: `line_${line}`,
+            selector: { ui_color: { include_none: true } },
+          }));
+
+    const colorsData: Record<string, string> = {};
+    for (const line of detectedLines) {
+      const saved = this._config.line_colors?.[line];
+      colorsData[`line_${line}`] = saved || 'none';
+    }
+
+    const tripSchema = [
+      {
+        name: 'from',
+        selector: { select: { mode: 'dropdown', custom_value: true, options: stopOptions } },
+      },
+      {
+        name: 'to',
+        selector: { select: { mode: 'dropdown', custom_value: true, options: stopOptions } },
+      },
+      { name: 'name', selector: { text: {} } },
+    ];
+
+    const placeSchema = [
+      { name: 'name', selector: { text: {} } },
+      {
+        name: 'stops',
+        selector: {
+          select: { mode: 'dropdown', multiple: true, custom_value: true, options: stopOptions },
+        },
+      },
     ];
 
     const displaySchema = [
@@ -215,6 +512,24 @@ export class M3ETransitCardEditor extends LitElement {
       {
         name: 'max_departures',
         selector: { number: { min: 2, max: 12, step: 1, mode: 'slider' } },
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          {
+            name: 'max_transfer_wait',
+            selector: { number: { min: 5, max: 240, step: 5, mode: 'box' } },
+          },
+          ...(trips.length > 0
+            ? [
+                {
+                  name: 'max_changes',
+                  selector: { number: { min: 0, max: 5, step: 1, mode: 'box' } },
+                },
+              ]
+            : []),
+        ],
       },
       {
         type: 'grid',
@@ -242,13 +557,20 @@ export class M3ETransitCardEditor extends LitElement {
       },
     ];
 
-    const data = {
-      entities: this._config.entities ?? [],
+    const advancedSchema = [
+      { name: 'positions_url', selector: { text: {} } },
+      { name: 'route_url', selector: { text: {} } },
+    ];
+
+    const formData = {
+      entities,
       positions_url: this._config.positions_url ?? '',
       route_url: this._config.route_url ?? '',
       title: this._config.title ?? this._config.name ?? '',
       icon: this._config.icon ?? '',
       max_departures: this._config.max_departures ?? 4,
+      max_transfer_wait: this._config.max_transfer_wait ?? 120,
+      max_changes: this._config.max_changes ?? 3,
       show_duration: this._config.show_duration !== false,
       show_previous: this._config.show_previous === true,
       show_map: this._config.show_map !== false,
@@ -259,141 +581,264 @@ export class M3ETransitCardEditor extends LitElement {
 
     return html`
       <div class="editor-root">
+        <!-- 1. GTFS2 Sensors -->
         <ha-expansion-panel outlined expanded>
           <ha-icon slot="leading-icon" icon="mdi:bus-clock"></ha-icon>
-          <span slot="header">${isIt ? 'Sensori GTFS2 & GeoJSON' : 'GTFS2 Sensors & GeoJSON'}</span>
+          <span slot="header">${isIt ? 'Sensori GTFS2' : 'GTFS2 Sensors'}</span>
           <div class="panel-body">
             <ha-form
               .hass=${this.hass}
-              .data=${data}
+              .data=${formData}
               .schema=${sourceSchema}
               .computeLabel=${this._computeLabel}
-              @value-changed=${this._onChanged}
+              @value-changed=${this._onFormChanged}
             ></ha-form>
-          </div>
-        </ha-expansion-panel>
 
-        <!-- Per-Line Color Picker (affects ONLY line badge, map dots/route, and journey rail) -->
-        <ha-expansion-panel outlined>
-          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
-          <span slot="header">
-            ${isIt ? 'Colori per linea (badge, mappa e fermate)' : 'Line colors (badge, map & stops)'}
-          </span>
-          <div class="panel-body">
-            ${detectedLines.length === 0
+            ${hasLocalStop
               ? html`
-                  <div class="hint-text">
+                  <ha-alert alert-type="info">
                     ${isIt
-                      ? 'Seleziona prima i sensori GTFS2 per rilevare le linee.'
-                      : 'Select GTFS2 sensors first to detect lines.'}
-                  </div>
+                      ? 'I sensori Local Stop mostrano le partenze alla fermata; i sensori Linea (Origine → Destinazione) abilitano il tracciato completo, le fermate su mappa e la pianificazione dei viaggi.'
+                      : 'Local Stop sensors show stop departures; Route sensors (Origin → Destination) provide full shapes, map stops, and trip planning.'}
+                  </ha-alert>
                 `
-              : html`
-                  <div class="line-colors-list">
-                    ${detectedLines.map((line) => {
-                      const val = this._config?.line_colors?.[line] ?? '';
+              : nothing}
+
+            ${entities.length > 0
+              ? html`
+                  <div class="sensor-summary-list">
+                    ${entities.map((id) => {
+                      const attrs = (this.hass?.states[id]?.attributes ?? {}) as Record<
+                        string,
+                        unknown
+                      >;
+                      const line = cleanGtfsStr(
+                        attrs.route_route_short_name ?? attrs.route_short_name,
+                      );
+                      const orig = cleanGtfsStr(
+                        attrs.origin_station_stop_name ?? attrs.stop_name,
+                      );
+                      const dest = cleanGtfsStr(attrs.destination_station_stop_name);
+                      const stopsCount = this._stopsByEntity[id]?.length ?? 0;
                       return html`
-                        <div class="line-color-row">
-                          <span
-                            class="line-preview-badge"
-                            style=${val ? `background:${val};color:#fff;` : ''}
-                          >
-                            ${line}
-                          </span>
-                          <span class="line-label">
-                            ${isIt ? `Linea ${line}` : `Line ${line}`}
-                          </span>
-                          <input
-                            type="color"
-                            class="color-swatch"
-                            .value=${val || '#1976d2'}
-                            @input=${(e: Event) =>
-                              this._setLineColor(line, (e.target as HTMLInputElement).value)}
-                          />
-                          ${val
-                            ? html`
-                                <button
-                                  type="button"
-                                  class="reset-btn"
-                                  title=${isIt ? 'Ripristina default' : 'Reset'}
-                                  @click=${() => this._setLineColor(line, '')}
-                                >
-                                  <ha-icon icon="mdi:close"></ha-icon>
-                                </button>
-                              `
-                            : nothing}
+                        <div class="sensor-summary-row">
+                          <span class="summary-badge">${line || 'GTFS'}</span>
+                          <div class="summary-text">
+                            <span class="summary-title">
+                              ${orig && dest ? `${orig} → ${dest}` : orig || id}
+                            </span>
+                            <span class="summary-sub">
+                              ${this._loadingStops
+                                ? isIt
+                                  ? 'Caricamento fermate…'
+                                  : 'Loading stops…'
+                                : stopsCount > 0
+                                  ? `${stopsCount} ${isIt ? 'fermate GeoJSON' : 'GeoJSON stops'}`
+                                  : isIt
+                                    ? 'Nessun file _route.json rilevato in /local/gtfs2/'
+                                    : 'No _route.json found in /local/gtfs2/'}
+                            </span>
+                          </div>
                         </div>
                       `;
                     })}
                   </div>
+                `
+              : nothing}
+          </div>
+        </ha-expansion-panel>
+
+        <!-- 2. Per-Line Native HA Color Pickers -->
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
+          <span slot="header">
+            ${isIt ? 'Colori per linea' : 'Line colors'}
+          </span>
+          <div class="panel-body">
+            ${detectedLines.length === 0
+              ? html`
+                  <ha-alert alert-type="info">
+                    ${isIt
+                      ? 'Seleziona prima i sensori GTFS2 per rilevare le linee.'
+                      : 'Select GTFS2 sensors first to detect lines.'}
+                  </ha-alert>
+                `
+              : html`
+                  <div class="helper-note">
+                    ${isIt
+                      ? 'Il colore scelto si applica solo al numero linea, al percorso/pallini sulla mappa e alla timeline fermate.'
+                      : 'Applied only to the line badge, map path/stop dots, and stop timeline.'}
+                  </div>
+                  <div class="color-preview-strip">
+                    ${detectedLines.map((line) => {
+                      const c = resolveHaColor(this._config?.line_colors?.[line]);
+                      return html`
+                        <span
+                          class="preview-pill"
+                          style=${c ? `background:${c.bg};color:${c.fg};` : ''}
+                        >
+                          ${line}
+                        </span>
+                      `;
+                    })}
+                  </div>
+                  <ha-form
+                    .hass=${this.hass}
+                    .data=${colorsData}
+                    .schema=${colorsSchema}
+                    .computeLabel=${this._computeLabel}
+                    @value-changed=${this._onColorsChanged}
+                  ></ha-form>
                 `}
           </div>
         </ha-expansion-panel>
 
-        <!-- Custom Trips Builder -->
+        <!-- 3. Custom Trips Builder (Native Dropdown Stop Selectors) -->
         <ha-expansion-panel outlined>
           <ha-icon slot="leading-icon" icon="mdi:map-marker-path"></ha-icon>
           <span slot="header">
             ${isIt ? `Viaggi personalizzati (${trips.length})` : `Custom trips (${trips.length})`}
           </span>
           <div class="panel-body">
-            <div class="trips-list">
-              ${trips.map(
-                (trip, idx) => html`
-                  <div class="trip-card">
-                    <div class="trip-row-top">
-                      <input
-                        type="text"
-                        class="m3-input"
-                        placeholder=${isIt ? 'Nome viaggio (opzionale)' : 'Trip name (optional)'}
-                        .value=${trip.name ?? ''}
-                        @input=${(e: Event) =>
-                          this._updateTrip(idx, {
-                            name: (e.target as HTMLInputElement).value,
-                          })}
-                      />
-                      <button
-                        type="button"
-                        class="reset-btn"
-                        aria-label=${isIt ? 'Rimuovi viaggio' : 'Remove trip'}
-                        @click=${() => this._removeTrip(idx)}
-                      >
-                        <ha-icon icon="mdi:delete-outline"></ha-icon>
-                      </button>
+            <div class="helper-note">
+              ${isIt
+                ? 'Scegli partenza e arrivo dalle fermate rilevate: la card trova automaticamente i percorsi diretti o con cambio.'
+                : 'Pick origin and destination stops: the card automatically finds direct or transfer routes.'}
+            </div>
+
+            <div class="nested-panels">
+              ${trips.map((trip, idx) => {
+                const waysCount =
+                  trip.from && trip.to
+                    ? planTrips(
+                        [trip],
+                        rides,
+                        placeOf,
+                        this._config?.max_changes ?? 3,
+                      ).length
+                    : -1;
+                const matchLabel =
+                  waysCount < 0
+                    ? isIt
+                      ? 'Seleziona partenza e arrivo'
+                      : 'Select origin & destination'
+                    : waysCount === 0
+                      ? isIt
+                        ? 'Nessun percorso trovato con le linee attuali'
+                        : 'No route found with current lines'
+                      : waysCount === 1
+                        ? isIt
+                          ? '1 percorso trovato'
+                          : '1 route found'
+                        : isIt
+                          ? `${waysCount} percorsi trovati`
+                          : `${waysCount} routes found`;
+
+                return html`
+                  <ha-expansion-panel outlined expanded>
+                    <span slot="header" class="nested-header">
+                      <span>
+                        ${trip.name ||
+                        (trip.from && trip.to
+                          ? `${trip.from} → ${trip.to}`
+                          : isIt
+                            ? `Viaggio #${idx + 1}`
+                            : `Trip #${idx + 1}`)}
+                      </span>
+                      <span class="nested-sub ${waysCount === 0 ? 'is-error' : ''}">
+                        ${matchLabel}
+                      </span>
+                    </span>
+                    <ha-icon-button
+                      slot="icons"
+                      .label=${isIt ? 'Rimuovi' : 'Remove'}
+                      @click=${(ev: Event) => this._removeTrip(idx, ev)}
+                    >
+                      <ha-icon icon="mdi:delete-outline"></ha-icon>
+                    </ha-icon-button>
+                    <div class="panel-body">
+                      <ha-form
+                        .hass=${this.hass}
+                        .data=${{
+                          from: trip.from ?? '',
+                          to: trip.to ?? '',
+                          name: trip.name ?? '',
+                        }}
+                        .schema=${tripSchema}
+                        .computeLabel=${this._computeLabel}
+                        @value-changed=${(e: CustomEvent<{ value: Record<string, unknown> }>) =>
+                          this._onTripChanged(idx, e)}
+                      ></ha-form>
                     </div>
-                    <div class="trip-grid">
-                      <input
-                        type="text"
-                        class="m3-input"
-                        placeholder=${isIt ? 'Da fermata (es. VERTUNNI/SALCITO)' : 'From stop'}
-                        .value=${trip.from ?? ''}
-                        @input=${(e: Event) =>
-                          this._updateTrip(idx, {
-                            from: (e.target as HTMLInputElement).value,
-                          })}
-                      />
-                      <input
-                        type="text"
-                        class="m3-input"
-                        placeholder=${isIt ? 'A fermata (es. GARDENIE)' : 'To stop'}
-                        .value=${trip.to ?? ''}
-                        @input=${(e: Event) =>
-                          this._updateTrip(idx, {
-                            to: (e.target as HTMLInputElement).value,
-                          })}
-                      />
-                    </div>
-                  </div>
-                `,
-              )}
-              <button type="button" class="add-trip-btn" @click=${() => this._addTrip()}>
-                <ha-icon icon="mdi:plus"></ha-icon>
-                <span>${isIt ? 'Aggiungi viaggio' : 'Add trip'}</span>
-              </button>
+                  </ha-expansion-panel>
+                `;
+              })}
+            </div>
+
+            <div class="action-row">
+              <ha-button @click=${() => this._addTrip()}>
+                <ha-icon slot="start" icon="mdi:plus"></ha-icon>
+                ${isIt ? 'Aggiungi viaggio' : 'Add trip'}
+              </ha-button>
             </div>
           </div>
         </ha-expansion-panel>
 
+        <!-- 4. Places / Stop Aliases -->
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:swap-horizontal"></ha-icon>
+          <span slot="header">
+            ${isIt
+              ? `Nodi di interscambio / Alias fermate (${places.length})`
+              : `Places / Stop aliases (${places.length})`}
+          </span>
+          <div class="panel-body">
+            <div class="helper-note">
+              ${isIt
+                ? 'Raggruppa fermate con nomi diversi che appartengono allo stesso nodo di cambio.'
+                : 'Group differently named stops that represent the same interchange station.'}
+            </div>
+
+            <div class="nested-panels">
+              ${places.map(
+                (place, idx) => html`
+                  <ha-expansion-panel outlined>
+                    <span slot="header" class="nested-header">
+                      <span>${place.name}</span>
+                      <span class="nested-sub">${place.stops.join(', ')}</span>
+                    </span>
+                    <ha-icon-button
+                      slot="icons"
+                      .label=${isIt ? 'Rimuovi' : 'Remove'}
+                      @click=${(ev: Event) => this._removePlace(idx, ev)}
+                    >
+                      <ha-icon icon="mdi:delete-outline"></ha-icon>
+                    </ha-icon-button>
+                    <div class="panel-body">
+                      <ha-form
+                        .hass=${this.hass}
+                        .data=${{ name: place.name, stops: place.stops }}
+                        .schema=${placeSchema}
+                        .computeLabel=${this._computeLabel}
+                        @value-changed=${(e: CustomEvent<{ value: Record<string, unknown> }>) =>
+                          this._onPlaceChanged(idx, e)}
+                      ></ha-form>
+                    </div>
+                  </ha-expansion-panel>
+                `,
+              )}
+            </div>
+
+            <div class="action-row">
+              <ha-button @click=${() => this._addPlace()}>
+                <ha-icon slot="start" icon="mdi:plus"></ha-icon>
+                ${isIt ? 'Aggiungi nodo' : 'Add place'}
+              </ha-button>
+            </div>
+          </div>
+        </ha-expansion-panel>
+
+        <!-- 5. Appearance & Display -->
         <ha-expansion-panel outlined>
           <ha-icon slot="leading-icon" icon="mdi:tune"></ha-icon>
           <span slot="header">
@@ -402,10 +847,32 @@ export class M3ETransitCardEditor extends LitElement {
           <div class="panel-body">
             <ha-form
               .hass=${this.hass}
-              .data=${data}
+              .data=${formData}
               .schema=${displaySchema}
               .computeLabel=${this._computeLabel}
-              @value-changed=${this._onChanged}
+              @value-changed=${this._onFormChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+
+        <!-- 6. Advanced GeoJSON Override (collapsed by default) -->
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:code-json"></ha-icon>
+          <span slot="header">
+            ${isIt ? 'Avanzate: Override GeoJSON' : 'Advanced: GeoJSON Overrides'}
+          </span>
+          <div class="panel-body">
+            <ha-alert alert-type="info">
+              ${isIt
+                ? 'I file /local/gtfs2/*.json vengono rilevati automaticamente dai sensori GTFS2. Compila questi campi solo per configurazioni personalizzate.'
+                : 'GTFS2 /local/gtfs2/*.json feeds are auto-discovered from sensors. Fill these only for custom setups.'}
+            </ha-alert>
+            <ha-form
+              .hass=${this.hass}
+              .data=${formData}
+              .schema=${advancedSchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${this._onFormChanged}
             ></ha-form>
           </div>
         </ha-expansion-panel>
@@ -431,130 +898,110 @@ export class M3ETransitCardEditor extends LitElement {
 
     .panel-body {
       padding: 12px 16px 16px;
-    }
-
-    .hint-text {
-      font-size: 13px;
-      color: var(--secondary-text-color);
-    }
-
-    .line-colors-list {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 12px;
     }
 
-    .line-color-row {
+    .helper-note {
+      font-size: 12.5px;
+      color: var(--secondary-text-color);
+      line-height: 1.4;
+    }
+
+    .sensor-summary-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .sensor-summary-row {
       display: flex;
       align-items: center;
       gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--secondary-background-color);
     }
 
-    .line-preview-badge {
-      min-width: 38px;
-      height: 28px;
+    .summary-badge {
+      min-width: 36px;
+      height: 26px;
       padding: 0 8px;
-      border-radius: 14px;
+      border-radius: 13px;
       display: grid;
       place-items: center;
-      font-size: 12.5px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+      flex-shrink: 0;
+    }
+
+    .summary-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .summary-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--primary-text-color);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .summary-sub {
+      font-size: 11.5px;
+      color: var(--secondary-text-color);
+    }
+
+    .color-preview-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preview-pill {
+      min-width: 34px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
       font-weight: 700;
       background: var(--secondary-background-color);
       color: var(--primary-text-color);
     }
 
-    .line-label {
-      flex: 1;
-      font-size: 14px;
-      font-weight: 500;
+    .nested-panels {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
-    .color-swatch {
-      width: 36px;
-      height: 30px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: transparent;
-      cursor: pointer;
-      padding: 2px;
+    .nested-header {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
     }
 
-    .reset-btn {
-      appearance: none;
-      border: 0;
-      width: 32px;
-      height: 32px;
-      border-radius: 16px;
-      display: grid;
-      place-items: center;
-      background: var(--secondary-background-color);
+    .nested-sub {
+      font-size: 11.5px;
+      font-weight: 400;
       color: var(--secondary-text-color);
-      cursor: pointer;
     }
 
-    .reset-btn ha-icon {
-      --mdc-icon-size: 18px;
+    .nested-sub.is-error {
+      color: var(--error-color, #b3261e);
     }
 
-    .trips-list {
+    .action-row {
       display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .trip-card {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 10px;
-      border-radius: 12px;
-      background: var(--secondary-background-color);
-    }
-
-    .trip-row-top {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .trip-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .m3-input {
-      width: 100%;
-      height: 38px;
-      padding: 0 12px;
-      border: 1px solid var(--divider-color);
-      border-radius: 10px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-      font: inherit;
-      font-size: 13.5px;
-      box-sizing: border-box;
-    }
-
-    .add-trip-btn {
-      appearance: none;
-      border: 1px dashed var(--divider-color);
-      border-radius: 12px;
-      height: 40px;
-      background: transparent;
-      color: var(--primary-color);
-      font: inherit;
-      font-size: 13.5px;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      cursor: pointer;
-    }
-
-    .add-trip-btn ha-icon {
-      --mdc-icon-size: 18px;
+      justify-content: flex-start;
     }
   `;
 }

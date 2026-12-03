@@ -7,7 +7,6 @@ import type {
   HomeAssistant,
   M3ETransitCardConfig,
   M3ETransitLineEntry,
-  M3ETransitTripConfig,
 } from '../types/home-assistant';
 import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import {
@@ -17,6 +16,25 @@ import {
 } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
+import {
+  cleanGtfsStr,
+  fetchGtfsJsonShared,
+  isAnyGtfsSensor,
+  isGtfsLocalStopSensor,
+  parseLegGeoJson,
+  parsePositionsGeoJson,
+  parseRouteGeoJson,
+  placeKey,
+  placeResolver,
+  planTrips,
+  resolveGtfsSensorUrls,
+  resolveHaColor,
+  sliceRouteStops,
+  type GtfsParsedLeg,
+  type GtfsParsedRoute,
+  type GtfsParsedVehicle,
+  type TripRide,
+} from '../utils/gtfs-transit';
 import '../editors/m3e-transit-card-editor';
 
 interface GtfsStopPoint {
@@ -25,22 +43,6 @@ interface GtfsStopPoint {
   lon?: number;
   time?: string;
   sequence?: number;
-}
-
-interface GtfsVehicleFeature {
-  id: string;
-  label: string;
-  line?: string;
-  tripId?: string;
-  lat: number;
-  lon: number;
-  bearing?: number;
-}
-
-interface GtfsRouteGeo {
-  line: string;
-  coords: Array<[number, number]>; // [lat, lon]
-  stops: GtfsStopPoint[];
 }
 
 interface GtfsDepartureRaw {
@@ -99,6 +101,7 @@ interface GtfsDepartureRaw {
 
 interface TransitLineMeta {
   entityId: string;
+  routeKey: string;
   line: string;
   bg: string;
   fg: string;
@@ -178,28 +181,6 @@ interface NormalizedJourney {
   statusKind: 'on_time' | 'early' | 'delayed' | 'scheduled';
   deltaMin: number;
   entityId: string;
-}
-
-function cleanAttrStr(raw: unknown): string {
-  if (raw === undefined || raw === null) return '';
-  const s = String(raw).trim();
-  const low = s.toLowerCase();
-  if (!s || low === 'none' || low === 'null' || low === 'unknown' || low === 'no info') return '';
-  return s;
-}
-
-function normalizeHex(raw?: string): string | undefined {
-  if (!raw) return undefined;
-  const clean = raw.trim().replace(/^#/, '');
-  return /^[0-9a-fA-F]{6}$/.test(clean) ? `#${clean}` : undefined;
-}
-
-function contrastText(hexBg: string): string {
-  const c = hexBg.replace('#', '');
-  const r = parseInt(c.slice(0, 2), 16);
-  const g = parseInt(c.slice(2, 4), 16);
-  const b = parseInt(c.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 >= 150 ? '#111315' : '#FFFFFF';
 }
 
 function getModeIcon(routeType?: number | string, fallbackIcon?: string): string {
@@ -324,8 +305,11 @@ export class M3eTransitCard extends LitElement {
   @state() private _mapCenterLon = 12.4964;
   @state() private _mapZoom = 13;
   @state() private _mapLocked = false;
-  @state() private _liveVehicles: GtfsVehicleFeature[] = [];
-  @state() private _routeGeos: GtfsRouteGeo[] = [];
+  @state() private _mapFocusLine: string | null = null;
+  @state() private _mapSelection: { kind: 'stop' | 'vehicle'; title: string; subtitle: string } | null = null;
+  @state() private _liveVehicles: GtfsParsedVehicle[] = [];
+  @state() private _routeMap: Map<string, GtfsParsedRoute> = new Map();
+  @state() private _legMap: Map<string, GtfsParsedLeg> = new Map();
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
@@ -336,6 +320,8 @@ export class M3eTransitCard extends LitElement {
   >();
   private _clockTimer?: number;
   private _geoTimer?: number;
+  private _lastGeoSig = '';
+  private _lastRouteFetchAt = 0;
   private _mapDragActive = false;
   private _mapDragStartX = 0;
   private _mapDragStartY = 0;
@@ -400,17 +386,7 @@ export class M3eTransitCard extends LitElement {
   public static getStubConfig(hass?: HomeAssistant): M3ETransitCardConfig {
     const gtfsSensors = hass
       ? Object.keys(hass.states)
-          .filter((id) => {
-            if (!id.startsWith('sensor.')) return false;
-            const ent = hass.states[id];
-            const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
-            return (
-              id.toLowerCase().includes('gtfs') ||
-              Array.isArray(attrs.next_departures_lines) ||
-              Array.isArray(attrs.next_departures) ||
-              attrs.origin_station_stop_name !== undefined
-            );
-          })
+          .filter((id) => isAnyGtfsSensor(id, hass.states[id]))
           .slice(0, 3)
       : [];
     return {
@@ -428,16 +404,7 @@ export class M3eTransitCard extends LitElement {
     hass: HomeAssistant,
     entityId: string,
   ): { config: M3ETransitCardConfig } | null {
-    if (!entityId.startsWith('sensor.')) return null;
-    const ent = hass.states[entityId];
-    const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
-    const isGtfs =
-      Array.isArray(attrs.next_departures_lines) ||
-      Array.isArray(attrs.next_departures) ||
-      Array.isArray(attrs.departures) ||
-      attrs.origin_station_stop_name !== undefined ||
-      entityId.toLowerCase().includes('gtfs');
-    if (!isGtfs) return null;
+    if (!isAnyGtfsSensor(entityId, hass.states[entityId])) return null;
     return {
       config: {
         type: 'custom:m3e-transit-card',
@@ -457,9 +424,9 @@ export class M3eTransitCard extends LitElement {
       this._nowMs = Date.now();
     }, 15000);
     this._geoTimer = window.setInterval(() => {
-      void this._fetchGeoJsonFeeds();
+      void this._fetchGeoJsonFeeds(false);
     }, 30000);
-    void this._fetchGeoJsonFeeds();
+    void this._fetchGeoJsonFeeds(false);
   }
 
   public disconnectedCallback(): void {
@@ -480,6 +447,26 @@ export class M3eTransitCard extends LitElement {
     });
   }
 
+  protected updated(changedProps: PropertyValues): void {
+    super.updated(changedProps);
+    if ((changedProps.has('hass') || changedProps.has('_config')) && this.hass && this._config) {
+      const entries = this._normalizeEntries(this._config);
+      const sig = entries
+        .map((e) => {
+          const urls = resolveGtfsSensorUrls(this.hass, e.entity, {
+            positions_url: e.positions_url || this._config?.positions_url,
+            route_url: e.route_url || this._config?.route_url,
+          });
+          return `${e.entity}:${urls.map((u) => `${u.routeUrl ?? ''}|${u.positionsUrl ?? ''}|${u.legUrl ?? ''}`).join(',')}`;
+        })
+        .join(';');
+      if (sig && sig !== this._lastGeoSig) {
+        this._lastGeoSig = sig;
+        void this._fetchGeoJsonFeeds(true);
+      }
+    }
+  }
+
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (
       changedProps.has('_config') ||
@@ -498,8 +485,11 @@ export class M3eTransitCard extends LitElement {
       changedProps.has('_mapCenterLon') ||
       changedProps.has('_mapZoom') ||
       changedProps.has('_mapLocked') ||
+      changedProps.has('_mapFocusLine') ||
+      changedProps.has('_mapSelection') ||
       changedProps.has('_liveVehicles') ||
-      changedProps.has('_routeGeos')
+      changedProps.has('_routeMap') ||
+      changedProps.has('_legMap')
     ) {
       return true;
     }
@@ -536,11 +526,11 @@ export class M3eTransitCard extends LitElement {
     attrTextColor?: string,
   ): { bg: string; fg: string } {
     const cfgLineColor = this._config?.line_colors?.[line];
-    const hexBg =
-      normalizeHex(cfgLineColor) || normalizeHex(entryColor) || normalizeHex(attrColor);
-    if (hexBg) {
-      const fg = normalizeHex(attrTextColor) || contrastText(hexBg);
-      return { bg: hexBg, fg };
+    const resolved =
+      resolveHaColor(cfgLineColor) || resolveHaColor(entryColor) || resolveHaColor(attrColor);
+    if (resolved) {
+      const attrFg = resolveHaColor(attrTextColor)?.hex;
+      return { bg: resolved.bg, fg: attrFg || resolved.fg };
     }
     return {
       bg: 'var(--md-sys-color-primary-container)',
@@ -548,110 +538,97 @@ export class M3eTransitCard extends LitElement {
     };
   }
 
-  private async _fetchGeoJsonFeeds(): Promise<void> {
-    if (!this._config) return;
+  private async _fetchGeoJsonFeeds(force = false): Promise<void> {
+    if (!this._config || !this.hass) return;
     const entries = this._normalizeEntries(this._config);
-    const posUrls = new Set<string>();
-    const routeUrls = new Map<string, string>(); // url -> line hint
-
-    if (this._config.positions_url) posUrls.add(this._config.positions_url);
-    if (this._config.route_url) routeUrls.set(this._config.route_url, '');
+    const posTasks = new Map<string, string>(); // url -> lineHint
+    const routeTasks: Array<{ url: string; keys: string[]; lineHint: string }> = [];
+    const legTasks: Array<{ url: string; entityId: string }> = [];
 
     for (const entry of entries) {
-      const attrs = (this.hass?.states[entry.entity]?.attributes ?? {}) as Record<string, unknown>;
-      const lineHint =
-        entry.line || cleanAttrStr(attrs.route_route_short_name ?? attrs.route_short_name);
-      const pUrl = entry.positions_url || cleanAttrStr(attrs.positions_url);
-      const rUrl = entry.route_url || cleanAttrStr(attrs.route_url);
-      if (pUrl) posUrls.add(pUrl);
-      if (rUrl) routeUrls.set(rUrl, lineHint);
-    }
-
-    if (posUrls.size > 0) {
-      const vehicles: GtfsVehicleFeature[] = [];
-      for (const url of posUrls) {
-        try {
-          const sep = url.includes('?') ? '&' : '?';
-          const res = await fetch(`${url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
-          if (!res.ok) continue;
-          const json = (await res.json()) as {
-            features?: Array<{
-              geometry?: { type?: string; coordinates?: number[] };
-              properties?: Record<string, unknown>;
-            }>;
-          };
-          for (const f of json.features ?? []) {
-            if (f.geometry?.type !== 'Point' || !Array.isArray(f.geometry.coordinates)) continue;
-            const [lon, lat] = f.geometry.coordinates;
-            if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-            const p = f.properties ?? {};
-            const label =
-              cleanAttrStr(p.vehicle_label ?? p.label ?? p.vehicle_id ?? p.matricola ?? p.id) ||
-              'Bus';
-            vehicles.push({
-              id: cleanAttrStr(p.id ?? p.vehicle_id ?? label) || `${lat},${lon}`,
-              label,
-              line: cleanAttrStr(p.route_short_name ?? p.route_id ?? p.route ?? p.line),
-              tripId: cleanAttrStr(p.trip_id),
-              lat,
-              lon,
-              bearing: typeof p.bearing === 'number' ? p.bearing : undefined,
+      const resolved = resolveGtfsSensorUrls(this.hass, entry.entity, {
+        positions_url: entry.positions_url || this._config.positions_url,
+        route_url: entry.route_url || this._config.route_url,
+      });
+      for (const item of resolved) {
+        if (item.positionsUrl && !posTasks.has(item.positionsUrl)) {
+          posTasks.set(item.positionsUrl, entry.line || item.lineHint);
+        }
+        if (item.routeUrl) {
+          const existing = routeTasks.find((t) => t.url === item.routeUrl);
+          if (existing) {
+            if (!existing.keys.includes(entry.entity)) existing.keys.push(entry.entity);
+            if (!existing.keys.includes(item.routeKey)) existing.keys.push(item.routeKey);
+          } else {
+            routeTasks.push({
+              url: item.routeUrl,
+              keys: [entry.entity, item.routeKey],
+              lineHint: entry.line || item.lineHint,
             });
           }
-        } catch {
-          // ignore unreachable optional GeoJSON
+        }
+        if (item.legUrl) {
+          legTasks.push({ url: item.legUrl, entityId: entry.entity });
         }
       }
-      this._liveVehicles = vehicles;
     }
 
-    if (routeUrls.size > 0) {
-      const geos: GtfsRouteGeo[] = [];
-      for (const [url, lineHint] of routeUrls.entries()) {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          const json = (await res.json()) as {
-            features?: Array<{
-              geometry?: { type?: string; coordinates?: unknown };
-              properties?: Record<string, unknown>;
-            }>;
-          };
-          const coords: Array<[number, number]> = [];
-          const stops: GtfsStopPoint[] = [];
-          let detectedLine = lineHint;
-          for (const f of json.features ?? []) {
-            const p = f.properties ?? {};
-            if (!detectedLine) {
-              detectedLine = cleanAttrStr(p.route_short_name ?? p.route_id ?? p.line);
-            }
-            if (f.geometry?.type === 'LineString' && Array.isArray(f.geometry.coordinates)) {
-              for (const pt of f.geometry.coordinates as number[][]) {
-                if (Array.isArray(pt) && pt.length >= 2) {
-                  coords.push([Number(pt[1]), Number(pt[0])]);
-                }
-              }
-            } else if (f.geometry?.type === 'Point' && Array.isArray(f.geometry.coordinates)) {
-              const [lon, lat] = f.geometry.coordinates as number[];
-              const name = cleanAttrStr(p.stop_name ?? p.name ?? p.title);
-              if (name && Number.isFinite(lat) && Number.isFinite(lon)) {
-                stops.push({
-                  name,
-                  lat,
-                  lon,
-                  sequence: typeof p.stop_sequence === 'number' ? p.stop_sequence : undefined,
-                });
-              }
-            }
+    // 1. Live vehicle positions (30s refresh)
+    if (posTasks.size > 0) {
+      const allVehicles: GtfsParsedVehicle[] = [];
+      const seenVeh = new Set<string>();
+      await Promise.all(
+        Array.from(posTasks.entries()).map(async ([url, lineHint]) => {
+          const gj = await fetchGtfsJsonShared(url, force ? 5000 : 25000);
+          if (!gj) return;
+          for (const v of parsePositionsGeoJson(gj, lineHint)) {
+            const vk = `${v.line}|${v.id}|${v.tripId ?? ''}`;
+            if (seenVeh.has(vk)) continue;
+            seenVeh.add(vk);
+            allVehicles.push(v);
           }
-          if (coords.length > 0 || stops.length > 0) {
-            geos.push({ line: detectedLine, coords, stops });
+        }),
+      );
+      this._liveVehicles = allVehicles;
+    } else if (this._liveVehicles.length > 0) {
+      this._liveVehicles = [];
+    }
+
+    // 2. Route shapes & stops (30m refresh unless forced)
+    const now = Date.now();
+    if (routeTasks.length > 0 && (force || now - this._lastRouteFetchAt > 30 * 60000 || this._routeMap.size === 0)) {
+      this._lastRouteFetchAt = now;
+      const nextRouteMap = new Map<string, GtfsParsedRoute>();
+      await Promise.all(
+        routeTasks.map(async (task) => {
+          const gj = await fetchGtfsJsonShared(task.url, force ? 10000 : 30 * 60000);
+          if (!gj) return;
+          const parsed = parseRouteGeoJson(gj, task.keys[1] || task.keys[0], task.url, task.lineHint);
+          if (!parsed) return;
+          for (const k of task.keys) {
+            if (k) nextRouteMap.set(k, parsed);
           }
-        } catch {
-          // ignore unreachable optional GeoJSON
-        }
+          if (parsed.line && !nextRouteMap.has(parsed.line)) {
+            nextRouteMap.set(parsed.line, parsed);
+          }
+        }),
+      );
+      if (nextRouteMap.size > 0 || this._routeMap.size > 0) {
+        this._routeMap = nextRouteMap;
       }
-      this._routeGeos = geos;
+    }
+
+    // 3. Per-run leg stop timings (when gtfs2 provides leg_geojson_file)
+    if (legTasks.length > 0) {
+      const nextLegMap = new Map<string, GtfsParsedLeg>();
+      await Promise.all(
+        legTasks.map(async (task) => {
+          const gj = await fetchGtfsJsonShared(task.url, force ? 5000 : 25000);
+          const parsed = gj ? parseLegGeoJson(gj) : null;
+          if (parsed) nextLegMap.set(task.entityId, parsed);
+        }),
+      );
+      this._legMap = nextLegMap;
     }
   }
 
@@ -677,10 +654,10 @@ export class M3eTransitCard extends LitElement {
       return attrs.next_departures_lines
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
         .map((row) => {
-          const schedIso = cleanAttrStr(
+          const schedIso = cleanGtfsStr(
             row.departure_datetime ?? row.scheduled_time ?? row.departure_time ?? row.departure,
           );
-          const rtIso = cleanAttrStr(row.departure_realtime_datetime ?? row.departure_realtime);
+          const rtIso = cleanGtfsStr(row.departure_realtime_datetime ?? row.departure_realtime);
           const hasDelayNum =
             typeof row.delay_realtime === 'number' && Number.isFinite(row.delay_realtime);
           const hasRt = Boolean(rtIso || hasDelayNum || row.real_time || row.is_realtime);
@@ -700,22 +677,28 @@ export class M3eTransitCard extends LitElement {
             }
           }
 
+          const dirStr =
+            row.direction_id !== undefined && row.direction_id !== null
+              ? cleanGtfsStr(row.direction_id)
+              : '';
+          const rLine = cleanGtfsStr(row.route_short_name ?? row.route ?? row.route_id) || fallbackLine;
+
           return {
             ...(row as GtfsDepartureRaw),
-            trip_id: cleanAttrStr(row.trip_id) || undefined,
+            trip_id: cleanGtfsStr(row.trip_id) || undefined,
             vehicle_label:
-              cleanAttrStr(
+              cleanGtfsStr(
                 row.vehicle_label ?? row.vehicle_id ?? row.vehicle ?? row.bus_id ?? row.matricola,
               ) || undefined,
-            route_short_name:
-              cleanAttrStr(row.route_short_name ?? row.route ?? row.route_id) || fallbackLine,
+            route_short_name: rLine,
+            route_id: dirStr !== '' ? `${rLine}:${dirStr}` : cleanGtfsStr(row.route_id) || undefined,
             departure_time: rtIso || schedIso,
             departure_realtime: rtIso || undefined,
             scheduled_time: schedIso,
             arrival_time:
-              cleanAttrStr(row.arrival_realtime ?? row.arrival_time ?? row.arrival) || undefined,
-            origin_stop: cleanAttrStr(row.stop_name ?? row.origin_stop ?? attrs.origin_station_stop_name),
-            headsign: cleanAttrStr(row.headsign ?? row.trip_headsign ?? row.destination),
+              cleanGtfsStr(row.arrival_realtime ?? row.arrival_time ?? row.arrival) || undefined,
+            origin_stop: cleanGtfsStr(row.stop_name ?? row.origin_stop ?? attrs.origin_station_stop_name),
+            headsign: cleanGtfsStr(row.headsign ?? row.trip_headsign ?? row.destination),
             delay_realtime: delaySec,
             real_time: hasRt,
             origin_lat: stopLat,
@@ -735,14 +718,16 @@ export class M3eTransitCard extends LitElement {
             : null) as unknown[] | null;
 
     if (candidateArray) {
-      const originName = cleanAttrStr(
+      const originName = cleanGtfsStr(
         attrs.origin_station_stop_name ?? attrs.origin_stop_name ?? attrs.stop_name,
       );
-      const destName = cleanAttrStr(
+      const destName = cleanGtfsStr(
         attrs.destination_station_stop_name ?? attrs.destination_stop_name,
       );
-      const tripHeadsign = cleanAttrStr(attrs.trip_trip_headsign ?? attrs.trip_headsign ?? attrs.headsign);
-      // Prefer destination_station_stop_name when distinct from origin (fixes ATAC loop headsign bug!)
+      const tripHeadsign = cleanGtfsStr(
+        attrs.trip_trip_headsign ?? attrs.trip_headsign ?? attrs.headsign,
+      );
+      // Prefer destination_station_stop_name when distinct from origin (fixes ATAC loop headsign bug)
       const resolvedDest =
         destName && normalizePlaceName(destName) !== normalizePlaceName(originName)
           ? destName
@@ -762,11 +747,25 @@ export class M3eTransitCard extends LitElement {
           ? destSeq - origSeq
           : undefined;
 
-      const rtArray = Array.isArray(attrs.next_departures_realtime)
-        ? (attrs.next_departures_realtime as unknown[])
-        : [];
+      // If candidateArray contains rich objects already, return them directly
+      if (typeof candidateArray[0] === 'object' && candidateArray[0] !== null) {
+        return candidateArray.filter((x): x is GtfsDepartureRaw => Boolean(x && typeof x === 'object'));
+      }
+
+      // Check GTFS-RT freshness (ignore stale RT older than 45 min, matching gtfs2-live-card)
+      const rtUpdatedMs = parseTimestampMs(cleanGtfsStr(attrs.gtfs_rt_updated_at), this._nowMs);
+      const rtStale = rtUpdatedMs !== null && this._nowMs - rtUpdatedMs > 45 * 60000;
+
+      const rtArray = rtStale
+        ? []
+        : Array.isArray(attrs.next_departures_realtime)
+          ? (attrs.next_departures_realtime as unknown[])
+          : [];
       const delayArray = Array.isArray(attrs.next_delays_realtime)
         ? (attrs.next_delays_realtime as unknown[])
+        : [];
+      const rtTripArray = Array.isArray(attrs.next_departures_realtime_trips)
+        ? (attrs.next_departures_realtime_trips as unknown[])
         : [];
       const arrArray = Array.isArray(attrs.next_departures_destination_arrival_times)
         ? (attrs.next_departures_destination_arrival_times as unknown[])
@@ -782,93 +781,220 @@ export class M3eTransitCard extends LitElement {
         : [];
 
       const routeLine =
-        cleanAttrStr(attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id) ||
+        cleanGtfsStr(attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id) ||
         fallbackLine;
-      const routeColor = cleanAttrStr(attrs.route_route_color ?? attrs.route_color) || undefined;
+      const routeColor = cleanGtfsStr(attrs.route_route_color ?? attrs.route_color) || undefined;
       const routeTextColor =
-        cleanAttrStr(attrs.route_route_text_color ?? attrs.route_text_color) || undefined;
+        cleanGtfsStr(attrs.route_route_text_color ?? attrs.route_text_color) || undefined;
       const routeType = (attrs.route_route_type ?? attrs.route_type ?? attrs.route_type_name) as
         | number
         | string
         | undefined;
 
-      return candidateArray
-        .map((item, idx): GtfsDepartureRaw | null => {
-          if (typeof item === 'string') {
-            const schedStr = item;
-            const rtStr = cleanAttrStr(rtArray[idx]);
-            const rawDelay = delayArray[idx];
-            const hasDelayNum = typeof rawDelay === 'number' && Number.isFinite(rawDelay);
-            const hasRt = Boolean(rtStr || hasDelayNum);
+      interface TheoSlot {
+        schedStr: string;
+        schedMs: number;
+        arrStr: string;
+        durationMin?: number;
+        tripId: string;
+        itemLine: string;
+        itemHeadsign: string;
+      }
 
-            let delaySec: number | undefined;
-            if (hasDelayNum) {
-              delaySec = rawDelay as number;
-            } else if (rtStr) {
-              const rMs = parseTimestampMs(rtStr, this._nowMs);
-              const sMs = parseTimestampMs(schedStr, this._nowMs);
-              if (rMs !== null && sMs !== null) {
-                delaySec = Math.round((rMs - sMs) / 1000);
-              }
-            }
+      const theoAll: TheoSlot[] = [];
+      candidateArray.forEach((item, idx) => {
+        if (typeof item !== 'string') return;
+        const schedMs = parseTimestampMs(item, this._nowMs);
+        if (schedMs === null) return;
 
-            // Parse line from "2026-12-03T14:08:00+00:00 (447)" if present
-            let itemLine = routeLine;
-            const rawLineStr = cleanAttrStr(lineArray[idx]);
-            const lineMatch = rawLineStr.match(/\(([^)]+)\)\s*$/);
-            if (lineMatch && lineMatch[1]) itemLine = lineMatch[1].trim();
+        let itemLine = routeLine;
+        const rawLineStr = cleanGtfsStr(lineArray[idx]);
+        const lineMatch = rawLineStr.match(/\(([^/()]+)(?:\/[^)]*)?\)\s*$/);
+        if (lineMatch && lineMatch[1] && lineMatch[1].trim().toLowerCase() !== 'none') {
+          itemLine = lineMatch[1].trim();
+        }
 
-            // Parse headsign from "2026-12-03T14:08:00+00:00 (REBIBBIA (MB))" if destName is missing/equal
-            let itemHeadsign = resolvedDest;
-            if (!destName || normalizePlaceName(destName) === normalizePlaceName(originName)) {
-              const rawHs = cleanAttrStr(headsignArray[idx]);
-              const hsMatch = rawHs.match(/\((.+)\)\s*$/);
-              if (hsMatch && hsMatch[1] && normalizePlaceName(hsMatch[1]) !== normalizePlaceName(originName)) {
-                itemHeadsign = hsMatch[1].trim();
-              }
-            }
-
-            const arrStr = cleanAttrStr(arrArray[idx]) || (idx === 0 ? cleanAttrStr(attrs.arrival) : '');
-            const depMs = parseTimestampMs(rtStr || schedStr, this._nowMs);
-            const arrMs = parseTimestampMs(arrStr, this._nowMs);
-            const durationMin =
-              depMs !== null && arrMs !== null && arrMs > depMs
-                ? Math.round((arrMs - depMs) / 60000)
-                : undefined;
-
-            const tripId = cleanAttrStr(tripArray[idx]) || (idx === 0 ? cleanAttrStr(attrs.trip_trip_id) : '');
-
-            return {
-              trip_id: tripId || undefined,
-              route_short_name: itemLine,
-              route_color: routeColor,
-              route_text_color: routeTextColor,
-              route_type: routeType,
-              origin_stop: originName,
-              headsign: itemHeadsign,
-              departure_time: rtStr || schedStr,
-              departure_realtime: rtStr || undefined,
-              scheduled_time: schedStr,
-              arrival_time: arrStr || undefined,
-              duration_min: durationMin,
-              delay_realtime: delaySec,
-              real_time: hasRt,
-              stops_count: stopsCount,
-              origin_lat: originLat,
-              origin_lon: originLon,
-              dest_lat: destLat,
-              dest_lon: destLon,
-            };
+        let itemHeadsign = resolvedDest;
+        if (!destName || normalizePlaceName(destName) === normalizePlaceName(originName)) {
+          const rawHs = cleanGtfsStr(headsignArray[idx]);
+          const hsMatch = rawHs.match(/\((.+)\)\s*$/);
+          if (hsMatch && hsMatch[1] && normalizePlaceName(hsMatch[1]) !== normalizePlaceName(originName)) {
+            itemHeadsign = hsMatch[1].trim();
           }
-          if (item && typeof item === 'object') {
-            return item as GtfsDepartureRaw;
+        }
+
+        const arrStr = cleanGtfsStr(arrArray[idx]) || (idx === 0 ? cleanGtfsStr(attrs.arrival) : '');
+        const arrMs = parseTimestampMs(arrStr, this._nowMs);
+        const durationMin =
+          arrMs !== null && arrMs > schedMs ? Math.round((arrMs - schedMs) / 60000) : undefined;
+        const tripId =
+          cleanGtfsStr(tripArray[idx]) || (idx === 0 ? cleanGtfsStr(attrs.trip_trip_id) : '');
+
+        theoAll.push({
+          schedStr: item,
+          schedMs,
+          arrStr,
+          durationMin,
+          tripId,
+          itemLine,
+          itemHeadsign,
+        });
+      });
+
+      const results: GtfsDepartureRaw[] = [];
+      const usedTheo = new Set<number>();
+      const byTripId =
+        rtTripArray.length === rtArray.length && theoAll.some((t) => Boolean(t.tripId));
+
+      // Match each realtime entry to its theoretical slot by trip_id or nearest time (<= 10 min)
+      rtArray.forEach((rawRt, i) => {
+        const rtStr = cleanGtfsStr(rawRt);
+        const rtMs = parseTimestampMs(rtStr, this._nowMs);
+        if (rtMs === null) return;
+        const tid = byTripId ? cleanGtfsStr(rtTripArray[i]) : '';
+
+        let best = -1;
+        let bestDiff = Infinity;
+        theoAll.forEach((slot, j) => {
+          if (usedTheo.has(j) || (byTripId && slot.tripId !== tid)) return;
+          const d = Math.abs(slot.schedMs - rtMs);
+          if (d < bestDiff) {
+            bestDiff = d;
+            best = j;
           }
-          return null;
-        })
-        .filter((x): x is GtfsDepartureRaw => x !== null);
+        });
+        if (best >= 0 && !byTripId && bestDiff > 10 * 60000) {
+          best = -1;
+        }
+
+        const matched = best >= 0 ? theoAll[best] : undefined;
+        if (best >= 0) usedTheo.add(best);
+
+        const rawDelay =
+          typeof delayArray[i] === 'number' && Number.isFinite(delayArray[i]) && delayArray[i] !== 0
+            ? (delayArray[i] as number)
+            : undefined;
+        const delaySec = matched
+          ? Math.round((rtMs - matched.schedMs) / 1000)
+          : rawDelay ?? 0;
+
+        results.push({
+          trip_id: matched?.tripId || tid || undefined,
+          route_short_name: matched?.itemLine || routeLine,
+          route_color: routeColor,
+          route_text_color: routeTextColor,
+          route_type: routeType,
+          origin_stop: originName,
+          headsign: matched?.itemHeadsign || resolvedDest,
+          departure_time: rtStr,
+          departure_realtime: rtStr,
+          scheduled_time: matched?.schedStr || undefined,
+          arrival_time: matched?.arrStr || undefined,
+          duration_min: matched?.durationMin,
+          delay_realtime: delaySec,
+          real_time: true,
+          stops_count: stopsCount,
+          origin_lat: originLat,
+          origin_lon: originLon,
+          dest_lat: destLat,
+          dest_lon: destLon,
+        });
+      });
+
+      // Add remaining unmatched scheduled departures
+      theoAll.forEach((slot, j) => {
+        if (usedTheo.has(j)) return;
+        results.push({
+          trip_id: slot.tripId || undefined,
+          route_short_name: slot.itemLine,
+          route_color: routeColor,
+          route_text_color: routeTextColor,
+          route_type: routeType,
+          origin_stop: originName,
+          headsign: slot.itemHeadsign,
+          departure_time: slot.schedStr,
+          scheduled_time: slot.schedStr,
+          arrival_time: slot.arrStr || undefined,
+          duration_min: slot.durationMin,
+          real_time: false,
+          stops_count: stopsCount,
+          origin_lat: originLat,
+          origin_lon: originLon,
+          dest_lat: destLat,
+          dest_lon: destLon,
+        });
+      });
+
+      return results;
     }
 
     return [];
+  }
+
+  private _findRouteFor(entityId: string, line: string, routeKey?: string): GtfsParsedRoute | undefined {
+    if (routeKey && this._routeMap.has(routeKey)) return this._routeMap.get(routeKey);
+    if (this._routeMap.has(entityId)) return this._routeMap.get(entityId);
+    if (line && this._routeMap.has(line)) return this._routeMap.get(line);
+    return undefined;
+  }
+
+  private _buildStopListForDeparture(
+    entityId: string,
+    attrs: Record<string, unknown>,
+    depLine: string,
+    routeKey: string | undefined,
+    tripId: string | undefined,
+    depMs: number | null,
+    originLabel: string,
+    headsignLabel: string,
+    departClock: string,
+    arrClock: string | undefined,
+    originLat: number | undefined,
+    originLon: number | undefined,
+    destLat: number | undefined,
+    destLon: number | undefined,
+  ): GtfsStopPoint[] {
+    const route = this._findRouteFor(entityId, depLine, routeKey);
+    const sliced = sliceRouteStops(route, attrs);
+    if (sliced.length > 0) {
+      const legDoc = this._legMap.get(entityId);
+      const legTrip = tripId && legDoc ? legDoc.trips[tripId] : undefined;
+      const firstSec = sliced[0].timeSec;
+      return sliced.map((st, i) => {
+        let time: string | undefined;
+        if (legTrip?.stops) {
+          const legStop = legTrip.stops[st.id];
+          if (legStop) {
+            time = formatClock(legStop.expected || legStop.scheduled) || undefined;
+          }
+        }
+        if (!time && depMs !== null && firstSec !== null && st.timeSec !== null) {
+          const offsetSec = st.timeSec - firstSec;
+          if (offsetSec >= 0) {
+            const d = new Date(depMs + offsetSec * 1000);
+            time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          }
+        }
+        if (!time && i === 0) time = departClock || undefined;
+        if (!time && i === sliced.length - 1) time = arrClock || undefined;
+        return {
+          name: st.name,
+          lat: st.lat,
+          lon: st.lon,
+          time,
+          sequence: st.seq,
+        };
+      });
+    }
+
+    return [
+      ...(originLabel
+        ? [{ name: originLabel, time: departClock, lat: originLat, lon: originLon }]
+        : []),
+      ...(headsignLabel && normalizePlaceName(headsignLabel) !== normalizePlaceName(originLabel)
+        ? [{ name: headsignLabel, time: arrClock, lat: destLat, lon: destLon }]
+        : []),
+    ];
   }
 
   private _collectData(): {
@@ -892,7 +1018,7 @@ export class M3eTransitCard extends LitElement {
     }
 
     // Index live vehicles by trip_id for instant matricola enrichment
-    const vehicleByTrip = new Map<string, GtfsVehicleFeature>();
+    const vehicleByTrip = new Map<string, GtfsParsedVehicle>();
     for (const v of this._liveVehicles) {
       if (v.tripId) vehicleByTrip.set(v.tripId, v);
     }
@@ -905,16 +1031,18 @@ export class M3eTransitCard extends LitElement {
       const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
       const rawLine =
         entry.line ||
-        cleanAttrStr(attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id) ||
+        cleanGtfsStr(attrs.route_route_short_name ?? attrs.route_short_name ?? attrs.route_route_id) ||
         cached?.line ||
-        cleanAttrStr(attrs.friendly_name).slice(0, 6) ||
+        cleanGtfsStr(attrs.friendly_name).slice(0, 6) ||
         '?';
+      const dirStr = cleanGtfsStr(attrs.trip_direction_id ?? attrs.direction_id);
+      const entryRouteKey = rawLine && dirStr !== '' ? `${rawLine}:${dirStr}` : entry.entity;
 
       const { bg, fg } = this._resolveLineColor(
         rawLine,
         entry.color,
-        cleanAttrStr(attrs.route_route_color ?? attrs.route_color),
-        cleanAttrStr(attrs.route_route_text_color ?? attrs.route_text_color),
+        cleanGtfsStr(attrs.route_route_color ?? attrs.route_color),
+        cleanGtfsStr(attrs.route_route_text_color ?? attrs.route_text_color),
       );
 
       const modeIcon = getModeIcon(
@@ -922,7 +1050,7 @@ export class M3eTransitCard extends LitElement {
           | number
           | string
           | undefined,
-        cleanAttrStr(attrs.icon) || cached?.modeIcon,
+        cleanGtfsStr(attrs.icon) || cached?.modeIcon,
       );
 
       if (!isUnavailable) {
@@ -930,10 +1058,10 @@ export class M3eTransitCard extends LitElement {
       }
 
       const stopName =
-        cleanAttrStr(attrs.origin_station_stop_name ?? attrs.origin_stop_name ?? attrs.stop_name) ||
+        cleanGtfsStr(attrs.origin_station_stop_name ?? attrs.origin_stop_name ?? attrs.stop_name) ||
         undefined;
       const destName =
-        cleanAttrStr(attrs.destination_station_stop_name ?? attrs.destination_stop_name) ||
+        cleanGtfsStr(attrs.destination_station_stop_name ?? attrs.destination_stop_name) ||
         undefined;
       if (!defaultTitle && stopName) defaultTitle = this._resolvePlaceAlias(stopName);
 
@@ -944,8 +1072,8 @@ export class M3eTransitCard extends LitElement {
         for (const al of rawAlerts) {
           const text =
             typeof al === 'string'
-              ? cleanAttrStr(al)
-              : cleanAttrStr(
+              ? cleanGtfsStr(al)
+              : cleanGtfsStr(
                   (al as { text?: string; header_text?: string })?.text ||
                     (al as { text?: string; header_text?: string })?.header_text,
                 );
@@ -956,7 +1084,7 @@ export class M3eTransitCard extends LitElement {
         }
       }
       for (const k of ['origin_stop_alert', 'destination_stop_alert', 'alert']) {
-        const t = cleanAttrStr(attrs[k]);
+        const t = cleanGtfsStr(attrs[k]);
         if (t) {
           if (!lineAlertText) lineAlertText = t;
           alertSet.add(`${rawLine}: ${t}`);
@@ -967,7 +1095,7 @@ export class M3eTransitCard extends LitElement {
 
       let restingLabel: string | undefined;
       if (!isUnavailable && listToParse.length === 0) {
-        const d = attrs.resumes_in_days;
+        const d = attrs.resumes_in_days ?? attrs.next_service_in_days;
         if (d === 1) restingLabel = this._isItalian() ? 'Domani' : 'Tomorrow';
         else if (typeof d === 'number' && d > 1) {
           restingLabel = this._isItalian() ? `Tra ${d}g` : `In ${d}d`;
@@ -976,10 +1104,7 @@ export class M3eTransitCard extends LitElement {
         }
       }
 
-      const isMultiLineStopSensor =
-        Array.isArray(attrs.next_departures_lines) &&
-        attrs.next_departures_lines.length > 0 &&
-        typeof attrs.next_departures_lines[0] === 'object';
+      const isMultiLineStopSensor = isGtfsLocalStopSensor(entry.entity, ent);
 
       const originLat = toFiniteCoord(attrs.origin_station_stop_lat ?? attrs.latitude);
       const originLon = toFiniteCoord(attrs.origin_station_stop_lon ?? attrs.longitude);
@@ -988,15 +1113,20 @@ export class M3eTransitCard extends LitElement {
 
       const origSeq = Number(attrs.origin_stop_sequence);
       const destSeq = Number(attrs.destination_stop_sequence);
+      const routeGeoForEntry = this._findRouteFor(entry.entity, rawLine, entryRouteKey);
+      const slicedEntryStops = sliceRouteStops(routeGeoForEntry, attrs);
       const stopsCount =
-        Number.isFinite(origSeq) && Number.isFinite(destSeq) && destSeq > origSeq
-          ? destSeq - origSeq
-          : undefined;
+        slicedEntryStops.length > 1
+          ? slicedEntryStops.length - 1
+          : Number.isFinite(origSeq) && Number.isFinite(destSeq) && destSeq > origSeq
+            ? destSeq - origSeq
+            : undefined;
 
       if (!isMultiLineStopSensor) {
         seenChipLines.add(rawLine);
         lineMetas.push({
           entityId: entry.entity,
+          routeKey: entryRouteKey,
           line: rawLine,
           bg,
           fg,
@@ -1012,8 +1142,8 @@ export class M3eTransitCard extends LitElement {
           destLat,
           destLon,
           stopsCount,
-          positionsUrl: entry.positions_url || cleanAttrStr(attrs.positions_url) || undefined,
-          routeUrl: entry.route_url || cleanAttrStr(attrs.route_url) || undefined,
+          positionsUrl: entry.positions_url || cleanGtfsStr(attrs.positions_url) || undefined,
+          routeUrl: entry.route_url || cleanGtfsStr(attrs.route_url) || undefined,
         });
       }
 
@@ -1023,7 +1153,9 @@ export class M3eTransitCard extends LitElement {
         if (raw.no_boarding) return;
 
         const depLine =
-          cleanAttrStr(raw.route_short_name ?? raw.route ?? raw.route_id) || rawLine;
+          cleanGtfsStr(raw.route_short_name ?? raw.route ?? raw.route_id) || rawLine;
+        const depRouteKey =
+          raw.route_id && raw.route_id.includes(':') ? raw.route_id : entryRouteKey;
         const { bg: depBg, fg: depFg } = this._resolveLineColor(
           depLine,
           entry.color,
@@ -1032,13 +1164,18 @@ export class M3eTransitCard extends LitElement {
         );
         const depModeIcon = getModeIcon(
           raw.route_type ?? (attrs.route_route_type as number | string | undefined),
-          raw.icon ?? cleanAttrStr(attrs.icon),
+          raw.icon ?? cleanGtfsStr(attrs.icon),
         );
 
         if (isMultiLineStopSensor && !seenChipLines.has(depLine)) {
           seenChipLines.add(depLine);
+          const lsRoute = this._findRouteFor(entry.entity, depLine, depRouteKey);
+          const lsStops = sliceRouteStops(lsRoute, {
+            origin_station_stop_name: raw.origin_stop || raw.stop_name || stopName,
+          });
           lineMetas.push({
             entityId: entry.entity,
+            routeKey: depRouteKey,
             line: depLine,
             bg: depBg,
             fg: depFg,
@@ -1052,8 +1189,9 @@ export class M3eTransitCard extends LitElement {
             originLon: raw.origin_lon ?? originLon,
             destLat: raw.dest_lat ?? destLat,
             destLon: raw.dest_lon ?? destLon,
-            positionsUrl: entry.positions_url || cleanAttrStr(attrs.positions_url) || undefined,
-            routeUrl: entry.route_url || cleanAttrStr(attrs.route_url) || undefined,
+            stopsCount: lsStops.length > 1 ? lsStops.length - 1 : undefined,
+            positionsUrl: entry.positions_url || cleanGtfsStr(attrs.positions_url) || undefined,
+            routeUrl: entry.route_url || cleanGtfsStr(attrs.route_url) || undefined,
           });
         }
 
@@ -1102,8 +1240,8 @@ export class M3eTransitCard extends LitElement {
         const firstRawAlert = raw.alerts?.[0];
         const depAlert =
           typeof firstRawAlert === 'string'
-            ? cleanAttrStr(firstRawAlert)
-            : cleanAttrStr(firstRawAlert?.text || firstRawAlert?.header_text);
+            ? cleanGtfsStr(firstRawAlert)
+            : cleanGtfsStr(firstRawAlert?.text || firstRawAlert?.header_text);
         if (depAlert) alertSet.add(`${depLine}: ${depAlert}`);
 
         const departClock = formatClock(depRawStr);
@@ -1126,7 +1264,7 @@ export class M3eTransitCard extends LitElement {
 
         const liveVeh = raw.trip_id ? vehicleByTrip.get(raw.trip_id) : undefined;
         const vehicleLabel =
-          cleanAttrStr(
+          cleanGtfsStr(
             liveVeh?.label ??
               raw.vehicle_label ??
               raw.vehicle_id ??
@@ -1135,36 +1273,25 @@ export class M3eTransitCard extends LitElement {
               raw.matricola,
           ) || undefined;
 
-        // Build stops list from raw.stops, route GeoJSON, or origin → destination
-        const routeGeo = this._routeGeos.find((g) => g.line === depLine);
-        const stops: GtfsStopPoint[] =
+        const stops =
           Array.isArray(raw.stops) && raw.stops.length > 0
             ? raw.stops
-            : routeGeo && routeGeo.stops.length > 0
-              ? routeGeo.stops
-              : [
-                  ...(originLabel
-                    ? [
-                        {
-                          name: originLabel,
-                          time: departClock,
-                          lat: raw.origin_lat ?? originLat,
-                          lon: raw.origin_lon ?? originLon,
-                        },
-                      ]
-                    : []),
-                  ...(headsignLabel &&
-                  normalizePlaceName(headsignLabel) !== normalizePlaceName(originLabel)
-                    ? [
-                        {
-                          name: headsignLabel,
-                          time: arrClock,
-                          lat: raw.dest_lat ?? destLat,
-                          lon: raw.dest_lon ?? destLon,
-                        },
-                      ]
-                    : []),
-                ];
+            : this._buildStopListForDeparture(
+                entry.entity,
+                attrs,
+                depLine,
+                depRouteKey,
+                raw.trip_id,
+                depMs,
+                originLabel,
+                headsignLabel,
+                departClock,
+                arrClock,
+                raw.origin_lat ?? originLat,
+                raw.origin_lon ?? originLon,
+                raw.dest_lat ?? destLat,
+                raw.dest_lon ?? destLon,
+              );
 
         departures.push({
           id: `${entry.entity}-${depLine}-${idx}-${departClock || minutes}`,
@@ -1189,7 +1316,7 @@ export class M3eTransitCard extends LitElement {
           alertText: depAlert || undefined,
           isRealtime,
           occupancyLevel: parseOccupancy(raw.occupancy_status),
-          stopsCount: raw.stops_count ?? stopsCount,
+          stopsCount: stops.length > 1 ? stops.length - 1 : (raw.stops_count ?? stopsCount),
           originLat: raw.origin_lat ?? originLat,
           originLon: raw.origin_lon ?? originLon,
           destLat: raw.dest_lat ?? destLat,
@@ -1200,7 +1327,7 @@ export class M3eTransitCard extends LitElement {
     }
 
     departures.sort((a, b) => a.minutes - b.minutes);
-    const journeys = this._buildJourneys(departures);
+    const journeys = this._buildJourneys(departures, lineMetas);
 
     return {
       lineMetas,
@@ -1212,20 +1339,30 @@ export class M3eTransitCard extends LitElement {
     };
   }
 
-  private _buildJourneys(departures: NormalizedDeparture[]): NormalizedJourney[] {
+  private _buildJourneys(
+    departures: NormalizedDeparture[],
+    lineMetas: TransitLineMeta[],
+  ): NormalizedJourney[] {
     const journeys: NormalizedJourney[] = [];
     const configuredTrips = this._config?.trips ?? [];
     const maxWait = this._config?.max_transfer_wait ?? 120;
+    const it = this._isItalian();
 
     if (!configuredTrips.length) {
       departures
         .filter((d) => d.minutes >= 0 && d.statusKind !== 'cancelled')
         .forEach((d) => {
-          const fromLabel = d.origin || (this._isItalian() ? 'Fermata' : 'Origin');
+          const fromLabel = d.origin || (it ? 'Fermata' : 'Origin');
           const sameEndpoint =
             normalizePlaceName(fromLabel) === normalizePlaceName(d.headsign);
+          const midStop =
+            sameEndpoint && d.stops.length > 4
+              ? d.stops[Math.floor(d.stops.length / 2)]?.name
+              : undefined;
           const toLabel = sameEndpoint
-            ? `${d.headsign} (${this._isItalian() ? 'Capolinea' : 'Terminus'})`
+            ? midStop
+              ? `${d.headsign} (via ${midStop})`
+              : `${d.headsign} (${it ? 'Circolare' : 'Loop'})`
             : d.headsign;
           journeys.push({
             id: `direct-${d.id}`,
@@ -1264,126 +1401,196 @@ export class M3eTransitCard extends LitElement {
       return journeys;
     }
 
-    for (const rawTrip of configuredTrips) {
-      const trip: M3ETransitTripConfig = Array.isArray(rawTrip)
-        ? { from: rawTrip[0], to: rawTrip[1] }
-        : rawTrip;
+    // Build rides from all configured sensors' sliced stops for planTrips
+    const placeOf = placeResolver(this._config?.places);
+    const rides: TripRide[] = [];
+    const seenRideEntities = new Set<string>();
 
-      const normFrom = normalizePlaceName(this._resolvePlaceAlias(trip.from));
-      const normTo = normalizePlaceName(this._resolvePlaceAlias(trip.to));
+    for (const meta of lineMetas) {
+      if (seenRideEntities.has(meta.entityId)) continue;
+      seenRideEntities.add(meta.entityId);
+      const ent = this.hass?.states[meta.entityId];
+      const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
+      const route = this._findRouteFor(meta.entityId, meta.line, meta.routeKey);
+      const sliced = sliceRouteStops(route, attrs);
 
-      const firstLegs = departures.filter(
-        (d) =>
-          d.minutes >= 0 &&
-          d.statusKind !== 'cancelled' &&
-          (!normFrom || normalizePlaceName(d.origin).includes(normFrom) || normFrom.includes(normalizePlaceName(d.origin))),
+      if (sliced.length >= 2) {
+        rides.push({
+          entity: meta.entityId,
+          stops: sliced.map((st) => ({
+            name: st.name,
+            key: placeOf(st.name).key,
+            board: !st.noBoard,
+            alight: !st.noAlight,
+          })),
+        });
+      } else if (meta.stopName && meta.destName) {
+        rides.push({
+          entity: meta.entityId,
+          stops: [
+            { name: meta.stopName, key: placeOf(meta.stopName).key, board: true, alight: true },
+            { name: meta.destName, key: placeOf(meta.destName).key, board: true, alight: true },
+          ],
+        });
+      }
+    }
+
+    const plannedWays = planTrips(
+      configuredTrips,
+      rides,
+      placeOf,
+      this._config?.max_changes ?? 3,
+    );
+
+    const sliceLegStops = (
+      stops: GtfsStopPoint[],
+      fromName: string,
+      toName: string,
+    ): GtfsStopPoint[] => {
+      if (stops.length < 2) return stops;
+      const fk = placeKey(fromName);
+      const tk = placeKey(toName);
+      const fi = stops.findIndex((s) => placeKey(s.name) === fk);
+      const start = fi >= 0 ? fi : 0;
+      const ti = stops.findIndex((s, i) => i > start && placeKey(s.name) === tk);
+      const end = ti > start ? ti : stops.length - 1;
+      return stops.slice(start, end + 1);
+    };
+
+    for (const way of plannedWays) {
+      if (!way.legs.length) continue;
+      const leg0 = way.legs[0];
+      const leg0Deps = departures.filter(
+        (d) => d.entityId === leg0.entity && d.minutes >= 0 && d.statusKind !== 'cancelled',
       );
 
-      for (const leg1 of firstLegs) {
-        const leg1Dest = normalizePlaceName(this._resolvePlaceAlias(leg1.headsign));
-        if (leg1Dest === normTo || leg1Dest.includes(normTo) || normTo.includes(leg1Dest)) {
-          journeys.push({
-            id: `trip-direct-${leg1.id}`,
-            name: trip.name || trip.to,
-            from: trip.from,
-            to: trip.to,
-            legs: [
-              {
-                line: leg1.line,
-                lineBg: leg1.lineBg,
-                lineFg: leg1.lineFg,
-                modeIcon: leg1.modeIcon,
-                fromStop: trip.from,
-                toStop: trip.to,
-                departClock: leg1.departureClock,
-                scheduledClock: leg1.scheduledClock,
-                arriveClock: leg1.arrivalClock || '',
-                isRealtime: leg1.isRealtime,
-                signedDeltaMin: leg1.signedDeltaMin,
-                vehicleLabel: leg1.vehicleLabel,
-                stopsCount: leg1.stopsCount,
-                stops: leg1.stops,
-              },
-            ],
-            minutesUntilDepart: leg1.minutes,
-            totalDurationMin: leg1.durationMin ?? 0,
-            statusKind:
-              leg1.statusKind === 'not_stopping' || leg1.statusKind === 'cancelled'
-                ? 'scheduled'
-                : leg1.statusKind,
-            deltaMin: leg1.deltaMin,
-            entityId: leg1.entityId,
-          });
-          continue;
-        }
-
-        const leg1ArrivalMin = leg1.minutes + (leg1.durationMin ?? 15);
-        const connecting = departures.find(
-          (d) =>
-            d.entityId !== leg1.entityId &&
-            d.statusKind !== 'cancelled' &&
-            normalizePlaceName(d.origin) === leg1Dest &&
-            (normalizePlaceName(this._resolvePlaceAlias(d.headsign)) === normTo ||
-              normalizePlaceName(this._resolvePlaceAlias(d.headsign)).includes(normTo)) &&
-            d.minutes >= leg1ArrivalMin + 2 &&
-            d.minutes - leg1ArrivalMin <= maxWait,
+      for (const d0 of leg0Deps) {
+        const leg0Stops = sliceLegStops(
+          d0.stops,
+          leg0.getOn || d0.origin,
+          leg0.getOff || d0.headsign,
         );
+        const leg0BoardClock = leg0Stops[0]?.time || d0.departureClock;
+        const leg0ArriveClock = leg0Stops[leg0Stops.length - 1]?.time || d0.arrivalClock || '';
+        const leg0BoardMs = parseTimestampMs(leg0BoardClock, this._nowMs);
+        const leg0BoardMin =
+          leg0BoardMs !== null ? Math.round((leg0BoardMs - this._nowMs) / 60000) : d0.minutes;
+        if (leg0BoardMin < -1) continue;
 
-        if (connecting) {
-          const waitMin = Math.max(0, connecting.minutes - leg1ArrivalMin - 2);
-          const totalDur =
-            (leg1.durationMin ?? 15) + 2 + waitMin + (connecting.durationMin ?? 10);
-          journeys.push({
-            id: `trip-chain-${leg1.id}-${connecting.id}`,
-            name: trip.name || trip.to,
-            from: trip.from,
-            to: trip.to,
-            legs: [
-              {
-                line: leg1.line,
-                lineBg: leg1.lineBg,
-                lineFg: leg1.lineFg,
-                modeIcon: leg1.modeIcon,
-                fromStop: trip.from,
-                toStop: leg1.headsign,
-                departClock: leg1.departureClock,
-                scheduledClock: leg1.scheduledClock,
-                arriveClock: leg1.arrivalClock || '',
-                isRealtime: leg1.isRealtime,
-                signedDeltaMin: leg1.signedDeltaMin,
-                vehicleLabel: leg1.vehicleLabel,
-                stopsCount: leg1.stopsCount,
-                stops: leg1.stops,
-                walkMinAfter: 2,
-                waitMinAfter: waitMin,
-              },
-              {
-                line: connecting.line,
-                lineBg: connecting.lineBg,
-                lineFg: connecting.lineFg,
-                modeIcon: connecting.modeIcon,
-                fromStop: connecting.origin,
-                toStop: trip.to,
-                departClock: connecting.departureClock,
-                scheduledClock: connecting.scheduledClock,
-                arriveClock: connecting.arrivalClock || '',
-                isRealtime: connecting.isRealtime,
-                signedDeltaMin: connecting.signedDeltaMin,
-                vehicleLabel: connecting.vehicleLabel,
-                stopsCount: connecting.stopsCount,
-                stops: connecting.stops,
-              },
-            ],
-            minutesUntilDepart: leg1.minutes,
-            totalDurationMin: totalDur,
-            statusKind:
-              leg1.statusKind === 'not_stopping' || leg1.statusKind === 'cancelled'
-                ? 'scheduled'
-                : leg1.statusKind,
-            deltaMin: leg1.deltaMin,
-            entityId: leg1.entityId,
+        const leg0ArriveMs = parseTimestampMs(leg0ArriveClock, this._nowMs);
+        const leg0DurMin =
+          leg0BoardMs !== null && leg0ArriveMs !== null && leg0ArriveMs > leg0BoardMs
+            ? Math.round((leg0ArriveMs - leg0BoardMs) / 60000)
+            : d0.durationMin ?? Math.max(5, leg0Stops.length * 2);
+
+        const builtLegs: NormalizedJourney['legs'] = [
+          {
+            line: d0.line,
+            lineBg: d0.lineBg,
+            lineFg: d0.lineFg,
+            modeIcon: d0.modeIcon,
+            fromStop: leg0.getOn || d0.origin,
+            toStop: leg0.getOff || d0.headsign,
+            departClock: leg0BoardClock,
+            scheduledClock: d0.scheduledClock,
+            arriveClock: leg0ArriveClock,
+            isRealtime: d0.isRealtime,
+            signedDeltaMin: d0.signedDeltaMin,
+            vehicleLabel: d0.vehicleLabel,
+            stopsCount: leg0Stops.length > 1 ? leg0Stops.length - 1 : d0.stopsCount,
+            stops: leg0Stops,
+          },
+        ];
+
+        let prevArrMin = leg0BoardMin + leg0DurMin;
+        let broken = false;
+
+        for (let k = 1; k < way.legs.length; k++) {
+          const lk = way.legs[k];
+          const candidates = departures.filter(
+            (d) => d.entityId === lk.entity && d.statusKind !== 'cancelled',
+          );
+          let chosen: NormalizedDeparture | null = null;
+          let chosenStops: GtfsStopPoint[] = [];
+          let chosenBoardMin = 0;
+
+          for (const cand of candidates) {
+            const cStops = sliceLegStops(
+              cand.stops,
+              lk.getOn || cand.origin,
+              lk.getOff || cand.headsign,
+            );
+            const cBoardClock = cStops[0]?.time || cand.departureClock;
+            const cBoardMs = parseTimestampMs(cBoardClock, this._nowMs);
+            const cBoardMin =
+              cBoardMs !== null ? Math.round((cBoardMs - this._nowMs) / 60000) : cand.minutes;
+            if (cBoardMin >= prevArrMin + 2 && cBoardMin - prevArrMin <= maxWait) {
+              chosen = cand;
+              chosenStops = cStops;
+              chosenBoardMin = cBoardMin;
+              break;
+            }
+          }
+
+          if (!chosen) {
+            broken = true;
+            break;
+          }
+
+          const waitMin = Math.max(0, chosenBoardMin - prevArrMin - 2);
+          builtLegs[builtLegs.length - 1].walkMinAfter = 2;
+          builtLegs[builtLegs.length - 1].waitMinAfter = waitMin;
+
+          const cBoardClock = chosenStops[0]?.time || chosen.departureClock;
+          const cArriveClock =
+            chosenStops[chosenStops.length - 1]?.time || chosen.arrivalClock || '';
+          const cBoardMs = parseTimestampMs(cBoardClock, this._nowMs);
+          const cArrMs = parseTimestampMs(cArriveClock, this._nowMs);
+          const cDur =
+            cBoardMs !== null && cArrMs !== null && cArrMs > cBoardMs
+              ? Math.round((cArrMs - cBoardMs) / 60000)
+              : chosen.durationMin ?? Math.max(5, chosenStops.length * 2);
+
+          builtLegs.push({
+            line: chosen.line,
+            lineBg: chosen.lineBg,
+            lineFg: chosen.lineFg,
+            modeIcon: chosen.modeIcon,
+            fromStop: lk.getOn || chosen.origin,
+            toStop: lk.getOff || chosen.headsign,
+            departClock: cBoardClock,
+            scheduledClock: chosen.scheduledClock,
+            arriveClock: cArriveClock,
+            isRealtime: chosen.isRealtime,
+            signedDeltaMin: chosen.signedDeltaMin,
+            vehicleLabel: chosen.vehicleLabel,
+            stopsCount: chosenStops.length > 1 ? chosenStops.length - 1 : chosen.stopsCount,
+            stops: chosenStops,
           });
+          prevArrMin = chosenBoardMin + cDur;
         }
+
+        if (broken) continue;
+
+        const firstFrom = builtLegs[0].fromStop;
+        const lastTo = builtLegs[builtLegs.length - 1].toStop;
+        const totalDur = Math.max(0, prevArrMin - leg0BoardMin);
+
+        journeys.push({
+          id: `trip-${way.legs.map((l) => l.entity).join('-')}-${d0.id}`,
+          name: way.name || lastTo,
+          from: firstFrom,
+          to: lastTo,
+          legs: builtLegs,
+          minutesUntilDepart: Math.max(0, leg0BoardMin),
+          totalDurationMin: totalDur,
+          statusKind:
+            d0.statusKind === 'not_stopping' || d0.statusKind === 'cancelled'
+              ? 'scheduled'
+              : d0.statusKind,
+          deltaMin: d0.deltaMin,
+          entityId: d0.entityId,
+        });
       }
     }
 
@@ -1391,20 +1598,20 @@ export class M3eTransitCard extends LitElement {
     return journeys;
   }
 
-  private _fitMapToPoints(lineMetas: TransitLineMeta[]): void {
+  private _fitMapToPoints(lineMetas: TransitLineMeta[], focusLine?: string | null): void {
     const pts: Array<[number, number]> = [];
-    for (const m of lineMetas) {
+    const targetMetas = focusLine ? lineMetas.filter((m) => m.line === focusLine) : lineMetas;
+    for (const m of targetMetas) {
       if (m.originLat !== undefined && m.originLon !== undefined) pts.push([m.originLat, m.originLon]);
       if (m.destLat !== undefined && m.destLon !== undefined) pts.push([m.destLat, m.destLon]);
+      const geo = this._findRouteFor(m.entityId, m.line, m.routeKey);
+      if (geo) {
+        for (const c of geo.coords) pts.push(c);
+        for (const s of geo.stops) pts.push([s.lat, s.lon]);
+      }
     }
     for (const v of this._liveVehicles) {
-      pts.push([v.lat, v.lon]);
-    }
-    for (const g of this._routeGeos) {
-      for (const c of g.coords) pts.push(c);
-      for (const s of g.stops) {
-        if (s.lat !== undefined && s.lon !== undefined) pts.push([s.lat, s.lon]);
-      }
+      if (!focusLine || v.line === focusLine) pts.push([v.lat, v.lon]);
     }
     if (pts.length === 0) return;
 
@@ -1442,9 +1649,11 @@ export class M3eTransitCard extends LitElement {
     this._sheetMode = mode;
     this._activeDep = dep ?? null;
     this._activeJourney = journey ?? null;
+    this._mapFocusLine = null;
+    this._mapSelection = null;
     if (mode === 'map' && lineMetas) {
       this._fitMapToPoints(lineMetas);
-      void this._fetchGeoJsonFeeds();
+      void this._fetchGeoJsonFeeds(true);
     }
     this._popupOpen = true;
     this._isClosing = false;
@@ -1548,16 +1757,14 @@ export class M3eTransitCard extends LitElement {
     const maxTileY = Math.floor((originY + H) / TILE_SIZE);
     const maxIndex = Math.pow(2, z);
     const isDark = this.hass?.themes?.darkMode !== false;
-    const tileStyle = isDark ? 'dark_all' : 'rastertiles/voyager';
 
     const tiles: Array<{ url: string; left: number; top: number }> = [];
     for (let tx = minTileX; tx <= maxTileX; tx++) {
       for (let ty = minTileY; ty <= maxTileY; ty++) {
         if (ty < 0 || ty >= maxIndex) continue;
         const wrappedX = ((tx % maxIndex) + maxIndex) % maxIndex;
-        const sub = ['a', 'b', 'c', 'd'][(wrappedX + ty) & 3];
         tiles.push({
-          url: `https://${sub}.basemaps.cartocdn.com/${tileStyle}/${z}/${wrappedX}/${ty}@2x.png`,
+          url: `https://tile.openstreetmap.org/${z}/${wrappedX}/${ty}.png`,
           left: tx * TILE_SIZE - originX,
           top: ty * TILE_SIZE - originY,
         });
@@ -1569,6 +1776,10 @@ export class M3eTransitCard extends LitElement {
       return { x: p.x - originX, y: p.y - originY };
     };
 
+    const it = this._isItalian();
+    const resolveStroke = (bg: string) =>
+      bg.startsWith('#') || bg.startsWith('var(') ? bg : 'var(--md-sys-color-primary)';
+
     return html`
       <div
         class="map-canvas ${this._mapLocked ? 'is-locked' : ''}"
@@ -1577,7 +1788,7 @@ export class M3eTransitCard extends LitElement {
         @pointerup=${this._onMapPointerUp}
         @pointercancel=${this._onMapPointerUp}
       >
-        <div class="tile-layer" aria-hidden="true">
+        <div class="tile-layer ${isDark ? 'is-dark' : ''}" aria-hidden="true">
           ${tiles.map(
             (t) => html`
               <img
@@ -1594,81 +1805,162 @@ export class M3eTransitCard extends LitElement {
           )}
         </div>
 
-        <!-- SVG Route Polylines & Dotted Stops Overlay -->
+        <!-- SVG Real GeoJSON Route Polylines, Direction Chevrons & Stops -->
         <svg class="map-overlay-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">
           ${lineMetas.map((meta) => {
-            const strokeColor = meta.bg.startsWith('#') ? meta.bg : 'var(--md-sys-color-primary)';
-            const geo = this._routeGeos.find((g) => g.line === meta.line);
-
-            // Route polyline (real GeoJSON coords or smooth path between origin & destination)
-            let pathD = '';
-            const dots: Array<{ x: number; y: number; name?: string; major?: boolean }> = [];
+            const strokeColor = resolveStroke(meta.bg);
+            const geo = this._routeMap.get(meta.routeKey) || this._routeMap.get(meta.entityId) || this._routeMap.get(meta.line);
+            const isDimmed = Boolean(this._mapFocusLine && this._mapFocusLine !== meta.line);
+            const groupOpacity = isDimmed ? '0.22' : '1';
 
             if (geo && geo.coords.length >= 2) {
               const pts = geo.coords.map(([lat, lon]) => project(lat, lon));
-              pathD = pts
+              const pathD = pts
                 .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
                 .join(' ');
-              for (const st of geo.stops) {
-                if (st.lat !== undefined && st.lon !== undefined) {
-                  const sp = project(st.lat, st.lon);
-                  dots.push({ x: sp.x, y: sp.y, name: st.name });
+
+              // Sample subtle direction chevrons along the real polyline
+              const chevrons: Array<{ x: number; y: number; deg: number }> = [];
+              const step = Math.max(8, Math.floor(pts.length / 5));
+              for (let i = step; i < pts.length - 2; i += step) {
+                const a = pts[i - 1];
+                const b = pts[i + 1];
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                if (Math.hypot(dx, dy) > 4) {
+                  chevrons.push({
+                    x: pts[i].x,
+                    y: pts[i].y,
+                    deg: (Math.atan2(dy, dx) * 180) / Math.PI,
+                  });
                 }
               }
-            } else if (meta.originLat !== undefined && meta.originLon !== undefined) {
-              const p1 = project(meta.originLat, meta.originLon);
-              dots.push({ x: p1.x, y: p1.y, name: meta.stopName, major: true });
-              if (meta.destLat !== undefined && meta.destLon !== undefined) {
-                const p2 = project(meta.destLat, meta.destLon);
-                const mx = (p1.x + p2.x) / 2;
-                const my = (p1.y + p2.y) / 2 - 14;
-                pathD = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-                // Interpolated dotted stops along route when intermediate GeoJSON isn't provided
-                const steps = Math.min(8, Math.max(3, Math.round((meta.stopsCount ?? 5) / 4)));
-                for (let k = 1; k < steps; k++) {
-                  const t = k / steps;
-                  const ix = (1 - t) * (1 - t) * p1.x + 2 * (1 - t) * t * mx + t * t * p2.x;
-                  const iy = (1 - t) * (1 - t) * p1.y + 2 * (1 - t) * t * my + t * t * p2.y;
-                  dots.push({ x: ix, y: iy });
-                }
-                dots.push({ x: p2.x, y: p2.y, name: meta.destName, major: true });
-              }
+
+              return svg`
+                <g opacity=${groupOpacity}>
+                  <path
+                    d=${pathD}
+                    fill="none"
+                    stroke=${strokeColor}
+                    stroke-width="4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-dasharray=${meta.restingLabel ? '6 6' : 'none'}
+                    opacity="0.9"
+                  />
+                  ${chevrons.map(
+                    (c) => svg`
+                      <path
+                        d="M -3.5 -3 L 2.5 0 L -3.5 3"
+                        fill="none"
+                        stroke="#ffffff"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        transform="translate(${c.x.toFixed(1)}, ${c.y.toFixed(1)}) rotate(${c.deg.toFixed(1)})"
+                      />
+                    `,
+                  )}
+                  ${geo.stops.map((st, sIdx) => {
+                    const sp = project(st.lat, st.lon);
+                    const isEnd = sIdx === 0 || sIdx === geo.stops.length - 1;
+                    return svg`
+                      <circle
+                        class="map-interactive-dot"
+                        cx=${sp.x.toFixed(1)}
+                        cy=${sp.y.toFixed(1)}
+                        r=${isEnd ? '6.5' : '3.4'}
+                        fill="var(--md-sys-color-surface)"
+                        stroke=${strokeColor}
+                        stroke-width=${isEnd ? '3' : '2'}
+                        @pointerdown=${(e: Event) => e.stopPropagation()}
+                        @click=${() => {
+                          this._mapSelection = {
+                            kind: 'stop',
+                            title: st.name,
+                            subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
+                          };
+                        }}
+                      />
+                    `;
+                  })}
+                </g>
+              `;
+            }
+
+            // No GeoJSON shape yet: draw ONLY real sensor stop pins (never fake Bezier curves)
+            const pins: Array<{ x: number; y: number; name?: string }> = [];
+            if (meta.originLat !== undefined && meta.originLon !== undefined) {
+              pins.push({ ...project(meta.originLat, meta.originLon), name: meta.stopName });
+            }
+            if (
+              meta.destLat !== undefined &&
+              meta.destLon !== undefined &&
+              (meta.destLat !== meta.originLat || meta.destLon !== meta.originLon)
+            ) {
+              pins.push({ ...project(meta.destLat, meta.destLon), name: meta.destName });
             }
 
             return svg`
-              ${pathD
-                ? svg`
-                    <path
-                      d=${pathD}
-                      fill="none"
+              <g opacity=${groupOpacity}>
+                ${pins.map(
+                  (d) => svg`
+                    <circle
+                      class="map-interactive-dot"
+                      cx=${d.x.toFixed(1)}
+                      cy=${d.y.toFixed(1)}
+                      r="6.5"
+                      fill="var(--md-sys-color-surface)"
                       stroke=${strokeColor}
-                      stroke-width="4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-dasharray=${meta.restingLabel ? '6 6' : 'none'}
-                      opacity="0.92"
+                      stroke-width="3"
+                      @pointerdown=${(e: Event) => e.stopPropagation()}
+                      @click=${() => {
+                        if (d.name) {
+                          this._mapSelection = {
+                            kind: 'stop',
+                            title: d.name,
+                            subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
+                          };
+                        }
+                      }}
                     />
-                  `
-                : nothing}
-              ${dots.map((d) =>
-                d.major
-                  ? svg`
-                      <circle cx=${d.x.toFixed(1)} cy=${d.y.toFixed(1)} r="7" fill="var(--md-sys-color-surface)" stroke=${strokeColor} stroke-width="3" />
-                    `
-                  : svg`
-                      <circle cx=${d.x.toFixed(1)} cy=${d.y.toFixed(1)} r="3.5" fill="var(--md-sys-color-surface)" stroke=${strokeColor} stroke-width="2" />
-                    `,
-              )}
+                  `,
+                )}
+              </g>
             `;
           })}
 
-          <!-- Live Vehicle Markers from positions_url GeoJSON -->
+          <!-- Live Vehicle Markers from GeoJSON -->
           ${this._liveVehicles.map((v) => {
             const vp = project(v.lat, v.lon);
             const meta = lineMetas.find((m) => m.line === v.line);
-            const bg = meta?.bg.startsWith('#') ? meta.bg : 'var(--md-sys-color-primary)';
+            const bg = resolveStroke(meta?.bg ?? '');
+            const dimmed = Boolean(this._mapFocusLine && v.line && this._mapFocusLine !== v.line);
             return svg`
-              <g transform="translate(${vp.x.toFixed(1)}, ${vp.y.toFixed(1)})">
+              <g
+                class="map-interactive-dot"
+                opacity=${dimmed ? '0.3' : '1'}
+                transform="translate(${vp.x.toFixed(1)}, ${vp.y.toFixed(1)})"
+                @pointerdown=${(e: Event) => e.stopPropagation()}
+                @click=${() => {
+                  this._mapSelection = {
+                    kind: 'vehicle',
+                    title: `${it ? 'Linea' : 'Line'} ${v.line || '•'} · #${v.label}`,
+                    subtitle: v.tripId ? `Corsa ${v.tripId}` : it ? 'Posizione live' : 'Live position',
+                  };
+                }}
+              >
+                ${v.bearing !== undefined
+                  ? svg`
+                      <polygon
+                        points="0,-16 -5,-9 5,-9"
+                        fill=${bg}
+                        stroke="var(--md-sys-color-surface)"
+                        stroke-width="1.2"
+                        transform="rotate(${v.bearing.toFixed(0)})"
+                      />
+                    `
+                  : nothing}
                 <circle r="11" fill=${bg} stroke="var(--md-sys-color-surface)" stroke-width="2.5" />
                 <text y="3.5" text-anchor="middle" fill=${meta?.fg || '#fff'} font-size="8.5" font-weight="700">${v.line || '•'}</text>
               </g>
@@ -1683,7 +1975,7 @@ export class M3eTransitCard extends LitElement {
             class="m3-small-fab"
             aria-label="Zoom in"
             @click=${() => {
-              this._mapZoom = Math.min(17, this._mapZoom + 1);
+              this._mapZoom = Math.min(18, this._mapZoom + 1);
             }}
           >
             <ha-icon icon="mdi:plus"></ha-icon>
@@ -1702,14 +1994,17 @@ export class M3eTransitCard extends LitElement {
             type="button"
             class="m3-small-fab"
             aria-label="Center map"
-            @click=${() => this._fitMapToPoints(lineMetas)}
+            @click=${() => {
+              this._mapFocusLine = null;
+              this._fitMapToPoints(lineMetas);
+            }}
           >
             <ha-icon icon="mdi:crosshairs-gps"></ha-icon>
           </button>
           <button
             type="button"
             class=${classMap({ 'm3-small-fab': true, locked: this._mapLocked })}
-            aria-label=${this._isItalian() ? 'Blocca vista' : 'Lock view'}
+            aria-label=${it ? 'Blocca vista' : 'Lock view'}
             @click=${() => {
               this._mapLocked = !this._mapLocked;
             }}
@@ -1717,6 +2012,8 @@ export class M3eTransitCard extends LitElement {
             <ha-icon icon=${this._mapLocked ? 'mdi:lock' : 'mdi:lock-open-outline'}></ha-icon>
           </button>
         </div>
+
+        <span class="map-osm-credit">© OpenStreetMap</span>
       </div>
     `;
   }
@@ -1802,10 +2099,45 @@ export class M3eTransitCard extends LitElement {
             ? html`
                 ${this._renderInteractiveTileMap(lineMetas)}
 
+                ${this._mapSelection
+                  ? html`
+                      <div class="map-selection-banner">
+                        <ha-icon
+                          icon=${this._mapSelection.kind === 'vehicle'
+                            ? 'mdi:bus'
+                            : 'mdi:map-marker-outline'}
+                        ></ha-icon>
+                        <div class="meta-text">
+                          <span class="meta-primary">${this._mapSelection.title}</span>
+                          <span class="meta-secondary">${this._mapSelection.subtitle}</span>
+                        </div>
+                        <button
+                          type="button"
+                          class="m3-icon-btn small"
+                          aria-label=${it ? 'Chiudi dettaglio' : 'Dismiss'}
+                          @click=${() => {
+                            this._mapSelection = null;
+                          }}
+                        >
+                          <ha-icon icon="mdi:close"></ha-icon>
+                        </button>
+                      </div>
+                    `
+                  : nothing}
+
                 <div class="sheet-meta-list">
-                  ${lineMetas.map(
-                    (m) => html`
-                      <div class="sheet-meta-row">
+                  ${lineMetas.map((m) => {
+                    const isFocused = this._mapFocusLine === m.line;
+                    const vehCount = this._liveVehicles.filter((v) => v.line === m.line).length;
+                    return html`
+                      <button
+                        type="button"
+                        class=${classMap({ 'sheet-meta-row': true, 'is-focused': isFocused })}
+                        @click=${() => {
+                          this._mapFocusLine = isFocused ? null : m.line;
+                          this._fitMapToPoints(lineMetas, this._mapFocusLine);
+                        }}
+                      >
                         <span
                           class="line-monogram"
                           style=${styleMap({ backgroundColor: m.bg, color: m.fg })}
@@ -1822,16 +2154,18 @@ export class M3eTransitCard extends LitElement {
                                 ? 'Sorgente silenziosa'
                                 : 'Quiet source'
                               : m.restingLabel ||
-                                (m.stopsCount
-                                  ? `${m.stopsCount} ${it ? 'fermate' : 'stops'}`
-                                  : it
-                                    ? 'Feed attivo'
-                                    : 'Feed active')}
+                                `${
+                                  m.stopsCount
+                                    ? `${m.stopsCount} ${it ? 'fermate' : 'stops'}`
+                                    : it
+                                      ? 'Feed attivo'
+                                      : 'Feed active'
+                                }${vehCount ? ` · ${vehCount} ${it ? 'mezzi' : 'live'}` : ''}`}
                           </span>
                         </div>
-                      </div>
-                    `,
-                  )}
+                      </button>
+                    `;
+                  })}
                 </div>
               `
             : nothing}
@@ -1886,7 +2220,7 @@ export class M3eTransitCard extends LitElement {
                           ${leg.stops.length > 2
                             ? html`
                                 <div class="intermediate-stops">
-                                  ${leg.stops.slice(1, -1).slice(0, 6).map(
+                                  ${leg.stops.slice(1, -1).map(
                                     (st) => html`
                                       <div class="inter-stop-row">
                                         <span
@@ -1898,11 +2232,6 @@ export class M3eTransitCard extends LitElement {
                                       </div>
                                     `,
                                   )}
-                                  ${leg.stops.length - 2 > 6
-                                    ? html`<span class="inter-more">
-                                        +${leg.stops.length - 8} ${it ? 'altre fermate' : 'more stops'}
-                                      </span>`
-                                    : nothing}
                                 </div>
                               `
                             : nothing}
@@ -2979,6 +3308,17 @@ export class M3eTransitCard extends LitElement {
         border-radius: 12px;
       }
 
+      .m3-icon-btn.small {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        margin-left: auto;
+      }
+
+      .m3-icon-btn.small ha-icon {
+        --mdc-icon-size: 18px;
+      }
+
       .header-spacer {
         width: 40px;
       }
@@ -3008,6 +3348,11 @@ export class M3eTransitCard extends LitElement {
         position: absolute;
         inset: 0;
         pointer-events: none;
+        filter: saturate(0.85) brightness(0.99);
+      }
+
+      .tile-layer.is-dark {
+        filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.92) saturate(0.75);
       }
 
       .map-tile {
@@ -3025,6 +3370,40 @@ export class M3eTransitCard extends LitElement {
         height: 100%;
         pointer-events: none;
         z-index: 2;
+      }
+
+      .map-interactive-dot {
+        pointer-events: auto;
+        cursor: pointer;
+      }
+
+      .map-osm-credit {
+        position: absolute;
+        left: 10px;
+        bottom: 8px;
+        z-index: 3;
+        padding: 2px 7px;
+        border-radius: 8px;
+        font-size: 10px;
+        font-weight: 500;
+        background: color-mix(in srgb, var(--md-sys-color-surface) 78%, transparent);
+        color: var(--md-sys-color-on-surface-variant);
+        pointer-events: none;
+      }
+
+      .map-selection-banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 16px;
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .map-selection-banner ha-icon {
+        --mdc-icon-size: 20px;
+        flex-shrink: 0;
       }
 
       .map-fabs {
@@ -3071,12 +3450,28 @@ export class M3eTransitCard extends LitElement {
       }
 
       .sheet-meta-row {
+        appearance: none;
+        border: 1.5px solid transparent;
+        width: 100%;
+        text-align: left;
+        font-family: inherit;
+        color: var(--md-sys-color-on-surface);
+        cursor: pointer;
         display: flex;
         align-items: center;
         gap: 12px;
         padding: 10px 12px;
         border-radius: 16px;
         background-color: var(--md-sys-color-surface-container-high);
+        transition:
+          border-color 180ms ease,
+          background-color 180ms ease;
+      }
+
+      .sheet-meta-row.is-focused {
+        border-color: var(--md-sys-color-primary);
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
       }
 
       .meta-text {
@@ -3198,6 +3593,8 @@ export class M3eTransitCard extends LitElement {
         flex-direction: column;
         gap: 4px;
         padding: 4px 0;
+        max-height: 220px;
+        overflow-y: auto;
       }
 
       .inter-stop-row {
@@ -3274,6 +3671,8 @@ export class M3eTransitCard extends LitElement {
         display: flex;
         flex-direction: column;
         padding-top: 4px;
+        max-height: 280px;
+        overflow-y: auto;
       }
 
       .dep-stop-row {
