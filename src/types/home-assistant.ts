@@ -651,21 +651,50 @@ export interface M3ETimerCardConfig extends LovelaceCardConfig {
   custom_action_data?: Record<string, unknown>;
 }
 
+export interface M3ETransitLineEntry {
+  entity: string;
+  line?: string;
+  color?: string;
+  positions_url?: string;
+  route_url?: string;
+}
+
+export interface M3ETransitTripConfig {
+  from: string;
+  to: string;
+  name?: string;
+  destination_color?: string;
+}
+
 export interface M3ETransitCardConfig extends LovelaceCardConfig {
-  /** One or more GTFS2 / GTFS Realtime sensor entities (e.g. Arrival 1..N or gtfs2 stop sensors) */
-  entities: string[];
-  /** Optional single entity shorthand (normalized into entities[]) */
+  /** GTFS2 line entries (entity IDs or objects with custom line/color/GeoJSON URLs) */
+  lines?: Array<string | M3ETransitLineEntry>;
+  /** Shorthand list of GTFS2 / GTFS Realtime sensor entities */
+  entities?: string[];
+  /** Optional single entity shorthand */
   entity?: string;
-  /** Automatically include sibling arrival sensors from the same stop device (gtfs-realtime) */
-  auto_group_stop?: boolean;
-  /** Optional custom stop title */
+  /** Optional configured direct or 1-transfer journeys */
+  trips?: Array<[string, string] | M3ETransitTripConfig>;
+  /** Optional place alias map for stop name normalization & transfer matching */
+  places?: Record<string, string[]>;
+  /** Optional custom card title (alias: name) */
+  title?: string;
+  /** Optional custom stop title (backward-compatible alias for title) */
   name?: string;
   /** Optional custom MDI icon */
   icon?: string;
-  /** Maximum upcoming departures to display (default: 6) */
+  /** Maximum upcoming departures to display (default: 4) */
   max_departures?: number;
-  /** Show recently departed trips toggle (default: false) */
+  /** Maximum transfer wait minutes for chained journeys (default: 120) */
+  max_transfer_wait?: number;
+  /** Show arrival time & trip duration when available (default: true) */
+  show_duration?: boolean;
+  /** Show recently departed trips by default (default: false) */
   show_previous?: boolean;
+  /** Show Live Map button in card header (default: true) */
+  show_map?: boolean;
+  /** Show transport mode icons on filter chips (default: true) */
+  mode_icons?: boolean;
   /** Wide card press scale variant (default: true) */
   wide?: boolean;
   /** Optional transparent background bypassing Material You Utilities card_type (default: false) */

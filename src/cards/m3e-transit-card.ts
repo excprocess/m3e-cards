@@ -2,14 +2,25 @@ import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { styleMap } from 'lit/directives/style-map.js';
-import type { HassEntity, HomeAssistant, M3ETransitCardConfig } from '../types/home-assistant';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3ETransitCardConfig,
+  M3ETransitLineEntry,
+  M3ETransitTripConfig,
+} from '../types/home-assistant';
 import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
-import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/dialog-motion';
+import {
+  openModalDialog,
+  closeModalDialog,
+  forceCloseDialog,
+} from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
 import '../editors/m3e-transit-card-editor';
 
 interface GtfsDepartureRaw {
+  trip_id?: string;
   route_short_name?: string;
   route_id?: string;
   route?: string;
@@ -19,21 +30,50 @@ interface GtfsDepartureRaw {
   headsign?: string;
   trip_headsign?: string;
   destination?: string;
+  origin_stop?: string;
+  origin_stop_name?: string;
+  stop_name?: string;
+  destination_stop?: string;
   destination_stop_name?: string;
+  departure?: string;
   departure_time?: string;
-  arrival_time?: string;
+  departure_realtime?: string;
   scheduled_time?: string;
+  arrival?: string;
+  arrival_time?: string;
+  arrival_realtime?: string;
+  duration_min?: number;
   delay?: number;
   delay_rt?: number;
   delay_minutes?: number;
   minutes?: number;
   real_time?: boolean;
   is_realtime?: boolean;
+  cancelled?: boolean;
+  not_stopping?: boolean;
+  no_boarding?: boolean;
+  no_alighting?: boolean;
+  short_turn_stop?: string;
+  alerts?: Array<string | { text?: string; header_text?: string; cause?: string }>;
   occupancy_status?: string | number;
-  trip_id?: string;
-  latitude?: number | string;
-  longitude?: number | string;
-  location_source?: string;
+  icon?: string;
+}
+
+interface TransitLineMeta {
+  entityId: string;
+  line: string;
+  bg: string;
+  fg: string;
+  modeIcon: string;
+  restingLabel?: string;
+  hasAlert: boolean;
+  alertText?: string;
+  quietSource: boolean;
+  stopName?: string;
+  positionsUrl?: string;
+  routeUrl?: string;
+  lat?: number;
+  lon?: number;
 }
 
 interface NormalizedDeparture {
@@ -43,44 +83,71 @@ interface NormalizedDeparture {
   lineBg: string;
   lineFg: string;
   modeIcon: string;
+  origin: string;
   headsign: string;
   minutes: number;
-  scheduledLabel: string;
-  statusKind: 'on_time' | 'early' | 'delayed' | 'scheduled' | 'live';
+  departureClock: string;
+  scheduledClock: string;
+  arrivalClock?: string;
+  durationMin?: number;
+  statusKind: 'on_time' | 'early' | 'delayed' | 'scheduled' | 'cancelled' | 'not_stopping';
   deltaMin: number;
+  shortTurnStop?: string;
+  alertText?: string;
+  isRealtime: boolean;
   occupancyLevel: 0 | 1 | 2 | 3;
-  tripId?: string;
-  lat?: number;
-  lon?: number;
-  locationSource?: string;
 }
 
-function normalizeHexColor(raw?: string): string | undefined {
+interface NormalizedJourney {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  legs: Array<{
+    line: string;
+    lineBg: string;
+    lineFg: string;
+    modeIcon: string;
+    fromStop: string;
+    toStop: string;
+    departClock: string;
+    arriveClock: string;
+    isRealtime: boolean;
+    notStopping?: boolean;
+    walkMinAfter?: number;
+    waitMinAfter?: number;
+  }>;
+  minutesUntilDepart: number;
+  totalDurationMin: number;
+  statusKind: 'on_time' | 'early' | 'delayed' | 'scheduled';
+  deltaMin: number;
+  entityId: string;
+}
+
+function normalizeHex(raw?: string): string | undefined {
   if (!raw) return undefined;
   const clean = raw.trim().replace(/^#/, '');
-  if (/^[0-9a-fA-F]{6}$/.test(clean)) return `#${clean}`;
-  return undefined;
+  return /^[0-9a-fA-F]{6}$/.test(clean) ? `#${clean}` : undefined;
 }
 
-function getContrastText(hexBg: string): string {
-  const clean = hexBg.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
-  return yiq >= 150 ? '#111315' : '#FFFFFF';
+function contrastText(hexBg: string): string {
+  const c = hexBg.replace('#', '');
+  const r = parseInt(c.slice(0, 2), 16);
+  const g = parseInt(c.slice(2, 4), 16);
+  const b = parseInt(c.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 150 ? '#111315' : '#FFFFFF';
 }
 
-function getModeIcon(routeType?: number | string): string {
+function getModeIcon(routeType?: number | string, fallbackIcon?: string): string {
   if (typeof routeType === 'string') {
     const s = routeType.trim().toLowerCase();
     if (s.includes('tram') || s.includes('light')) return 'mdi:tram';
     if (s.includes('subway') || s.includes('metro')) return 'mdi:subway-variant';
     if (s.includes('rail') || s.includes('train')) return 'mdi:train';
     if (s.includes('ferry') || s.includes('boat')) return 'mdi:ferry';
-    return 'mdi:bus';
+    if (s.includes('bus')) return 'mdi:bus';
   }
-  switch (routeType) {
+  switch (Number(routeType)) {
     case 0:
       return 'mdi:tram';
     case 1:
@@ -90,70 +157,60 @@ function getModeIcon(routeType?: number | string): string {
     case 4:
       return 'mdi:ferry';
     default:
+      if (fallbackIcon && fallbackIcon.startsWith('mdi:')) return fallbackIcon;
       return 'mdi:bus';
   }
 }
 
-function cleanStopTitle(raw: string): string {
-  return raw
-    .replace(/\s*arrival\s*\d+\s*$/i, '')
-    .replace(/\s*next\s*departure\s*$/i, '')
-    .trim() || raw;
+function parseTimestampMs(raw?: string, nowMs = Date.now()): number | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return null;
+
+  // ISO 8601 or "YYYY-MM-DD HH:MM:SS" (standard vingerha/gtfs2 format)
+  if (/^\d{4}-\d{2}-\d{2}[T\s]\d{1,2}:\d{2}/.test(s)) {
+    const normalized = s.includes('T') ? s : s.replace(' ', 'T');
+    const ms = Date.parse(normalized);
+    if (!Number.isNaN(ms)) return ms;
+  }
+
+  // Plain "HH:MM" or "HH:MM:SS"
+  const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    const target = new Date(nowMs);
+    target.setHours(Number(m[1]), Number(m[2]), Number(m[3] || 0), 0);
+    let diffMin = (target.getTime() - nowMs) / 60000;
+    if (diffMin < -720) target.setDate(target.getDate() + 1);
+    else if (diffMin > 720) target.setDate(target.getDate() - 1);
+    return target.getTime();
+  }
+
+  return null;
 }
 
-function formatClock(date: Date): string {
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+function formatClock(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}[T\s]\d{1,2}:\d{2}/.test(s)) {
+    const d = new Date(s.includes('T') ? s : s.replace(' ', 'T'));
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+  }
+  const m = s.match(/(\d{1,2}):(\d{2})/);
+  return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
 }
 
-function parseMinutesFromNow(
-  dep: GtfsDepartureRaw,
-  nowMs: number,
-): { minutes: number; scheduledLabel: string } {
-  let scheduledLabel = '';
-  const rawTime = dep.scheduled_time || dep.departure_time || dep.arrival_time;
-  if (rawTime) {
-    if (rawTime.includes('T')) {
-      const d = new Date(rawTime);
-      if (!Number.isNaN(d.getTime())) {
-        scheduledLabel = formatClock(d);
-      }
-    } else {
-      const m = rawTime.match(/^(\d{1,2}):(\d{2})/);
-      if (m) scheduledLabel = `${m[1].padStart(2, '0')}:${m[2]}`;
-    }
+function parseMinutesFromNow(dep: GtfsDepartureRaw, nowMs: number): number {
+  if (typeof dep.minutes === 'number' && !Number.isNaN(dep.minutes)) {
+    return Math.round(dep.minutes);
   }
-
-  if (typeof dep.minutes === 'number' && Number.isFinite(dep.minutes)) {
-    const rounded = Math.round(dep.minutes);
-    if (!scheduledLabel) {
-      scheduledLabel = formatClock(new Date(nowMs + dep.minutes * 60_000));
-    }
-    return { minutes: rounded, scheduledLabel };
+  const rawTime = dep.departure_realtime || dep.departure_time || dep.departure;
+  const ms = parseTimestampMs(rawTime, nowMs);
+  if (ms !== null) {
+    return Math.round((ms - nowMs) / 60000);
   }
-
-  const timeRef = dep.departure_time || dep.arrival_time;
-  if (timeRef) {
-    if (timeRef.includes('T')) {
-      const targetMs = Date.parse(timeRef);
-      if (!Number.isNaN(targetMs)) {
-        return {
-          minutes: Math.round((targetMs - nowMs) / 60_000),
-          scheduledLabel: scheduledLabel || formatClock(new Date(targetMs)),
-        };
-      }
-    } else {
-      const match = timeRef.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-      if (match) {
-        const target = new Date(nowMs);
-        target.setHours(Number(match[1]), Number(match[2]), Number(match[3] || 0), 0);
-        let diffMin = Math.round((target.getTime() - nowMs) / 60_000);
-        if (diffMin < -720) diffMin += 1440;
-        return { minutes: diffMin, scheduledLabel };
-      }
-    }
-  }
-
-  return { minutes: 0, scheduledLabel };
+  return 0;
 }
 
 function parseOccupancy(raw?: string | number): 0 | 1 | 2 | 3 {
@@ -167,12 +224,17 @@ function parseOccupancy(raw?: string | number): 0 | 1 | 2 | 3 {
   return 0;
 }
 
-function isGtfsRealtimeArrivalEntity(ent: HassEntity): boolean {
-  const a = ent.attributes as Record<string, unknown>;
-  return (
-    (a.unit_of_measurement === 'min' || a.device_class === 'duration') &&
-    (a.route_id !== undefined || a.trip_id !== undefined || a.headsign !== undefined)
-  );
+function normalizePlaceName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase();
+}
+
+function toFiniteCoord(val: unknown): number | undefined {
+  const n = Number(val);
+  return Number.isFinite(n) && Math.abs(n) > 0.0001 ? n : undefined;
 }
 
 @customElement('m3e-transit-card')
@@ -180,45 +242,74 @@ export class M3eTransitCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3ETransitCardConfig;
   @state() private _pressed = false;
-  @state() private _selectedLine: string | null = null;
-  @state() private _showPrevious = false;
   @state() private _nowMs = Date.now();
-  @state() private _selectedDep: NormalizedDeparture | null = null;
+
+  // Header & filtering state
+  @state() private _viewMode: 'lines' | 'journeys' = 'lines';
+  @state() private _selectedLine: string | null = null;
+  @state() private _selectedTripKey: string | null = null;
+  @state() private _showPrevious = false;
+
+  // Modal Bottom Sheet state
   @state() private _popupOpen = false;
   @state() private _isClosing = false;
+  @state() private _sheetMode: 'departure' | 'journey' | 'map' = 'departure';
+  @state() private _activeDep: NormalizedDeparture | null = null;
+  @state() private _activeJourney: NormalizedJourney | null = null;
+  @state() private _mapLocked = false;
+  @state() private _mapZoom = 1;
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
 
+  // Remember line identity even when offline/night
+  private _identityCache = new Map<
+    string,
+    { line: string; bg: string; fg: string; modeIcon: string }
+  >();
   private _clockTimer?: number;
 
   public setConfig(config: M3ETransitCardConfig): void {
-    const list = Array.isArray(config?.entities)
-      ? config.entities.filter(Boolean)
-      : config?.entity
-        ? [config.entity]
-        : [];
-
-    if (!list.length) {
-      throw new Error('m3e-transit-card: please define at least one GTFS / GTFS Realtime sensor entity');
+    const entries = this._normalizeEntries(config);
+    if (!entries.length) {
+      throw new Error('Please define at least one GTFS2 sensor in lines or entities');
     }
-
     this._config = {
+      max_departures: 4,
+      max_transfer_wait: 120,
+      show_duration: true,
+      show_previous: false,
+      show_map: true,
+      mode_icons: true,
+      wide: true,
+      transparent: false,
       ...config,
-      type: 'custom:m3e-transit-card',
-      entities: list,
-      auto_group_stop: config.auto_group_stop !== false,
-      max_departures: config.max_departures ?? 6,
-      show_previous: config.show_previous ?? false,
-      wide: config.wide !== false,
-      transparent: config.transparent === true,
     };
     this._showPrevious = Boolean(this._config.show_previous);
+    if (this._config.trips && this._config.trips.length > 0) {
+      this._viewMode = 'journeys';
+    }
+  }
+
+  private _normalizeEntries(config?: M3ETransitCardConfig): M3ETransitLineEntry[] {
+    if (!config) return [];
+    if (Array.isArray(config.lines) && config.lines.length) {
+      return config.lines
+        .map((item) => (typeof item === 'string' ? { entity: item } : item))
+        .filter((e) => Boolean(e.entity));
+    }
+    if (Array.isArray(config.entities) && config.entities.length) {
+      return config.entities.filter(Boolean).map((entity) => ({ entity }));
+    }
+    if (config.entity) {
+      return [{ entity: config.entity }];
+    }
+    return [];
   }
 
   public getCardSize(): number {
-    const count = this._config?.max_departures ?? 6;
-    return Math.ceil((120 + count * 64) / 50);
+    const rows = this._config?.max_departures ?? 4;
+    return Math.ceil((148 + rows * 68) / 50);
   }
 
   public getGridOptions() {
@@ -230,39 +321,69 @@ export class M3eTransitCard extends LitElement {
     };
   }
 
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-transit-card-editor');
+  }
+
   public static getStubConfig(hass?: HomeAssistant): M3ETransitCardConfig {
-    const gtfsEntities = hass
-      ? Object.values(hass.states)
-          .filter(
-            (e) =>
-              e.entity_id.startsWith('sensor.') &&
-              (isGtfsRealtimeArrivalEntity(e) ||
-                Array.isArray(e.attributes.next_departures) ||
-                Array.isArray(e.attributes.departures) ||
-                e.entity_id.toLowerCase().includes('gtfs')),
-          )
-          .map((e) => e.entity_id)
-          .slice(0, 4)
+    const gtfsSensors = hass
+      ? Object.keys(hass.states)
+          .filter((id) => {
+            if (!id.startsWith('sensor.')) return false;
+            const ent = hass.states[id];
+            const attrs = ent?.attributes ?? {};
+            return (
+              id.toLowerCase().includes('gtfs') ||
+              Array.isArray(attrs.next_departures_lines) ||
+              Array.isArray(attrs.next_departures) ||
+              attrs.origin_stop_name !== undefined
+            );
+          })
+          .slice(0, 3)
       : [];
     return {
       type: 'custom:m3e-transit-card',
-      entities: gtfsEntities.length ? gtfsEntities : ['sensor.gtfs2_stop'],
-      auto_group_stop: true,
-      max_departures: 6,
+      entities: gtfsSensors.length ? gtfsSensors : ['sensor.gtfs2_stop'],
+      max_departures: 4,
+      show_duration: true,
+      show_map: true,
+      mode_icons: true,
       wide: true,
-      transparent: false,
     };
   }
 
-  public static getConfigElement(): HTMLElement {
-    return document.createElement('m3e-transit-card-editor');
+  public static getEntitySuggestion(
+    hass: HomeAssistant,
+    entityId: string,
+  ): { config: M3ETransitCardConfig } | null {
+    if (!entityId.startsWith('sensor.')) return null;
+    const ent = hass.states[entityId];
+    const attrs = ent?.attributes ?? {};
+    const isGtfs =
+      Array.isArray(attrs.next_departures_lines) ||
+      Array.isArray(attrs.next_departures) ||
+      Array.isArray(attrs.departures) ||
+      attrs.origin_stop_name !== undefined ||
+      entityId.toLowerCase().includes('gtfs');
+    if (!isGtfs) return null;
+    return {
+      config: {
+        type: 'custom:m3e-transit-card',
+        entities: [entityId],
+        max_departures: 4,
+        show_duration: true,
+        show_map: true,
+        mode_icons: true,
+        wide: true,
+      },
+    };
   }
 
   public connectedCallback(): void {
     super.connectedCallback();
     this._clockTimer = window.setInterval(() => {
       this._nowMs = Date.now();
-    }, 15_000);
+    }, 15000);
   }
 
   public disconnectedCallback(): void {
@@ -271,54 +392,30 @@ export class M3eTransitCard extends LitElement {
       window.clearInterval(this._clockTimer);
       this._clockTimer = undefined;
     }
-    forceCloseDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+    forceCloseDialog(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = false;
       this._isClosing = false;
-      this._selectedDep = null;
+      this._activeDep = null;
+      this._activeJourney = null;
     });
-  }
-
-  /**
-   * Expands configured entities with sibling arrival sensors belonging to the same
-   * stop device (Device Registry `device_id`) when `auto_group_stop` is enabled.
-   * Essential for `bcpearce/homeassistant-gtfs-realtime` which creates Arrival 1..N per stop!
-   */
-  private _resolveWatchedEntityIds(hass: HomeAssistant): string[] {
-    if (!this._config) return [];
-    const ids = new Set<string>(this._config.entities);
-    if (this._config.auto_group_stop !== false && hass.entities) {
-      const deviceIds = new Set<string>();
-      for (const id of this._config.entities) {
-        const devId = hass.entities[id]?.device_id;
-        if (devId) deviceIds.add(devId);
-      }
-      if (deviceIds.size > 0) {
-        for (const entry of Object.values(hass.entities)) {
-          if (
-            entry.device_id &&
-            deviceIds.has(entry.device_id) &&
-            entry.entity_id.startsWith('sensor.') &&
-            hass.states[entry.entity_id] &&
-            isGtfsRealtimeArrivalEntity(hass.states[entry.entity_id])
-          ) {
-            ids.add(entry.entity_id);
-          }
-        }
-      }
-    }
-    return Array.from(ids);
   }
 
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (
       changedProps.has('_config') ||
       changedProps.has('_pressed') ||
-      changedProps.has('_selectedLine') ||
-      changedProps.has('_showPrevious') ||
       changedProps.has('_nowMs') ||
-      changedProps.has('_selectedDep') ||
+      changedProps.has('_viewMode') ||
+      changedProps.has('_selectedLine') ||
+      changedProps.has('_selectedTripKey') ||
+      changedProps.has('_showPrevious') ||
       changedProps.has('_popupOpen') ||
-      changedProps.has('_isClosing')
+      changedProps.has('_isClosing') ||
+      changedProps.has('_sheetMode') ||
+      changedProps.has('_activeDep') ||
+      changedProps.has('_activeJourney') ||
+      changedProps.has('_mapLocked') ||
+      changedProps.has('_mapZoom')
     ) {
       return true;
     }
@@ -326,9 +423,9 @@ export class M3eTransitCard extends LitElement {
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (!oldHass) return true;
       if (oldHass.language !== this.hass.language) return true;
-      return this._resolveWatchedEntityIds(this.hass).some(
-        (id) => oldHass.states[id] !== this.hass!.states[id],
-      );
+      if (oldHass.themes?.darkMode !== this.hass.themes?.darkMode) return true;
+      const entries = this._normalizeEntries(this._config);
+      return entries.some((e) => oldHass.states[e.entity] !== this.hass!.states[e.entity]);
     }
     return false;
   }
@@ -338,233 +435,615 @@ export class M3eTransitCard extends LitElement {
     return lang.toLowerCase().startsWith('it');
   }
 
-  private _collectDepartures(): {
-    lines: Array<{ name: string; bg: string; fg: string }>;
-    departures: NormalizedDeparture[];
-    stopName: string;
-  } {
-    const lineMap = new Map<string, { name: string; bg: string; fg: string }>();
-    const all: NormalizedDeparture[] = [];
-    const seenTripKeys = new Set<string>();
-    let stopName = '';
+  private _resolvePlaceAlias(stopName: string): string {
+    if (!this._config?.places || !stopName) return stopName;
+    const norm = normalizePlaceName(stopName);
+    for (const [place, aliases] of Object.entries(this._config.places)) {
+      if (normalizePlaceName(place) === norm) return place;
+      if (aliases.some((a) => normalizePlaceName(a) === norm)) return place;
+    }
+    return stopName;
+  }
 
-    if (!this.hass || !this._config) {
-      return { lines: [], departures: [], stopName: '' };
+  /**
+   * Extract normalized GtfsDepartureRaw[] from any vingerha/gtfs2 sensor:
+   * - Local stop / multi-line sensor (`next_departures_lines`)
+   * - Detailed departure list (`next_departures_detailed` or object[] in `next_departures` / `departures`)
+   * - Standard vingerha/gtfs2 route sensor (`next_departures` as ISO/datetime `string[]` + `origin_stop_departure_*` attrs)
+   * - Single-departure fallback (numeric minutes or HH:MM state)
+   */
+  private _extractRawDepartures(ent: HassEntity, fallbackLine: string): GtfsDepartureRaw[] {
+    const attrs = ent.attributes as Record<string, unknown>;
+
+    // 1. vingerha/gtfs2 Local Stop multi-line array (`next_departures_lines`)
+    if (Array.isArray(attrs.next_departures_lines) && attrs.next_departures_lines.length > 0) {
+      return attrs.next_departures_lines
+        .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+        .map((row) => ({
+          ...(row as GtfsDepartureRaw),
+          route_short_name: String(
+            row.route_short_name ?? row.route ?? row.route_id ?? fallbackLine,
+          ),
+          departure_time: String(row.departure_realtime ?? row.departure_time ?? row.departure ?? ''),
+          scheduled_time: String(row.scheduled_time ?? row.departure ?? row.departure_time ?? ''),
+          arrival_time: row.arrival_realtime
+            ? String(row.arrival_realtime)
+            : row.arrival_time
+              ? String(row.arrival_time)
+              : row.arrival
+                ? String(row.arrival)
+                : undefined,
+          origin_stop: String(row.stop_name ?? row.origin_stop ?? attrs.origin_stop_name ?? ''),
+          headsign: String(row.headsign ?? row.trip_headsign ?? row.destination ?? ''),
+          delay:
+            typeof row.delay_rt === 'number'
+              ? row.delay_rt
+              : typeof row.delay === 'number'
+                ? row.delay
+                : undefined,
+          real_time: Boolean(row.real_time || row.is_realtime || row.departure_realtime),
+        }));
     }
 
-    const entityIds = this._resolveWatchedEntityIds(this.hass);
+    // 2. Detailed list (`next_departures_detailed` / `departures` / `next_departures`)
+    const candidateArray =
+      (Array.isArray(attrs.next_departures_detailed) && attrs.next_departures_detailed.length > 0
+        ? attrs.next_departures_detailed
+        : Array.isArray(attrs.next_departures) && attrs.next_departures.length > 0
+          ? attrs.next_departures
+          : Array.isArray(attrs.departures) && attrs.departures.length > 0
+            ? attrs.departures
+            : null) as unknown[] | null;
 
-    for (const entityId of entityIds) {
-      const ent = this.hass.states[entityId];
-      if (!ent) continue;
-      const a = ent.attributes as Record<string, unknown>;
+    if (candidateArray) {
+      const originDep = String(
+        attrs.origin_stop_departure_realtime ?? attrs.origin_stop_departure_time ?? '',
+      );
+      const destArr = String(
+        attrs.destination_stop_arrival_realtime ?? attrs.destination_stop_arrival_time ?? '',
+      );
+      const originMs = parseTimestampMs(originDep, this._nowMs);
+      const destMs = parseTimestampMs(destArr, this._nowMs);
+      const inferredDuration =
+        originMs !== null && destMs !== null && destMs > originMs
+          ? Math.round((destMs - originMs) / 60000)
+          : undefined;
+      const sensorDelay =
+        typeof attrs.origin_stop_delay === 'number'
+          ? attrs.origin_stop_delay
+          : typeof attrs.delay_rt === 'number'
+            ? attrs.delay_rt
+            : typeof attrs.delay === 'number'
+              ? attrs.delay
+              : undefined;
+      const sensorHasRt = Boolean(
+        attrs.origin_stop_departure_realtime ||
+          attrs.destination_stop_arrival_realtime ||
+          attrs.delay_rt !== undefined,
+      );
 
-      if (!stopName) {
-        const candidateStop =
-          (typeof a.stop_name === 'string' && a.stop_name.trim()) ||
-          (typeof a.origin_stop_name === 'string' && a.origin_stop_name.trim()) ||
-          (typeof a.friendly_name === 'string' && cleanStopTitle(a.friendly_name)) ||
-          '';
-        if (candidateStop) stopName = candidateStop;
-      }
-
-      // 1. Multi-departure array (`vingerha/gtfs2`: `next_departures` or `departures`)
-      const rawArr = Array.isArray(a.next_departures)
-        ? a.next_departures
-        : Array.isArray(a.departures)
-          ? a.departures
-          : null;
-
-      let entries: GtfsDepartureRaw[] = [];
-      let isGtfsRealtimeSingle = false;
-
-      if (rawArr && rawArr.length > 0) {
-        entries = rawArr.map((item) => {
-          // gtfs2 can expose `next_departures` as plain ISO timestamp strings OR objects
+      return candidateArray
+        .map((item, idx): GtfsDepartureRaw | null => {
           if (typeof item === 'string') {
+            // Standard vingerha/gtfs2 route sensor: `next_departures` is string[] of timestamps!
+            const isFirst = idx === 0;
+            const depStr = isFirst && attrs.origin_stop_departure_realtime
+              ? String(attrs.origin_stop_departure_realtime)
+              : item;
             return {
-              route_short_name: String(a.route_short_name || a.route_id || a.friendly_name || '?'),
-              route_color: typeof a.route_color === 'string' ? a.route_color : undefined,
-              route_text_color: typeof a.route_text_color === 'string' ? a.route_text_color : undefined,
-              route_type: (a.route_type as number | string | undefined),
-              headsign: String(a.headsign || a.trip_headsign || a.destination_stop_name || ''),
-              departure_time: item,
-              delay: typeof a.delay === 'number' ? a.delay : typeof a.delay_rt === 'number' ? a.delay_rt : undefined,
+              route_short_name: String(attrs.route_short_name ?? fallbackLine),
+              route_color: attrs.route_color ? String(attrs.route_color) : undefined,
+              route_text_color: attrs.route_text_color ? String(attrs.route_text_color) : undefined,
+              route_type: attrs.route_type as number | string | undefined,
+              origin_stop: String(attrs.origin_stop_name ?? attrs.stop_name ?? ''),
+              headsign: String(
+                attrs.trip_headsign ??
+                  attrs.headsign ??
+                  attrs.destination_stop_name ??
+                  attrs.route_long_name ??
+                  fallbackLine,
+              ),
+              departure_time: depStr,
+              scheduled_time: item,
+              arrival_time: isFirst && destArr ? destArr : undefined,
+              duration_min: inferredDuration,
+              delay: isFirst ? sensorDelay : undefined,
+              real_time: isFirst ? sensorHasRt : false,
             };
           }
-          return item as GtfsDepartureRaw;
-        });
-      } else if (ent.state && ent.state !== 'unavailable' && ent.state !== 'unknown') {
-        // 2. Single arrival entity (`bcpearce/homeassistant-gtfs-realtime` OR single `gtfs2` sensor)
-        const numState = Number(ent.state);
-        const isMinNumeric =
-          Number.isFinite(numState) &&
-          (a.unit_of_measurement === 'min' || a.device_class === 'duration');
-        isGtfsRealtimeSingle = isMinNumeric && isGtfsRealtimeArrivalEntity(ent);
+          if (item && typeof item === 'object') {
+            return item as GtfsDepartureRaw;
+          }
+          return null;
+        })
+        .filter((x): x is GtfsDepartureRaw => x !== null);
+    }
 
-        entries = [
-          {
-            route_short_name:
-              (typeof a.route_short_name === 'string' && a.route_short_name.trim()) ||
-              (typeof a.route_id === 'string' && a.route_id.trim()) ||
-              (typeof a.route === 'string' && a.route.trim()) ||
-              undefined,
-            route_id: typeof a.route_id === 'string' ? a.route_id : undefined,
-            route_color: typeof a.route_color === 'string' ? a.route_color : undefined,
-            route_text_color: typeof a.route_text_color === 'string' ? a.route_text_color : undefined,
-            route_type: a.route_type as number | string | undefined,
-            headsign:
-              (typeof a.headsign === 'string' && a.headsign.trim()) ||
-              (typeof a.destination === 'string' && a.destination.trim()) ||
-              (typeof a.trip_headsign === 'string' && a.trip_headsign.trim()) ||
-              (typeof a.destination_stop_name === 'string' && a.destination_stop_name.trim()) ||
-              undefined,
-            minutes: isMinNumeric ? numState : undefined,
-            departure_time: !isMinNumeric
-              ? String(a.origin_stop_departure_time || a.next_departure || a.departure_time || ent.state)
-              : typeof a.departure_time === 'string'
-                ? a.departure_time
-                : typeof a.arrival_time === 'string'
-                  ? a.arrival_time
+    // 3. Single-departure route sensor fallback (e.g. `origin_stop_departure_time` or numeric state)
+    const directDep = String(
+      attrs.origin_stop_departure_realtime ?? attrs.origin_stop_departure_time ?? '',
+    ).trim();
+    const numericState = /^\d+(\.\d+)?$/.test(String(ent.state ?? '').trim())
+      ? Number(ent.state)
+      : null;
+
+    if (directDep || numericState !== null || /^\d{1,2}:\d{2}/.test(String(ent.state ?? ''))) {
+      const destArr = String(
+        attrs.destination_stop_arrival_realtime ?? attrs.destination_stop_arrival_time ?? '',
+      ).trim();
+      const depTime = directDep || (/^\d{1,2}:\d{2}/.test(ent.state) ? ent.state : undefined);
+      const originMs = parseTimestampMs(depTime, this._nowMs);
+      const destMs = parseTimestampMs(destArr, this._nowMs);
+      const durationMin =
+        originMs !== null && destMs !== null && destMs > originMs
+          ? Math.round((destMs - originMs) / 60000)
+          : undefined;
+
+      return [
+        {
+          route_short_name: String(attrs.route_short_name ?? fallbackLine),
+          route_color: attrs.route_color ? String(attrs.route_color) : undefined,
+          route_text_color: attrs.route_text_color ? String(attrs.route_text_color) : undefined,
+          route_type: attrs.route_type as number | string | undefined,
+          origin_stop: String(attrs.origin_stop_name ?? attrs.stop_name ?? ''),
+          headsign: String(
+            attrs.trip_headsign ??
+              attrs.headsign ??
+              attrs.destination_stop_name ??
+              attrs.route_long_name ??
+              fallbackLine,
+          ),
+          departure_time: depTime,
+          scheduled_time: String(attrs.origin_stop_departure_time ?? depTime ?? ''),
+          arrival_time: destArr || undefined,
+          duration_min: durationMin,
+          minutes: depTime ? undefined : (numericState ?? undefined),
+          delay:
+            typeof attrs.origin_stop_delay === 'number'
+              ? attrs.origin_stop_delay
+              : typeof attrs.delay_rt === 'number'
+                ? attrs.delay_rt
+                : typeof attrs.delay === 'number'
+                  ? attrs.delay
                   : undefined,
-            delay:
-              typeof a.delay === 'number'
-                ? a.delay
-                : typeof a.delay_rt === 'number'
-                  ? a.delay_rt
-                  : undefined,
-            trip_id: typeof a.trip_id === 'string' ? a.trip_id : undefined,
-            latitude: a.latitude as number | string | undefined,
-            longitude: a.longitude as number | string | undefined,
-            location_source: typeof a.location_source === 'string' ? a.location_source : undefined,
-            occupancy_status: a.occupancy_status as string | number | undefined,
-            is_realtime: isGtfsRealtimeSingle || Boolean(a.real_time || a.is_realtime),
-          },
-        ];
+          real_time: Boolean(attrs.origin_stop_departure_realtime || attrs.delay_rt !== undefined),
+        },
+      ];
+    }
+
+    return [];
+  }
+
+  private _collectData(): {
+    lineMetas: TransitLineMeta[];
+    departures: NormalizedDeparture[];
+    journeys: NormalizedJourney[];
+    alerts: string[];
+    defaultTitle: string;
+    hasRealtime: boolean;
+  } {
+    const entries = this._normalizeEntries(this._config);
+    const lineMetas: TransitLineMeta[] = [];
+    const departures: NormalizedDeparture[] = [];
+    const alertSet = new Set<string>();
+    const seenChipLines = new Set<string>();
+    let defaultTitle = '';
+    let hasRealtime = false;
+
+    if (!this.hass) {
+      return { lineMetas, departures, journeys: [], alerts: [], defaultTitle, hasRealtime };
+    }
+
+    for (const entry of entries) {
+      const ent = this.hass.states[entry.entity];
+      const attrs = (ent?.attributes ?? {}) as Record<string, unknown>;
+      const cached = this._identityCache.get(entry.entity);
+
+      const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
+      const rawLine =
+        entry.line ||
+        (attrs.route_short_name ? String(attrs.route_short_name) : '') ||
+        cached?.line ||
+        String(attrs.friendly_name ?? entry.entity).slice(0, 6) ||
+        '?';
+
+      const bg =
+        normalizeHex(entry.color) ||
+        normalizeHex(attrs.route_color ? String(attrs.route_color) : undefined) ||
+        cached?.bg ||
+        'var(--md-sys-color-primary-container)';
+
+      const fg =
+        normalizeHex(attrs.route_text_color ? String(attrs.route_text_color) : undefined) ||
+        (bg.startsWith('#') ? contrastText(bg) : 'var(--md-sys-color-on-primary-container)');
+
+      const modeIcon =
+        attrs.route_type !== undefined
+          ? getModeIcon(attrs.route_type as number | string, attrs.icon ? String(attrs.icon) : undefined)
+          : cached?.modeIcon || getModeIcon(undefined, attrs.icon ? String(attrs.icon) : undefined);
+
+      if (!isUnavailable) {
+        this._identityCache.set(entry.entity, { line: rawLine, bg, fg, modeIcon });
       }
 
-      entries.forEach((raw, idx) => {
-        const line = String(
-          raw.route_short_name || raw.route_id || raw.route || cleanStopTitle(String(a.friendly_name || '?')),
-        ).trim();
-        const isNight = /^n/i.test(line);
-        const bg =
-          normalizeHexColor(raw.route_color) ||
-          normalizeHexColor(typeof a.route_color === 'string' ? a.route_color : undefined) ||
-          (isNight ? '#246B3B' : '#8A0E32');
-        const fg =
-          normalizeHexColor(raw.route_text_color) ||
-          normalizeHexColor(typeof a.route_text_color === 'string' ? a.route_text_color : undefined) ||
-          getContrastText(bg);
+      const stopName = String(attrs.origin_stop_name ?? attrs.stop_name ?? '').trim() || undefined;
+      if (!defaultTitle && stopName) defaultTitle = this._resolvePlaceAlias(stopName);
 
-        if (!lineMap.has(line)) {
-          lineMap.set(line, { name: line, bg, fg });
+      // Operator alerts
+      let lineAlertText: string | undefined;
+      const rawAlerts = attrs.alerts;
+      if (Array.isArray(rawAlerts) && rawAlerts.length) {
+        for (const al of rawAlerts) {
+          const text =
+            typeof al === 'string'
+              ? al
+              : (al as { text?: string; header_text?: string })?.text ||
+                (al as { text?: string; header_text?: string })?.header_text;
+          if (text) {
+            if (!lineAlertText) lineAlertText = text;
+            alertSet.add(`${rawLine}: ${text}`);
+          }
+        }
+      } else if (typeof attrs.alert === 'string' && attrs.alert.trim()) {
+        lineAlertText = attrs.alert.trim();
+        alertSet.add(`${rawLine}: ${lineAlertText}`);
+      }
+
+      const listToParse = isUnavailable ? [] : this._extractRawDepartures(ent, rawLine);
+
+      // Detect resting line
+      let restingLabel: string | undefined;
+      if (!isUnavailable && listToParse.length === 0) {
+        const d = attrs.resumes_in_days;
+        if (d === 1) restingLabel = this._isItalian() ? 'Domani' : 'Tomorrow';
+        else if (typeof d === 'number' && d > 1) {
+          restingLabel = this._isItalian() ? `Tra ${d}g` : `In ${d}d`;
+        } else {
+          restingLabel = this._isItalian() ? 'Nessuna corsa' : 'No service';
+        }
+      }
+
+      const isMultiLineStopSensor =
+        Array.isArray(attrs.next_departures_lines) && attrs.next_departures_lines.length > 0;
+
+      const lat = toFiniteCoord(attrs.latitude ?? attrs.origin_stop_latitude);
+      const lon = toFiniteCoord(attrs.longitude ?? attrs.origin_stop_longitude);
+
+      if (!isMultiLineStopSensor) {
+        seenChipLines.add(rawLine);
+        lineMetas.push({
+          entityId: entry.entity,
+          line: rawLine,
+          bg,
+          fg,
+          modeIcon,
+          restingLabel,
+          hasAlert: Boolean(lineAlertText),
+          alertText: lineAlertText,
+          quietSource: isUnavailable,
+          stopName,
+          positionsUrl: entry.positions_url || (attrs.positions_url ? String(attrs.positions_url) : undefined),
+          routeUrl: entry.route_url || (attrs.route_url ? String(attrs.route_url) : undefined),
+          lat,
+          lon,
+        });
+      }
+
+      if (isUnavailable) continue;
+
+      listToParse.forEach((raw, idx) => {
+        if (raw.no_boarding) return;
+
+        const depLine = String(raw.route_short_name || raw.route || raw.route_id || rawLine).trim();
+        const depBg = normalizeHex(raw.route_color) || bg;
+        const depFg =
+          normalizeHex(raw.route_text_color) ||
+          (depBg.startsWith('#') ? contrastText(depBg) : fg);
+        const depModeIcon = getModeIcon(
+          raw.route_type ?? (attrs.route_type as number | string | undefined),
+          raw.icon ?? (attrs.icon ? String(attrs.icon) : undefined),
+        );
+
+        // For multi-line local_stop sensors, auto-register each distinct line as a Filter Chip!
+        if (isMultiLineStopSensor && !seenChipLines.has(depLine)) {
+          seenChipLines.add(depLine);
+          lineMetas.push({
+            entityId: entry.entity,
+            line: depLine,
+            bg: depBg,
+            fg: depFg,
+            modeIcon: depModeIcon,
+            hasAlert: Boolean(lineAlertText),
+            alertText: lineAlertText,
+            quietSource: false,
+            stopName: raw.origin_stop || raw.stop_name || stopName,
+            positionsUrl: entry.positions_url || (attrs.positions_url ? String(attrs.positions_url) : undefined),
+            routeUrl: entry.route_url || (attrs.route_url ? String(attrs.route_url) : undefined),
+            lat,
+            lon,
+          });
         }
 
-        const { minutes, scheduledLabel } = parseMinutesFromNow(raw, this._nowMs);
-
-        // Deduplicate identical trips if multiple sensors report the same trip_id
-        if (raw.trip_id) {
-          const tripKey = `${line}|${raw.trip_id}`;
-          if (seenTripKeys.has(tripKey)) return;
-          seenTripKeys.add(tripKey);
-        }
+        const minutes = parseMinutesFromNow(raw, this._nowMs);
+        // Keep cancelled/not_stopping visible up to 5 min past departure
+        if ((raw.cancelled || raw.not_stopping) && minutes < -5) return;
 
         let deltaMin = 0;
-        if (typeof raw.delay_minutes === 'number') {
-          deltaMin = Math.round(raw.delay_minutes);
-        } else if (typeof raw.delay_rt === 'number') {
-          deltaMin = Math.abs(raw.delay_rt) > 90 ? Math.round(raw.delay_rt / 60) : Math.round(raw.delay_rt);
+        if (typeof raw.delay_minutes === 'number') deltaMin = Math.round(raw.delay_minutes);
+        else if (typeof raw.delay_rt === 'number') {
+          deltaMin =
+            Math.abs(raw.delay_rt) > 90 ? Math.round(raw.delay_rt / 60) : Math.round(raw.delay_rt);
         } else if (typeof raw.delay === 'number') {
           deltaMin = Math.abs(raw.delay) > 90 ? Math.round(raw.delay / 60) : Math.round(raw.delay);
         }
 
-        const isRealtime = Boolean(raw.real_time || raw.is_realtime || isGtfsRealtimeSingle || deltaMin !== 0);
+        const isRealtime = Boolean(
+          raw.real_time || raw.is_realtime || raw.departure_realtime || deltaMin !== 0,
+        );
+        if (isRealtime) hasRealtime = true;
+
         let statusKind: NormalizedDeparture['statusKind'] = 'scheduled';
-        if (deltaMin > 0) statusKind = 'delayed';
+        if (raw.cancelled) statusKind = 'cancelled';
+        else if (raw.not_stopping) statusKind = 'not_stopping';
+        else if (deltaMin > 0) statusKind = 'delayed';
         else if (deltaMin < 0) statusKind = 'early';
-        else if (isGtfsRealtimeSingle) statusKind = 'live';
         else if (isRealtime) statusKind = 'on_time';
 
-        const latNum = Number(raw.latitude);
-        const lonNum = Number(raw.longitude);
-        const hasCoords = Number.isFinite(latNum) && Number.isFinite(lonNum) && (latNum !== 0 || lonNum !== 0);
+        const firstRawAlert = raw.alerts?.[0];
+        const depAlert =
+          typeof firstRawAlert === 'string'
+            ? firstRawAlert
+            : firstRawAlert?.text || firstRawAlert?.header_text;
+        if (depAlert) alertSet.add(`${depLine}: ${depAlert}`);
 
-        all.push({
-          id: `${entityId}-${line}-${idx}-${raw.trip_id ?? scheduledLabel}`,
-          entityId,
-          line,
-          lineBg: bg,
-          lineFg: fg,
-          modeIcon: getModeIcon(raw.route_type ?? (a.route_type as number | string | undefined)),
+        const departClock = formatClock(raw.departure_realtime || raw.departure_time || raw.departure);
+        const schedClock = formatClock(raw.scheduled_time || raw.departure_time || raw.departure);
+        const arrClock = raw.no_alighting
+          ? undefined
+          : formatClock(raw.arrival_realtime || raw.arrival_time || raw.arrival);
+
+        departures.push({
+          id: `${entry.entity}-${depLine}-${idx}-${departClock || minutes}`,
+          entityId: entry.entity,
+          line: depLine,
+          lineBg: depBg,
+          lineFg: depFg,
+          modeIcon: depModeIcon,
+          origin: this._resolvePlaceAlias(raw.origin_stop || raw.stop_name || stopName || ''),
           headsign:
             raw.headsign ||
-            raw.destination ||
             raw.trip_headsign ||
+            raw.destination_stop ||
             raw.destination_stop_name ||
-            line,
+            raw.destination ||
+            (attrs.destination_stop_name ? String(attrs.destination_stop_name) : '') ||
+            (attrs.friendly_name ? String(attrs.friendly_name) : '') ||
+            depLine,
           minutes,
-          scheduledLabel,
+          departureClock: departClock,
+          scheduledClock: schedClock,
+          arrivalClock: arrClock,
+          durationMin: raw.duration_min,
           statusKind,
           deltaMin: Math.abs(deltaMin),
+          shortTurnStop: raw.short_turn_stop,
+          alertText: depAlert,
+          isRealtime,
           occupancyLevel: parseOccupancy(raw.occupancy_status),
-          tripId: raw.trip_id,
-          lat: hasCoords ? latNum : undefined,
-          lon: hasCoords ? lonNum : undefined,
-          locationSource: raw.location_source,
         });
       });
     }
 
-    all.sort((a, b) => a.minutes - b.minutes);
+    departures.sort((a, b) => a.minutes - b.minutes);
+    const journeys = this._buildJourneys(departures);
+
     return {
-      lines: Array.from(lineMap.values()),
-      departures: all,
-      stopName,
+      lineMetas,
+      departures,
+      journeys,
+      alerts: Array.from(alertSet),
+      defaultTitle,
+      hasRealtime,
     };
   }
 
-  private async _openDeparturePopup(dep: NormalizedDeparture, originRect?: DOMRect): Promise<void> {
-    if (this._popupOpen && this._dialogEl?.open) {
-      try {
-        if (this._dialogEl.matches(':modal')) return;
-      } catch {
-        // ignore
+  private _buildJourneys(departures: NormalizedDeparture[]): NormalizedJourney[] {
+    const journeys: NormalizedJourney[] = [];
+    const configuredTrips = this._config?.trips ?? [];
+    const maxWait = this._config?.max_transfer_wait ?? 120;
+
+    if (!configuredTrips.length) {
+      departures
+        .filter((d) => d.minutes >= 0 && d.statusKind !== 'cancelled')
+        .forEach((d) => {
+          journeys.push({
+            id: `direct-${d.id}`,
+            name: d.headsign,
+            from: d.origin || (this._isItalian() ? 'Fermata' : 'Origin'),
+            to: d.headsign,
+            legs: [
+              {
+                line: d.line,
+                lineBg: d.lineBg,
+                lineFg: d.lineFg,
+                modeIcon: d.modeIcon,
+                fromStop: d.origin || (this._isItalian() ? 'Partenza' : 'Origin'),
+                toStop: d.shortTurnStop || d.headsign,
+                departClock: d.departureClock,
+                arriveClock: d.arrivalClock || '',
+                isRealtime: d.isRealtime,
+                notStopping: d.statusKind === 'not_stopping',
+              },
+            ],
+            minutesUntilDepart: d.minutes,
+            totalDurationMin: d.durationMin ?? 0,
+            statusKind:
+              d.statusKind === 'not_stopping' || d.statusKind === 'cancelled'
+                ? 'scheduled'
+                : d.statusKind,
+            deltaMin: d.deltaMin,
+            entityId: d.entityId,
+          });
+        });
+      return journeys;
+    }
+
+    for (const rawTrip of configuredTrips) {
+      const trip: M3ETransitTripConfig = Array.isArray(rawTrip)
+        ? { from: rawTrip[0], to: rawTrip[1] }
+        : rawTrip;
+
+      const normFrom = normalizePlaceName(this._resolvePlaceAlias(trip.from));
+      const normTo = normalizePlaceName(this._resolvePlaceAlias(trip.to));
+
+      const firstLegs = departures.filter(
+        (d) =>
+          d.minutes >= 0 &&
+          d.statusKind !== 'cancelled' &&
+          normalizePlaceName(d.origin) === normFrom,
+      );
+
+      for (const leg1 of firstLegs) {
+        const leg1Dest = normalizePlaceName(this._resolvePlaceAlias(leg1.headsign));
+        if (leg1Dest === normTo) {
+          journeys.push({
+            id: `trip-direct-${leg1.id}`,
+            name: trip.name || trip.to,
+            from: trip.from,
+            to: trip.to,
+            legs: [
+              {
+                line: leg1.line,
+                lineBg: leg1.lineBg,
+                lineFg: leg1.lineFg,
+                modeIcon: leg1.modeIcon,
+                fromStop: trip.from,
+                toStop: trip.to,
+                departClock: leg1.departureClock,
+                arriveClock: leg1.arrivalClock || '',
+                isRealtime: leg1.isRealtime,
+              },
+            ],
+            minutesUntilDepart: leg1.minutes,
+            totalDurationMin: leg1.durationMin ?? 0,
+            statusKind:
+              leg1.statusKind === 'not_stopping' || leg1.statusKind === 'cancelled'
+                ? 'scheduled'
+                : leg1.statusKind,
+            deltaMin: leg1.deltaMin,
+            entityId: leg1.entityId,
+          });
+          continue;
+        }
+
+        const leg1ArrivalMin = leg1.minutes + (leg1.durationMin ?? 15);
+        const connecting = departures.find(
+          (d) =>
+            d.entityId !== leg1.entityId &&
+            d.statusKind !== 'cancelled' &&
+            normalizePlaceName(d.origin) === leg1Dest &&
+            normalizePlaceName(this._resolvePlaceAlias(d.headsign)) === normTo &&
+            d.minutes >= leg1ArrivalMin + 2 &&
+            d.minutes - leg1ArrivalMin <= maxWait,
+        );
+
+        if (connecting) {
+          const waitMin = Math.max(0, connecting.minutes - leg1ArrivalMin - 2);
+          const totalDur =
+            (leg1.durationMin ?? 15) + 2 + waitMin + (connecting.durationMin ?? 10);
+          journeys.push({
+            id: `trip-chain-${leg1.id}-${connecting.id}`,
+            name: trip.name || trip.to,
+            from: trip.from,
+            to: trip.to,
+            legs: [
+              {
+                line: leg1.line,
+                lineBg: leg1.lineBg,
+                lineFg: leg1.lineFg,
+                modeIcon: leg1.modeIcon,
+                fromStop: trip.from,
+                toStop: leg1.headsign,
+                departClock: leg1.departureClock,
+                arriveClock: leg1.arrivalClock || '',
+                isRealtime: leg1.isRealtime,
+                walkMinAfter: 2,
+                waitMinAfter: waitMin,
+              },
+              {
+                line: connecting.line,
+                lineBg: connecting.lineBg,
+                lineFg: connecting.lineFg,
+                modeIcon: connecting.modeIcon,
+                fromStop: connecting.origin,
+                toStop: trip.to,
+                departClock: connecting.departureClock,
+                arriveClock: connecting.arrivalClock || '',
+                isRealtime: connecting.isRealtime,
+              },
+            ],
+            minutesUntilDepart: leg1.minutes,
+            totalDurationMin: totalDur,
+            statusKind:
+              leg1.statusKind === 'not_stopping' || leg1.statusKind === 'cancelled'
+                ? 'scheduled'
+                : leg1.statusKind,
+            deltaMin: leg1.deltaMin,
+            entityId: leg1.entityId,
+          });
+        }
       }
+    }
+
+    journeys.sort((a, b) => a.minutesUntilDepart - b.minutesUntilDepart);
+    return journeys;
+  }
+
+  private async _openSheet(
+    mode: 'departure' | 'journey' | 'map',
+    dep?: NormalizedDeparture,
+    journey?: NormalizedJourney,
+  ): Promise<void> {
+    if (this._popupOpen && this._dialogEl) {
+      if (this._dialogEl.open && this._dialogEl.matches(':modal')) return;
       this._popupOpen = false;
     }
-    this._selectedDep = dep;
+    this._sheetMode = mode;
+    this._activeDep = dep ?? null;
+    this._activeJourney = journey ?? null;
     this._popupOpen = true;
     this._isClosing = false;
     await this.updateComplete;
-    if (this._dialogEl) {
-      openModalDialog(this._dialogEl, this._surfaceEl ?? null, {
-        originRect,
-        onRequestClose: () => this._closePopup(),
+    if (this._dialogEl && this._surfaceEl) {
+      openModalDialog(this._dialogEl, this._surfaceEl, {
+        onRequestClose: () => this._closeSheet(),
         onForceReset: () => {
           this._popupOpen = false;
           this._isClosing = false;
-          this._selectedDep = null;
+          this._activeDep = null;
+          this._activeJourney = null;
         },
       });
     }
   }
 
-  private _closePopup(): void {
-    if (!this._dialogEl || this._isClosing) return;
+  private _closeSheet(): void {
+    if (!this._dialogEl || !this._surfaceEl || this._isClosing) return;
     this._isClosing = true;
-    closeModalDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+    closeModalDialog(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = false;
       this._isClosing = false;
-      this._selectedDep = null;
+      this._activeDep = null;
+      this._activeJourney = null;
     });
   }
 
-  private _openEntityMoreInfo(entityId: string): void {
-    forceCloseDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+  private _openMoreInfo(entityId: string): void {
+    forceCloseDialog(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = false;
       this._isClosing = false;
-      this._selectedDep = null;
+      this._activeDep = null;
+      this._activeJourney = null;
     });
     this.dispatchEvent(
       new CustomEvent('hass-more-info', {
@@ -585,136 +1064,323 @@ export class M3eTransitCard extends LitElement {
     if (this._pressed) this._pressed = false;
   };
 
-  private _renderOccupancy(level: 0 | 1 | 2 | 3, it: boolean) {
-    if (level === 0) return nothing;
-    const title =
-      level === 1
-        ? it
-          ? 'Posti disponibili'
-          : 'Seats available'
-        : level === 2
-          ? it
-            ? 'Affollamento medio'
-            : 'Moderate crowding'
-          : it
-            ? 'Molto affollato'
-            : 'High crowding';
-
-    return html`
-      <span class="occupancy" title=${title} aria-label=${title}>
-        <ha-icon icon="mdi:account"></ha-icon>
-        <ha-icon icon="mdi:account" class=${level >= 2 ? 'on' : 'off'}></ha-icon>
-        <ha-icon icon="mdi:account" class=${level >= 3 ? 'on' : 'off'}></ha-icon>
-      </span>
-    `;
+  private _getLiveMapEntities(lineMetas: TransitLineMeta[]): string[] {
+    if (!this.hass) return [];
+    const ids = new Set<string>();
+    for (const m of lineMetas) {
+      const ent = this.hass.states[m.entityId];
+      if (
+        ent &&
+        toFiniteCoord(ent.attributes.latitude) !== undefined &&
+        toFiniteCoord(ent.attributes.longitude) !== undefined
+      ) {
+        ids.add(m.entityId);
+      }
+    }
+    // Also pick up any gtfs2 geo_location entities if present
+    for (const id of Object.keys(this.hass.states)) {
+      if (id.startsWith('geo_location.') && id.toLowerCase().includes('gtfs')) {
+        ids.add(id);
+      }
+    }
+    return Array.from(ids);
   }
 
-  private _renderPopup() {
-    const dep = this._selectedDep;
-    if (!dep) return nothing;
+  private _renderSheet(lineMetas: TransitLineMeta[]) {
     const it = this._isItalian();
+    const dep = this._activeDep;
+    const journey = this._activeJourney;
 
-    const statusLabel =
-      dep.statusKind === 'live'
-        ? it
-          ? 'In tempo reale'
-          : 'Live tracking'
-        : dep.statusKind === 'on_time'
-          ? it
-            ? 'In orario · Tempo reale'
-            : 'On time · Live'
-          : dep.statusKind === 'early'
-            ? it
-              ? `In anticipo di ${dep.deltaMin} min`
-              : `Early ${dep.deltaMin} min`
-            : dep.statusKind === 'delayed'
-              ? it
-                ? `In ritardo di ${dep.deltaMin} min`
-                : `Delayed ${dep.deltaMin} min`
-              : it
-                ? 'Orario programmato'
-                : 'Scheduled';
+    const headerTitle =
+      this._sheetMode === 'map'
+        ? this._config?.title || this._config?.name || (it ? 'Mappa live' : 'Live map')
+        : this._sheetMode === 'journey' && journey
+          ? `${journey.from} → ${journey.to}`
+          : dep
+            ? dep.headsign
+            : '';
 
-    const hasMap = typeof dep.lat === 'number' && typeof dep.lon === 'number';
-    const delta = 0.005;
-    const mapUrl = hasMap
-      ? `https://www.openstreetmap.org/export/embed.html?bbox=${dep.lon! - delta}%2C${dep.lat! - delta}%2C${dep.lon! + delta}%2C${dep.lat! + delta}&layer=mapnik&marker=${dep.lat!}%2C${dep.lon!}`
-      : '';
+    const headerSub =
+      this._sheetMode === 'map'
+        ? `${lineMetas.length} ${it ? 'linee monitorate' : 'tracked lines'}`
+        : this._sheetMode === 'journey' && journey
+          ? `${journey.legs.length > 1 ? `${journey.legs.length - 1} ${it ? 'cambio' : 'transfer'}` : it ? 'Diretto' : 'Direct'}${journey.totalDurationMin ? ` · ${journey.totalDurationMin} min` : ''}`
+          : dep
+            ? `${it ? 'Linea' : 'Line'} ${dep.line}`
+            : '';
+
+    const moreInfoEntity = dep?.entityId || journey?.entityId || lineMetas[0]?.entityId;
+    const liveMapEntities = this._sheetMode === 'map' ? this._getLiveMapEntities(lineMetas) : [];
+    const hasNativeHaMap =
+      liveMapEntities.length > 0 &&
+      typeof customElements !== 'undefined' &&
+      Boolean(customElements.get('ha-map'));
 
     return html`
       <dialog
         class="m3e-dialog"
         @cancel=${(e: Event) => {
           e.preventDefault();
-          this._closePopup();
+          this._closeSheet();
         }}
         @click=${(e: MouseEvent) => {
-          if (e.target === this._dialogEl) this._closePopup();
+          if (e.target === this._dialogEl) this._closeSheet();
         }}
       >
         <div
           class="m3e-dialog-surface transit-sheet"
           @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
         >
-          <header class="sheet-header">
+          <div class="sheet-handle" aria-hidden="true"></div>
+
+          <!-- Mandatory M3E Header: Close Left | Title Center | Action Right -->
+          <div class="sheet-header">
             <button
               type="button"
-              class="icon-circle-btn"
+              class="m3-icon-btn"
               aria-label=${it ? 'Chiudi' : 'Close'}
-              @click=${() => this._closePopup()}
+              @click=${() => this._closeSheet()}
             >
               <ha-icon icon="mdi:close"></ha-icon>
             </button>
 
             <div class="sheet-title-col">
-              <span class="sheet-title">${dep.headsign}</span>
-              <span class="sheet-subtitle">
-                ${it ? 'Linea' : 'Line'} ${dep.line}
-              </span>
+              <span class="sheet-title">${headerTitle}</span>
+              <span class="sheet-subtitle">${headerSub}</span>
             </div>
 
-            <button
-              type="button"
-              class="icon-circle-btn"
-              aria-label="More info"
-              @click=${() => this._openEntityMoreInfo(dep.entityId)}
-            >
-              <ha-icon icon="mdi:information-outline"></ha-icon>
-            </button>
-          </header>
-
-          <div class="popup-hero-card">
-            <div class="popup-hero-top">
-              <span
-                class="line-badge large"
-                style=${styleMap({ backgroundColor: dep.lineBg, color: dep.lineFg })}
-              >
-                <ha-icon .icon=${dep.modeIcon}></ha-icon>
-                ${dep.line}
-              </span>
-              <span class="popup-countdown">
-                ${dep.minutes <= 0 ? (it ? 'In arrivo' : 'Due') : `${dep.minutes} min`}
-              </span>
-            </div>
-
-            <div class=${classMap({ 'status-line': true, [dep.statusKind]: true })}>
-              <span>${statusLabel}</span>
-              ${dep.scheduledLabel
-                ? html`<span>· ${it ? 'Arrivo' : 'ETA'} ${dep.scheduledLabel}</span>`
-                : nothing}
-            </div>
+            ${moreInfoEntity
+              ? html`
+                  <button
+                    type="button"
+                    class="m3-icon-btn"
+                    aria-label="More info"
+                    @click=${() => this._openMoreInfo(moreInfoEntity)}
+                  >
+                    <ha-icon icon="mdi:information-outline"></ha-icon>
+                  </button>
+                `
+              : html`<div class="header-spacer"></div>`}
           </div>
 
-          ${hasMap
+          <!-- Map Pane (Live ha-map when GPS/geo_location available, else Vector Schematic + M3 Small FABs) -->
+          ${this._sheetMode === 'map'
             ? html`
-                <div class="vehicle-map-card">
-                  <iframe
-                    class="vehicle-map-frame"
-                    src=${mapUrl}
-                    title=${dep.headsign}
-                    loading="lazy"
-                    referrerpolicy="no-referrer"
-                  ></iframe>
+                <div class="map-canvas">
+                  ${hasNativeHaMap
+                    ? html`
+                        <ha-map
+                          class="native-ha-map"
+                          .hass=${this.hass}
+                          .entities=${liveMapEntities}
+                          .autoFit=${!this._mapLocked}
+                          .fitZones=${false}
+                          .darkMode=${this.hass?.themes?.darkMode !== false}
+                        ></ha-map>
+                      `
+                    : html`
+                        <div
+                          class="map-stage"
+                          style=${styleMap({ transform: `scale(${this._mapZoom})` })}
+                        >
+                          <svg class="map-svg" viewBox="0 0 360 220" aria-hidden="true">
+                            ${lineMetas.map((meta, idx) => {
+                              const y = 44 + idx * 44;
+                              return html`
+                                <path
+                                  d="M 28 ${y} C 120 ${y - 16}, 220 ${y + 18}, 332 ${y}"
+                                  fill="none"
+                                  stroke=${meta.bg}
+                                  stroke-width="5"
+                                  stroke-linecap="round"
+                                  stroke-dasharray=${meta.restingLabel ? '6 6' : 'none'}
+                                  opacity=${meta.quietSource ? '0.4' : '0.92'}
+                                ></path>
+                                <circle cx="28" cy=${y} r="5" fill=${meta.bg}></circle>
+                                <circle cx="332" cy=${y} r="5" fill=${meta.bg}></circle>
+                              `;
+                            })}
+                          </svg>
+                        </div>
+
+                        <div class="map-fabs">
+                          <button
+                            type="button"
+                            class="m3-small-fab"
+                            aria-label="Zoom in"
+                            @click=${() => {
+                              this._mapZoom = Math.min(1.6, +(this._mapZoom + 0.15).toFixed(2));
+                            }}
+                          >
+                            <ha-icon icon="mdi:plus"></ha-icon>
+                          </button>
+                          <button
+                            type="button"
+                            class="m3-small-fab"
+                            aria-label="Zoom out"
+                            @click=${() => {
+                              this._mapZoom = Math.max(0.85, +(this._mapZoom - 0.15).toFixed(2));
+                            }}
+                          >
+                            <ha-icon icon="mdi:minus"></ha-icon>
+                          </button>
+                          <button
+                            type="button"
+                            class=${classMap({ 'm3-small-fab': true, locked: this._mapLocked })}
+                            aria-label=${it ? 'Blocca vista' : 'Lock view'}
+                            @click=${() => {
+                              this._mapLocked = !this._mapLocked;
+                            }}
+                          >
+                            <ha-icon
+                              icon=${this._mapLocked ? 'mdi:lock' : 'mdi:lock-open-outline'}
+                            ></ha-icon>
+                          </button>
+                        </div>
+                      `}
+                </div>
+
+                <div class="sheet-meta-list">
+                  ${lineMetas.map(
+                    (m) => html`
+                      <div class="sheet-meta-row">
+                        <span
+                          class="line-monogram"
+                          style=${styleMap({ backgroundColor: m.bg, color: m.fg })}
+                        >
+                          ${m.line}
+                        </span>
+                        <div class="meta-text">
+                          <span class="meta-primary">${m.stopName || m.entityId}</span>
+                          <span class="meta-secondary">
+                            ${m.quietSource
+                              ? it
+                                ? 'Sorgente silenziosa'
+                                : 'Quiet source'
+                              : m.restingLabel || (it ? 'Feed attivo' : 'Feed active')}
+                          </span>
+                        </div>
+                      </div>
+                    `,
+                  )}
+                </div>
+              `
+            : nothing}
+
+          <!-- Journey Stepper Timeline -->
+          ${this._sheetMode === 'journey' && journey
+            ? html`
+                <div class="stepper-card">
+                  ${journey.legs.map(
+                    (leg, i) => html`
+                      <div class="stepper-leg">
+                        <div class="stepper-rail">
+                          <span
+                            class="rail-dot"
+                            style=${styleMap({ backgroundColor: leg.lineBg })}
+                          ></span>
+                          <span
+                            class="rail-line"
+                            style=${styleMap({ backgroundColor: leg.lineBg })}
+                          ></span>
+                          <span
+                            class="rail-dot hollow"
+                            style=${styleMap({ borderColor: leg.lineBg })}
+                          ></span>
+                        </div>
+                        <div class="stepper-content">
+                          <div class="leg-row">
+                            <span class="leg-stop">${leg.fromStop}</span>
+                            <span class="leg-clock">${leg.departClock}</span>
+                          </div>
+                          <div class="leg-badge-row">
+                            <span
+                              class="mini-plate"
+                              style=${styleMap({ backgroundColor: leg.lineBg, color: leg.lineFg })}
+                            >
+                              <ha-icon .icon=${leg.modeIcon}></ha-icon>
+                              ${leg.line}
+                            </span>
+                            ${leg.isRealtime
+                              ? html`<span class="rt-tag">${it ? 'Tempo reale' : 'Realtime'}</span>`
+                              : nothing}
+                          </div>
+                          <div class="leg-row">
+                            <span class="leg-stop">${leg.toStop}</span>
+                            <span class="leg-clock">
+                              ${leg.notStopping
+                                ? it
+                                  ? 'Non ferma'
+                                  : 'Not stopping'
+                                : leg.arriveClock}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      ${i < journey.legs.length - 1
+                        ? html`
+                            <div class="transfer-pill">
+                              <ha-icon icon="mdi:walk"></ha-icon>
+                              <span>
+                                ${leg.walkMinAfter ?? 2} min ${it ? 'a piedi' : 'walk'} ·
+                                ${leg.waitMinAfter ?? 3} min ${it ? 'attesa' : 'wait'}
+                              </span>
+                            </div>
+                          `
+                        : nothing}
+                    `,
+                  )}
+                </div>
+              `
+            : nothing}
+
+          <!-- Single Departure Detail -->
+          ${this._sheetMode === 'departure' && dep
+            ? html`
+                <div class="dep-detail-card">
+                  <div class="detail-top">
+                    <span
+                      class="line-monogram large"
+                      style=${styleMap({ backgroundColor: dep.lineBg, color: dep.lineFg })}
+                    >
+                      ${dep.line}
+                    </span>
+                    <div class="detail-eta">
+                      <span class="detail-eta-val">
+                        ${dep.statusKind === 'cancelled'
+                          ? it
+                            ? 'Soppressa'
+                            : 'Cancelled'
+                          : dep.minutes <= 0
+                            ? it
+                              ? 'In arrivo'
+                              : 'Due'
+                            : `${dep.minutes} min`}
+                      </span>
+                      <span class="detail-eta-sub">
+                        ${dep.departureClock}${dep.arrivalClock ? ` → ${dep.arrivalClock}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  ${dep.shortTurnStop
+                    ? html`
+                        <div class="detail-note">
+                          <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
+                          <span>
+                            ${it ? 'Corsa limitata a' : 'Terminates early at'} ${dep.shortTurnStop}
+                          </span>
+                        </div>
+                      `
+                    : nothing}
+                  ${dep.alertText
+                    ? html`
+                        <div class="detail-note error">
+                          <ha-icon icon="mdi:alert-outline"></ha-icon>
+                          <span>${dep.alertText}</span>
+                        </div>
+                      `
+                    : nothing}
                 </div>
               `
             : nothing}
@@ -724,30 +1390,43 @@ export class M3eTransitCard extends LitElement {
   }
 
   protected render() {
-    if (!this._config) return nothing;
     const it = this._isItalian();
-    const { lines, departures, stopName } = this._collectDepartures();
+    const { lineMetas, departures, journeys, alerts, defaultTitle, hasRealtime } =
+      this._collectData();
 
-    const title = this._config.name || stopName || (it ? 'Partenze TPL' : 'Transit departures');
+    const title =
+      this._config?.title ??
+      this._config?.name ??
+      (defaultTitle || (it ? 'Trasporti' : 'Transit'));
 
-    const filteredByLine = this._selectedLine
+    const filteredDeps = this._selectedLine
       ? departures.filter((d) => d.line === this._selectedLine)
       : departures;
 
-    const previousList = filteredByLine.filter((d) => d.minutes < 0);
-    const upcomingList = filteredByLine
+    const previousDeps = filteredDeps.filter((d) => d.minutes < 0);
+    const upcomingDeps = filteredDeps
       .filter((d) => d.minutes >= 0)
-      .slice(0, this._config.max_departures ?? 6);
+      .slice(0, this._config?.max_departures ?? 4);
 
-    const visibleList = this._showPrevious
-      ? [...previousList.slice(-2), ...upcomingList]
-      : upcomingList;
+    const visibleDeps = this._showPrevious
+      ? [...previousDeps.slice(-2), ...upcomingDeps]
+      : upcomingDeps;
+
+    const uniqueTripKeys = Array.from(
+      new Map(journeys.map((j) => [`${j.from}→${j.to}`, j])).values(),
+    );
+
+    const visibleJourneys = (
+      this._selectedTripKey
+        ? journeys.filter((j) => `${j.from}→${j.to}` === this._selectedTripKey)
+        : journeys
+    ).slice(0, this._config?.max_departures ?? 4);
 
     const cardClasses = {
       'transit-root': true,
       'is-pressed': this._pressed,
-      'is-wide-card': this._config.wide !== false,
-      'is-transparent': this._config.transparent === true,
+      'is-wide-card': this._config?.wide !== false,
+      'is-transparent': this._config?.transparent === true,
     };
 
     return html`
@@ -758,160 +1437,319 @@ export class M3eTransitCard extends LitElement {
         @pointerleave=${this._handlePointerRelease}
         @pointercancel=${this._handlePointerRelease}
       >
-        <!-- Stop Header & Line Filter Pills -->
-        <div class="header">
-          <div class="stop-row">
-            <div class="stop-title-wrap">
-              <ha-icon
-                class="stop-icon"
-                icon=${this._config.icon || 'mdi:bus-stop'}
-              ></ha-icon>
-              <span class="stop-title">${title}</span>
+        <!-- Header Row -->
+        <div class="header-row">
+          <div class="title-group">
+            <ha-icon class="header-icon" icon=${this._config?.icon || 'mdi:bus-stop'}></ha-icon>
+            <div class="title-col">
+              <span class="card-title">${title}</span>
+              <span class="feed-sub">
+                ${hasRealtime
+                  ? it
+                    ? 'Tempo reale · GTFS-RT'
+                    : 'Realtime · GTFS-RT'
+                  : it
+                    ? 'Orario programmato'
+                    : 'Scheduled'}
+              </span>
             </div>
-
-            ${previousList.length > 0
-              ? html`
-                  <button
-                    type="button"
-                    class=${classMap({ 'prev-toggle': true, open: this._showPrevious })}
-                    @click=${() => {
-                      this._showPrevious = !this._showPrevious;
-                    }}
-                  >
-                    <ha-icon icon="mdi:chevron-down"></ha-icon>
-                    <span>${it ? 'Precedenti' : 'Previous'}</span>
-                  </button>
-                `
-              : nothing}
           </div>
 
-          ${lines.length > 1
+          ${this._config?.show_map !== false
             ? html`
-                <div class="line-pills" role="group" aria-label=${it ? 'Filtra linee' : 'Filter lines'}>
-                  ${lines.map((l) => {
-                    const active = this._selectedLine === l.name;
-                    const dimmed = this._selectedLine !== null && !active;
+                <button
+                  type="button"
+                  class="m3-tonal-btn"
+                  @click=${() => this._openSheet('map')}
+                >
+                  <ha-icon icon="mdi:map-outline"></ha-icon>
+                  <span>${it ? 'Mappa' : 'Map'}</span>
+                </button>
+              `
+            : nothing}
+        </div>
+
+        <!-- Official M3 Outlined Segmented Button (Lines | Journeys) -->
+        <div
+          class="m3-segmented-btn"
+          role="group"
+          aria-label=${it ? 'Modalità visualizzazione' : 'View mode'}
+        >
+          <button
+            type="button"
+            class=${classMap({ 'seg-segment': true, selected: this._viewMode === 'lines' })}
+            aria-pressed=${String(this._viewMode === 'lines')}
+            @click=${() => {
+              this._viewMode = 'lines';
+            }}
+          >
+            ${this._viewMode === 'lines'
+              ? html`<ha-icon class="seg-check" icon="mdi:check"></ha-icon>`
+              : nothing}
+            <span>${it ? 'Linee' : 'Lines'}</span>
+          </button>
+
+          <button
+            type="button"
+            class=${classMap({ 'seg-segment': true, selected: this._viewMode === 'journeys' })}
+            aria-pressed=${String(this._viewMode === 'journeys')}
+            @click=${() => {
+              this._viewMode = 'journeys';
+            }}
+          >
+            ${this._viewMode === 'journeys'
+              ? html`<ha-icon class="seg-check" icon="mdi:check"></ha-icon>`
+              : nothing}
+            <span>${it ? 'Viaggi' : 'Journeys'}</span>
+          </button>
+        </div>
+
+        <!-- M3 Filter Chips Row -->
+        ${this._viewMode === 'lines'
+          ? html`
+              <div class="chips-row">
+                ${lineMetas.map((meta) => {
+                  const selected = this._selectedLine === meta.line;
+                  const disabled = Boolean(meta.restingLabel);
+                  return html`
+                    <button
+                      type="button"
+                      class=${classMap({
+                        'm3-filter-chip': true,
+                        selected,
+                        disabled,
+                      })}
+                      @click=${() => {
+                        this._selectedLine = selected ? null : meta.line;
+                      }}
+                    >
+                      ${selected
+                        ? html`<ha-icon class="chip-icon" icon="mdi:check"></ha-icon>`
+                        : this._config?.mode_icons !== false
+                          ? html`<ha-icon class="chip-icon" .icon=${meta.modeIcon}></ha-icon>`
+                          : nothing}
+                      <span
+                        class="chip-dot"
+                        style=${styleMap({ backgroundColor: meta.bg })}
+                      ></span>
+                      <span>${meta.line}</span>
+                      ${meta.restingLabel
+                        ? html`<span class="chip-rest">· ${meta.restingLabel}</span>`
+                        : nothing}
+                      ${meta.hasAlert
+                        ? html`<span class="m3-small-badge" aria-label="Alert"></span>`
+                        : nothing}
+                    </button>
+                  `;
+                })}
+
+                ${previousDeps.length > 0
+                  ? html`
+                      <button
+                        type="button"
+                        class="m3-text-btn"
+                        @click=${() => {
+                          this._showPrevious = !this._showPrevious;
+                        }}
+                      >
+                        <ha-icon
+                          icon=${this._showPrevious ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+                        ></ha-icon>
+                        <span>${it ? 'Precedenti' : 'Previous'}</span>
+                      </button>
+                    `
+                  : nothing}
+              </div>
+            `
+          : uniqueTripKeys.length > 1
+            ? html`
+                <div class="chips-row">
+                  ${uniqueTripKeys.map((j) => {
+                    const key = `${j.from}→${j.to}`;
+                    const selected = this._selectedTripKey === key;
                     return html`
                       <button
                         type="button"
-                        class=${classMap({ 'filter-pill': true, active, dimmed })}
-                        style=${styleMap({ backgroundColor: l.bg, color: l.fg })}
-                        aria-pressed=${String(active)}
+                        class=${classMap({ 'm3-filter-chip': true, selected })}
                         @click=${() => {
-                          this._selectedLine = active ? null : l.name;
+                          this._selectedTripKey = selected ? null : key;
                         }}
                       >
-                        ${l.name}
+                        ${selected
+                          ? html`<ha-icon class="chip-icon" icon="mdi:check"></ha-icon>`
+                          : nothing}
+                        <span>${j.name}</span>
                       </button>
                     `;
                   })}
                 </div>
               `
             : nothing}
-        </div>
 
-        <!-- M3 Expressive Departures Stack -->
-        <div class="departures-list">
-          ${visibleList.length === 0
-            ? html`
-                <div class="empty-state">
-                  <ha-icon icon="mdi:bus-clock"></ha-icon>
-                  <span>
-                    ${it ? 'Nessuna corsa programmata a breve' : 'No upcoming departures'}
-                  </span>
-                </div>
-              `
-            : visibleList.map((dep, idx) => {
-                const isNext =
-                  dep.minutes >= 0 &&
-                  idx === (this._showPrevious ? previousList.slice(-2).length : 0);
-                const statusText =
-                  dep.statusKind === 'live'
-                    ? it
-                      ? 'Tempo reale'
-                      : 'Live'
-                    : dep.statusKind === 'on_time'
-                      ? it
-                        ? 'In orario'
-                        : 'On time'
-                      : dep.statusKind === 'early'
-                        ? it
-                          ? `Anticipo ${dep.deltaMin} min`
-                          : `Early ${dep.deltaMin} min`
-                        : dep.statusKind === 'delayed'
+        <!-- M3 Filled Card Alert Banner -->
+        ${alerts.length > 0
+          ? html`
+              <div class="m3-alert-card" role="status">
+                <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
+                <span class="alert-text">${alerts[0]}</span>
+              </div>
+            `
+          : nothing}
+
+        <!-- M3 Expressive Segmented List Items -->
+        ${this._viewMode === 'lines'
+          ? html`
+              <div class="segmented-list">
+                ${visibleDeps.length === 0
+                  ? html`
+                      <div class="seg-item empty">
+                        <ha-icon icon="mdi:bus-clock"></ha-icon>
+                        <span>${it ? 'Nessuna partenza prevista' : 'No upcoming departures'}</span>
+                      </div>
+                    `
+                  : visibleDeps.map((dep, idx) => {
+                      const isStruck =
+                        dep.statusKind === 'cancelled' || dep.statusKind === 'not_stopping';
+                      const isFirstUpcoming =
+                        !isStruck &&
+                        dep.minutes >= 0 &&
+                        idx === (this._showPrevious ? previousDeps.slice(-2).length : 0);
+
+                      const statusText =
+                        dep.statusKind === 'cancelled'
                           ? it
-                            ? `Ritardo ${dep.deltaMin} min`
-                            : `Delayed ${dep.deltaMin} min`
-                          : it
-                            ? 'Programmato'
-                            : 'Scheduled';
+                            ? 'Soppressa'
+                            : 'Cancelled'
+                          : dep.statusKind === 'not_stopping'
+                            ? it
+                              ? 'Non ferma qui'
+                              : 'Not stopping here'
+                            : dep.statusKind === 'on_time'
+                              ? it
+                                ? 'In orario'
+                                : 'On time'
+                              : dep.statusKind === 'early'
+                                ? `${it ? 'Anticipo' : 'Early'} ${dep.deltaMin} min`
+                                : dep.statusKind === 'delayed'
+                                  ? `+${dep.deltaMin} min`
+                                  : it
+                                    ? 'Programmato'
+                                    : 'Scheduled';
 
-                return html`
-                  <button
-                    type="button"
-                    class=${classMap({
-                      'dep-row': true,
-                      'is-next': isNext,
-                      'is-past': dep.minutes < 0,
-                    })}
-                    @click=${(e: MouseEvent) =>
-                      this._openDeparturePopup(
-                        dep,
-                        (e.currentTarget as HTMLElement | null)?.getBoundingClientRect(),
-                      )}
-                  >
-                    <div class="dep-left">
-                      <div class="dep-top">
-                        <ha-icon class="mode-icon" .icon=${dep.modeIcon}></ha-icon>
-                        <span
-                          class="line-badge"
-                          style=${styleMap({ backgroundColor: dep.lineBg, color: dep.lineFg })}
+                      return html`
+                        <button
+                          type="button"
+                          class=${classMap({
+                            'seg-item': true,
+                            highlighted: isFirstUpcoming,
+                            struck: isStruck,
+                            past: dep.minutes < 0 && !isStruck,
+                          })}
+                          @click=${() => this._openSheet('departure', dep)}
                         >
-                          ${dep.line}
-                        </span>
-                        <span class="headsign">${dep.headsign}</span>
-                      </div>
+                          <span
+                            class="line-monogram"
+                            style=${styleMap({ backgroundColor: dep.lineBg, color: dep.lineFg })}
+                          >
+                            ${dep.line}
+                          </span>
 
-                      <div class="dep-sub">
-                        <span class=${classMap({ 'status-text': true, [dep.statusKind]: true })}>
-                          ${statusText}
-                        </span>
-                        ${dep.scheduledLabel
-                          ? html`<span
-                              class=${dep.statusKind === 'delayed' || dep.statusKind === 'early'
-                                ? 'sched-strike'
-                                : 'sched-plain'}
-                            >
-                              · ${dep.scheduledLabel}
-                            </span>`
-                          : nothing}
-                        ${this._renderOccupancy(dep.occupancyLevel, it)}
-                      </div>
-                    </div>
+                          <div class="item-body">
+                            <span class="item-headline">${dep.headsign}</span>
+                            <div class="item-supporting">
+                              <span class=${classMap({ 'st-label': true, [dep.statusKind]: true })}>
+                                ${statusText}
+                              </span>
+                              ${dep.departureClock
+                                ? html`<span class=${classMap({ 'clock-val': true, struck: isStruck })}>
+                                    · ${dep.departureClock}
+                                  </span>`
+                                : nothing}
+                              ${this._config?.show_duration && dep.arrivalClock && !isStruck
+                                ? html`<span>→ ${dep.arrivalClock}</span>`
+                                : nothing}
+                              ${dep.shortTurnStop
+                                ? html`<span class="short-turn">· ${dep.shortTurnStop}</span>`
+                                : nothing}
+                            </div>
+                          </div>
 
-                    <div class="dep-right">
-                      <span class="eta-num">
-                        ${dep.minutes <= 0
-                          ? dep.minutes < 0
-                            ? `${Math.abs(dep.minutes)}`
-                            : it
-                              ? 'Ora'
-                              : 'Now'
-                          : dep.minutes}
-                      </span>
-                      ${dep.minutes !== 0
-                        ? html`<span class="eta-unit">
-                            ${dep.minutes < 0 ? (it ? 'min fa' : 'm ago') : 'min'}
-                          </span>`
-                        : nothing}
-                    </div>
-                  </button>
-                `;
-              })}
-        </div>
+                          <div class="item-trailing">
+                            ${isStruck
+                              ? html`<ha-icon class="struck-icon" icon="mdi:cancel"></ha-icon>`
+                              : html`
+                                  <span class="eta-val">
+                                    ${dep.minutes <= 0
+                                      ? dep.minutes < 0
+                                        ? `${Math.abs(dep.minutes)}`
+                                        : it
+                                          ? 'Ora'
+                                          : 'Now'
+                                      : dep.minutes}
+                                  </span>
+                                  ${dep.minutes !== 0
+                                    ? html`<span class="eta-unit">
+                                        ${dep.minutes < 0 ? (it ? 'fa' : 'ago') : 'min'}
+                                      </span>`
+                                    : nothing}
+                                `}
+                          </div>
+                        </button>
+                      `;
+                    })}
+              </div>
+            `
+          : html`
+              <div class="segmented-list">
+                ${visibleJourneys.length === 0
+                  ? html`
+                      <div class="seg-item empty">
+                        <ha-icon icon="mdi:map-marker-path"></ha-icon>
+                        <span>${it ? 'Nessun viaggio disponibile' : 'No journeys available'}</span>
+                      </div>
+                    `
+                  : visibleJourneys.map(
+                      (j, idx) => html`
+                        <button
+                          type="button"
+                          class=${classMap({ 'seg-item': true, highlighted: idx === 0 })}
+                          @click=${() => this._openSheet('journey', undefined, j)}
+                        >
+                          <span
+                            class="line-monogram"
+                            style=${styleMap({
+                              backgroundColor: j.legs[0].lineBg,
+                              color: j.legs[0].lineFg,
+                            })}
+                          >
+                            ${j.legs[0].line}
+                          </span>
+
+                          <div class="item-body">
+                            <span class="item-headline">${j.from} → ${j.to}</span>
+                            <div class="item-supporting">
+                              <span>${j.legs.map((l) => l.line).join(' → ')}</span>
+                              ${j.totalDurationMin
+                                ? html`<span>· ${j.totalDurationMin} min</span>`
+                                : nothing}
+                              ${j.legs.length > 1
+                                ? html`<span>· ${j.legs.length - 1} ${it ? 'cambio' : 'transfer'}</span>`
+                                : nothing}
+                            </div>
+                          </div>
+
+                          <div class="item-trailing">
+                            <span class="eta-val">${j.minutesUntilDepart}</span>
+                            <span class="eta-unit">min</span>
+                          </div>
+                        </button>
+                      `,
+                    )}
+              </div>
+            `}
       </ha-card>
 
-      ${this._popupOpen ? this._renderPopup() : nothing}
+      ${this._popupOpen ? this._renderSheet(lineMetas) : nothing}
     `;
   }
 
@@ -927,24 +1765,20 @@ export class M3eTransitCard extends LitElement {
       ha-card.transit-root {
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        min-height: 160px;
+        gap: 12px;
+        min-height: 200px;
         padding: 16px;
         box-sizing: border-box;
         overflow: hidden;
         color: var(--md-sys-color-on-surface);
-        transition: transform 240ms cubic-bezier(0.2, 0, 0, 1);
+        transition: transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1));
       }
 
       ha-card.transit-root.is-transparent {
-        --ha-card-background: transparent;
-        --ha-card-box-shadow: none;
-        --ha-card-border-width: 0px;
-        --ha-card-border-color: transparent;
         background: transparent !important;
         box-shadow: none !important;
         border: 0 !important;
-        padding: 4px 0;
+        padding: 4px 2px;
       }
 
       ha-card.transit-root.is-pressed {
@@ -955,104 +1789,249 @@ export class M3eTransitCard extends LitElement {
         transform: scale(var(--m3e-press-scale-card, 0.978));
       }
 
-      .header {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .stop-row {
+      /* Header */
+      .header-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 12px;
       }
 
-      .stop-title-wrap {
+      .title-group {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 10px;
         min-width: 0;
       }
 
-      .stop-icon {
-        --mdc-icon-size: 22px;
+      .header-icon {
+        --mdc-icon-size: 24px;
         color: var(--md-sys-color-primary);
         flex-shrink: 0;
       }
 
-      .stop-title {
+      .title-col {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .card-title {
         font-size: 16px;
         font-weight: 600;
+        line-height: 22px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
-      .prev-toggle {
+      .feed-sub {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-tonal-btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 20px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        flex-shrink: 0;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-tonal-btn:active {
+        transform: scale(0.95);
+        border-radius: 12px;
+      }
+
+      .m3-tonal-btn ha-icon {
+        --mdc-icon-size: 18px;
+      }
+
+      /* Official M3 Outlined Segmented Button */
+      .m3-segmented-btn {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        height: 40px;
+        border: 1px solid var(--md-sys-color-outline);
+        border-radius: 20px;
+        overflow: hidden;
+        background-color: transparent;
+      }
+
+      .seg-segment {
         appearance: none;
         border: none;
         background: transparent;
+        color: var(--md-sys-color-on-surface);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.1px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        padding: 0 12px;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1)),
+          color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
+      }
+
+      .seg-segment + .seg-segment {
+        border-left: 1px solid var(--md-sys-color-outline);
+      }
+
+      .seg-segment.selected {
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-weight: 600;
+      }
+
+      .seg-check {
+        --mdc-icon-size: 18px;
+      }
+
+      /* M3 Filter Chips */
+      .chips-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .m3-filter-chip {
+        position: relative;
+        appearance: none;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background-color: transparent;
+        color: var(--md-sys-color-on-surface);
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          border-color var(--m3e-spring-effects-fast),
+          transform 160ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-filter-chip:active {
+        transform: scale(0.95);
+      }
+
+      .m3-filter-chip.selected {
+        border-color: transparent;
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-weight: 600;
+      }
+
+      .m3-filter-chip.disabled {
+        opacity: 0.56;
+      }
+
+      .chip-icon {
+        --mdc-icon-size: 16px;
+      }
+
+      .chip-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .chip-rest {
+        font-size: 11.5px;
         color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-small-badge {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: var(--md-sys-color-error);
+        flex-shrink: 0;
+      }
+
+      .m3-text-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-primary);
+        height: 32px;
+        padding: 0 8px;
+        border-radius: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         font-family: inherit;
         font-size: 13px;
         font-weight: 600;
+        cursor: pointer;
+        margin-left: auto;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .m3-text-btn ha-icon {
+        --mdc-icon-size: 18px;
+      }
+
+      /* M3 Filled Alert Card */
+      .m3-alert-card {
         display: flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 10px;
-        border-radius: 14px;
-        cursor: pointer;
-      }
-
-      .prev-toggle ha-icon {
-        --mdc-icon-size: 18px;
-        transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .prev-toggle.open ha-icon {
-        transform: rotate(180deg);
-      }
-
-      .line-pills {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-
-      .filter-pill {
-        appearance: none;
-        border: none;
-        cursor: pointer;
-        height: 28px;
-        padding: 0 12px;
-        border-radius: 9px;
-        font-family: inherit;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
         font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.2px;
-        transition:
-          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
-          transform 180ms cubic-bezier(0.2, 0, 0, 1),
-          opacity 160ms ease;
+        font-weight: 500;
       }
 
-      .filter-pill.active {
-        border-radius: 14px;
-        transform: scale(1.04);
+      .m3-alert-card ha-icon {
+        --mdc-icon-size: 20px;
+        flex-shrink: 0;
       }
 
-      .filter-pill.dimmed {
-        opacity: 0.42;
+      .alert-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
-      .departures-list {
+      /* M3 Expressive Segmented List Items (2px gap, 16px outer / 4px inner radius) */
+      .segmented-list {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 2px;
       }
 
-      .dep-row {
+      .seg-item {
         appearance: none;
         border: none;
         width: 100%;
@@ -1061,145 +2040,125 @@ export class M3eTransitCard extends LitElement {
         cursor: pointer;
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 12px;
         padding: 12px 14px;
-        border-radius: 18px;
+        border-radius: 4px;
         background-color: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface);
+        -webkit-tap-highlight-color: transparent;
         transition:
-          transform 180ms cubic-bezier(0.2, 0, 0, 1),
-          border-radius 200ms cubic-bezier(0.2, 0, 0, 1),
-          background-color 160ms ease;
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
       }
 
-      .dep-row.is-next {
+      .seg-item:active:not(.empty) {
+        transform: scale(0.985);
+      }
+
+      .seg-item:first-child {
+        border-top-left-radius: 16px;
+        border-top-right-radius: 16px;
+      }
+
+      .seg-item:last-child {
+        border-bottom-left-radius: 16px;
+        border-bottom-right-radius: 16px;
+      }
+
+      .seg-item.highlighted {
         background-color: var(--md-sys-color-primary-container);
         color: var(--md-sys-color-on-primary-container);
       }
 
-      .dep-row.is-past {
-        opacity: 0.62;
+      .seg-item.struck,
+      .seg-item.past {
+        opacity: 0.65;
       }
 
-      .dep-row:active {
-        transform: scale(0.985);
-        border-radius: 13px;
-      }
-
-      .dep-left {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-        min-width: 0;
-      }
-
-      .dep-top {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-      }
-
-      .mode-icon {
-        --mdc-icon-size: 19px;
-        flex-shrink: 0;
+      .seg-item.empty {
+        justify-content: center;
+        cursor: default;
+        padding: 20px 14px;
         color: var(--md-sys-color-on-surface-variant);
+        font-size: 13.5px;
       }
 
-      .dep-row.is-next .mode-icon {
-        color: var(--md-sys-color-on-primary-container);
-      }
-
-      .line-badge {
-        flex-shrink: 0;
-        padding: 2px 8px;
-        border-radius: 7px;
-        font-size: 12.5px;
+      .line-monogram {
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
         font-weight: 700;
-        line-height: 16px;
+        flex-shrink: 0;
       }
 
-      .line-badge.large {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 12px;
-        border-radius: 12px;
+      .line-monogram.large {
+        width: 48px;
+        height: 48px;
+        border-radius: 24px;
         font-size: 15px;
       }
 
-      .headsign {
+      .item-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .item-headline {
         font-size: 14.5px;
         font-weight: 600;
+        line-height: 20px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
-      .dep-sub {
+      .item-supporting {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         font-size: 12.5px;
-        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
         font-variant-numeric: tabular-nums;
       }
 
-      .status-text.live,
-      .status-text.on_time {
-        color: var(--success-color, #4caf50);
+      .seg-item.highlighted .item-supporting {
+        color: var(--md-sys-color-on-primary-container);
+        opacity: 0.88;
+      }
+
+      .st-label.on_time {
+        color: var(--success-color, var(--md-sys-color-primary));
         font-weight: 600;
       }
 
-      .status-text.early {
-        color: var(--warning-color, #ffb74d);
+      .st-label.early {
+        color: var(--warning-color, var(--md-sys-color-tertiary));
         font-weight: 600;
       }
 
-      .status-text.delayed {
+      .st-label.delayed,
+      .st-label.cancelled,
+      .st-label.not_stopping {
         color: var(--md-sys-color-error);
         font-weight: 600;
       }
 
-      .status-text.scheduled {
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .dep-row.is-next .status-text.scheduled {
-        color: var(--md-sys-color-on-primary-container);
-        opacity: 0.85;
-      }
-
-      .sched-strike {
+      .clock-val.struck {
         text-decoration: line-through;
-        opacity: 0.72;
       }
 
-      .sched-plain {
-        opacity: 0.82;
+      .short-turn {
+        font-weight: 600;
       }
 
-      .occupancy {
-        display: inline-flex;
-        align-items: center;
-        margin-left: 2px;
-      }
-
-      .occupancy ha-icon {
-        --mdc-icon-size: 14px;
-        margin-inline-start: -4px;
-      }
-
-      .occupancy ha-icon:first-child {
-        margin-inline-start: 0;
-      }
-
-      .occupancy ha-icon.off {
-        opacity: 0.3;
-      }
-
-      .dep-right {
+      .item-trailing {
         display: flex;
         flex-direction: column;
         align-items: flex-end;
@@ -1207,38 +2166,38 @@ export class M3eTransitCard extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
-      .eta-num {
-        font-size: 22px;
+      .eta-val {
+        font-size: 20px;
         font-weight: 600;
-        line-height: 1.05;
+        line-height: 1.1;
       }
 
       .eta-unit {
-        font-size: 11.5px;
-        font-weight: 500;
+        font-size: 11px;
         opacity: 0.8;
       }
 
-      .empty-state {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        padding: 24px 12px;
-        border-radius: 18px;
-        background-color: var(--md-sys-color-surface-container-high);
-        color: var(--md-sys-color-on-surface-variant);
-        font-size: 13.5px;
-        font-weight: 500;
+      .struck-icon {
+        color: var(--md-sys-color-error);
+        --mdc-icon-size: 22px;
       }
 
-      /* Detail Sheet */
+      /* Modal Bottom Sheet */
       .transit-sheet {
         display: flex;
         flex-direction: column;
         gap: 16px;
-        max-width: 440px;
-        width: 100%;
+        padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .sheet-handle {
+        width: 32px;
+        height: 4px;
+        border-radius: 2px;
+        background-color: var(--md-sys-color-outline-variant);
+        align-self: center;
       }
 
       .sheet-header {
@@ -1249,21 +2208,16 @@ export class M3eTransitCard extends LitElement {
       }
 
       .sheet-title-col {
-        flex: 1 1 auto;
-        min-width: 0;
         display: flex;
         flex-direction: column;
         align-items: center;
         text-align: center;
+        min-width: 0;
       }
 
       .sheet-title {
         font-size: 17px;
         font-weight: 600;
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
 
       .sheet-subtitle {
@@ -1271,83 +2225,262 @@ export class M3eTransitCard extends LitElement {
         color: var(--md-sys-color-on-surface-variant);
       }
 
-      .icon-circle-btn {
+      .m3-icon-btn {
         appearance: none;
         border: none;
         cursor: pointer;
-        width: 42px;
-        height: 42px;
-        border-radius: 21px;
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
         display: grid;
         place-items: center;
         background-color: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface);
         flex-shrink: 0;
+        -webkit-tap-highlight-color: transparent;
         transition:
           transform 180ms cubic-bezier(0.2, 0, 0, 1),
-          border-radius 180ms cubic-bezier(0.2, 0, 0, 1);
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .icon-circle-btn:active {
+      .m3-icon-btn:active {
         transform: scale(0.92);
-        border-radius: 13px;
+        border-radius: 12px;
       }
 
-      .popup-hero-card {
+      .header-spacer {
+        width: 40px;
+      }
+
+      /* Map Canvas inside Bottom Sheet */
+      .map-canvas {
+        position: relative;
+        height: 240px;
+        border-radius: 20px;
+        overflow: hidden;
+        background-color: var(--md-sys-color-surface-container-highest);
+      }
+
+      .native-ha-map {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .map-stage {
+        width: 100%;
+        height: 100%;
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .map-svg {
+        width: 100%;
+        height: 100%;
+      }
+
+      .map-fabs {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .m3-small-fab {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        background-color: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 180ms ease;
+      }
+
+      .m3-small-fab:active {
+        transform: scale(0.92);
+      }
+
+      .m3-small-fab.locked {
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .sheet-meta-list {
         display: flex;
         flex-direction: column;
         gap: 10px;
-        padding: 18px;
-        border-radius: 24px;
+      }
+
+      .sheet-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 16px;
         background-color: var(--md-sys-color-surface-container-high);
       }
 
-      .popup-hero-top {
+      .meta-text {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .meta-primary {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .meta-secondary {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      /* Stepper & Departure Detail */
+      .stepper-card,
+      .dep-detail-card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        border-radius: 20px;
+        background-color: var(--md-sys-color-surface-container-high);
+      }
+
+      .stepper-leg {
+        display: flex;
+        gap: 12px;
+      }
+
+      .stepper-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 4px 0;
+      }
+
+      .rail-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+
+      .rail-dot.hollow {
+        background: transparent;
+        border: 2px solid;
+        box-sizing: border-box;
+      }
+
+      .rail-line {
+        width: 3px;
+        flex: 1;
+        min-height: 36px;
+        margin: 2px 0;
+        border-radius: 2px;
+      }
+
+      .stepper-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .leg-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .leg-clock {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .leg-badge-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .mini-plate {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .mini-plate ha-icon {
+        --mdc-icon-size: 14px;
+      }
+
+      .rt-tag {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-primary);
+      }
+
+      .transfer-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        align-self: flex-start;
+        padding: 4px 12px;
+        border-radius: 14px;
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .detail-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
       }
 
-      .popup-countdown {
-        font-size: 28px;
+      .detail-eta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+
+      .detail-eta-val {
+        font-size: 26px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
 
-      .status-line {
+      .detail-eta-sub {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .detail-note {
         display: flex;
         align-items: center;
-        gap: 6px;
-        font-size: 13.5px;
-        font-weight: 600;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background-color: var(--md-sys-color-surface);
+        font-size: 13px;
       }
 
-      .status-line.live,
-      .status-line.on_time {
-        color: var(--success-color, #4caf50);
-      }
-
-      .status-line.early {
-        color: var(--warning-color, #ffb74d);
-      }
-
-      .status-line.delayed {
-        color: var(--md-sys-color-error);
-      }
-
-      .vehicle-map-card {
-        width: 100%;
-        height: 220px;
-        border-radius: 24px;
-        overflow: hidden;
-        background: var(--md-sys-color-surface-container-high);
-      }
-
-      .vehicle-map-frame {
-        width: 100%;
-        height: 100%;
-        border: 0;
-        display: block;
+      .detail-note.error {
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
       }
     `,
   ];

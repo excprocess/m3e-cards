@@ -11,13 +11,19 @@ export class M3ETransitCardEditor extends LitElement {
   public setConfig(config: M3ETransitCardConfig): void {
     const list = Array.isArray(config.entities)
       ? config.entities.filter(Boolean)
-      : config.entity
-        ? [config.entity]
-        : [];
+      : Array.isArray(config.lines)
+        ? config.lines
+            .map((l) => (typeof l === 'string' ? l : l.entity))
+            .filter(Boolean)
+        : config.entity
+          ? [config.entity]
+          : [];
     this._config = {
-      auto_group_stop: config.auto_group_stop !== false,
-      max_departures: config.max_departures ?? 6,
-      show_previous: config.show_previous ?? false,
+      max_departures: config.max_departures ?? 4,
+      show_duration: config.show_duration !== false,
+      show_previous: config.show_previous === true,
+      show_map: config.show_map !== false,
+      mode_icons: config.mode_icons !== false,
       wide: config.wide !== false,
       transparent: config.transparent === true,
       ...config,
@@ -35,8 +41,15 @@ export class M3ETransitCardEditor extends LitElement {
       ...this._config,
       ...(e.detail.value as Partial<M3ETransitCardConfig>),
     };
-    if (!next.name) delete next.name;
+    if (!next.title) delete next.title;
     if (!next.icon) delete next.icon;
+    // Keep lines in sync if user edits entities in UI and didn't use advanced object lines
+    if (
+      Array.isArray(next.entities) &&
+      (!next.lines || next.lines.every((l) => typeof l === 'string'))
+    ) {
+      delete next.lines;
+    }
     this._config = next;
     this.dispatchEvent(
       new CustomEvent('config-changed', {
@@ -51,24 +64,28 @@ export class M3ETransitCardEditor extends LitElement {
     const isIt = this._isIt;
     const labels: Record<string, string> = isIt
       ? {
-          entities: 'Sensori fermata (GTFS Realtime / GTFS2)',
-          auto_group_stop: 'Raggruppa automaticamente tutti gli arrivi della stessa fermata',
-          name: 'Nome fermata personalizzato',
+          entities: 'Sensori GTFS2 (fermate / linee)',
+          title: 'Titolo fermata personalizzato',
           icon: 'Icona personalizzata',
           max_departures: 'Numero massimo di partenze',
-          show_previous: 'Mostra corse appena partite',
-          wide: 'Scala pressione card larga (wide)',
+          show_duration: 'Mostra orario di arrivo / durata',
+          show_previous: 'Mostra corse precedenti di default',
+          show_map: 'Mostra pulsante Mappa live',
+          mode_icons: 'Mostra icone mezzo sui chip filtro',
           transparent: 'Sfondo trasparente (bypassa Material You Utilities)',
+          wide: 'Scala pressione card larga (wide)',
         }
       : {
-          entities: 'Stop sensors (GTFS Realtime / GTFS2)',
-          auto_group_stop: 'Auto-group all sibling arrival sensors at the same stop',
-          name: 'Custom stop title',
+          entities: 'GTFS2 sensors (stops / lines)',
+          title: 'Custom stop title',
           icon: 'Custom icon',
           max_departures: 'Maximum upcoming departures',
-          show_previous: 'Show recently departed trips',
-          wide: 'Wide card press scale',
+          show_duration: 'Show arrival time / duration',
+          show_previous: 'Show previous departures by default',
+          show_map: 'Show Live Map button',
+          mode_icons: 'Show transport mode icons on chips',
           transparent: 'Transparent background (bypasses Material You Utilities)',
+          wide: 'Wide card press scale',
         };
     return labels[schema.name] ?? schema.name;
   };
@@ -83,7 +100,6 @@ export class M3ETransitCardEditor extends LitElement {
         required: true,
         selector: { entity: { domain: 'sensor', multiple: true } },
       },
-      { name: 'auto_group_stop', selector: { boolean: {} } },
     ];
 
     const displaySchema = [
@@ -91,25 +107,48 @@ export class M3ETransitCardEditor extends LitElement {
         type: 'grid',
         name: '',
         schema: [
-          { name: 'name', selector: { text: {} } },
+          { name: 'title', selector: { text: {} } },
           { name: 'icon', selector: { icon: {} } },
         ],
       },
       {
         name: 'max_departures',
-        selector: { number: { min: 2, max: 15, step: 1, mode: 'slider' } },
+        selector: { number: { min: 2, max: 12, step: 1, mode: 'slider' } },
       },
-      { name: 'show_previous', selector: { boolean: {} } },
-      { name: 'transparent', selector: { boolean: {} } },
-      { name: 'wide', selector: { boolean: {} } },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'show_duration', selector: { boolean: {} } },
+          { name: 'show_map', selector: { boolean: {} } },
+        ],
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'mode_icons', selector: { boolean: {} } },
+          { name: 'show_previous', selector: { boolean: {} } },
+        ],
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'transparent', selector: { boolean: {} } },
+          { name: 'wide', selector: { boolean: {} } },
+        ],
+      },
     ];
 
     const data = {
       entities: this._config.entities ?? [],
-      auto_group_stop: this._config.auto_group_stop !== false,
-      name: this._config.name ?? '',
+      title: this._config.title ?? this._config.name ?? '',
       icon: this._config.icon ?? '',
-      max_departures: this._config.max_departures ?? 6,
+      max_departures: this._config.max_departures ?? 4,
+      show_duration: this._config.show_duration !== false,
+      show_map: this._config.show_map !== false,
+      mode_icons: this._config.mode_icons !== false,
       show_previous: this._config.show_previous === true,
       transparent: this._config.transparent === true,
       wide: this._config.wide !== false,
@@ -119,9 +158,7 @@ export class M3ETransitCardEditor extends LitElement {
       <div class="editor-root">
         <ha-expansion-panel outlined expanded>
           <ha-icon slot="leading-icon" icon="mdi:bus-stop"></ha-icon>
-          <span slot="header">
-            ${isIt ? 'Fermata e Sensori (GTFS Realtime / GTFS2)' : 'Stop & Sensors (GTFS Realtime / GTFS2)'}
-          </span>
+          <span slot="header">${isIt ? 'Sensori GTFS2' : 'GTFS2 Sensors'}</span>
           <div class="panel-body">
             <ha-form
               .hass=${this.hass}
@@ -134,7 +171,7 @@ export class M3ETransitCardEditor extends LitElement {
         </ha-expansion-panel>
 
         <ha-expansion-panel outlined>
-          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
+          <ha-icon slot="leading-icon" icon="mdi:tune"></ha-icon>
           <span slot="header">${isIt ? 'Aspetto e Visualizzazione' : 'Appearance & Display'}</span>
           <div class="panel-body">
             <ha-form
@@ -163,7 +200,6 @@ export class M3ETransitCardEditor extends LitElement {
 
     ha-expansion-panel {
       display: block;
-      --expansion-panel-summary-padding: 0 16px;
       --expansion-panel-content-padding: 0;
     }
 
