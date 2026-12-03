@@ -20,6 +20,7 @@ import './cards/m3e-thermostat-card';
 import './cards/m3e-timeline-card';
 import './cards/m3e-timer-card';
 import './cards/m3e-toggle-card';
+import './cards/m3e-train-card';
 import './cards/m3e-transit-card';
 import './features/m3e-timeline-feature';
 import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge';
@@ -48,6 +49,7 @@ export { M3EThermostatCard } from './cards/m3e-thermostat-card';
 export { M3ETimelineCard } from './cards/m3e-timeline-card';
 export { M3eTimerCard } from './cards/m3e-timer-card';
 export { M3EToggleCard } from './cards/m3e-toggle-card';
+export { M3eTrainCard } from './cards/m3e-train-card';
 export { M3eTransitCard } from './cards/m3e-transit-card';
 export { M3ETimelineFeature } from './features/m3e-timeline-feature';
 export type {
@@ -81,6 +83,7 @@ export type {
   M3ETimelineFeatureConfig,
   M3ETimerCardConfig,
   M3EToggleCardConfig,
+  M3ETrainCardConfig,
   M3ETransitCardConfig,
 } from './types/home-assistant';
 
@@ -506,8 +509,39 @@ registerCard({
       config: {
         type: 'custom:m3e-transit-card',
         entities: [entityId],
-        auto_group_stop: true,
-        max_departures: 6,
+        max_departures: 4,
+        show_duration: true,
+        show_map: true,
+      },
+    };
+  },
+});
+
+registerCard({
+  type: 'm3e-train-card',
+  name: 'Train Station Board (MyTreno / ViaggiaTreno)',
+  description:
+    'Material 3 Expressive railway station departures & arrivals board for MyTreno / ViaggiaTreno sensors, with sliding direction toggle, destination filter chips, live platform & delay pills, and vertical route stops sheet.',
+  preview: true,
+  getEntitySuggestion: (hass, entityId) => {
+    if (!entityId.startsWith('sensor.')) return null;
+    const ent = hass?.states?.[entityId];
+    if (!ent) return null;
+    const a = ent.attributes as Record<string, unknown>;
+    const isTrain =
+      Array.isArray(a.partenze) ||
+      Array.isArray(a.arrivi) ||
+      Array.isArray(a.departures) ||
+      Array.isArray(a.arrivals) ||
+      Array.isArray(a.trains) ||
+      /mytreno|viaggiatreno|trenitalia|treni|train/i.test(entityId);
+    if (!isTrain) return null;
+    return {
+      config: {
+        type: 'custom:m3e-train-card',
+        entity: entityId,
+        max_trains: 6,
+        show_filters: true,
       },
     };
   },

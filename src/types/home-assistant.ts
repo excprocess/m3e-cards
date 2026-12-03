@@ -701,6 +701,31 @@ export interface M3ETransitCardConfig extends LovelaceCardConfig {
   transparent?: boolean;
 }
 
+export interface M3ETrainCardConfig extends LovelaceCardConfig {
+  /** Primary station / departures sensor (e.g. sensor.mytreno_milano_centrale) */
+  entity?: string;
+  /** Alias for entity (compatible with mytreno-card YAML `sensor:`) */
+  sensor?: string;
+  /** Optional separate arrivals sensor */
+  arrivals_entity?: string;
+  /** Optional custom station title */
+  name?: string;
+  /** Optional custom subtitle / line name */
+  subtitle?: string;
+  /** Optional custom MDI icon (default: mdi:train) */
+  icon?: string;
+  /** Maximum upcoming trains to display (default: 6) */
+  max_trains?: number;
+  /** Show recently departed/arrived trains by default (default: false) */
+  show_departed?: boolean;
+  /** Show destination/origin filter chips (default: true) */
+  show_filters?: boolean;
+  /** Wide card press scale variant (default: true) */
+  wide?: boolean;
+  /** Optional transparent background bypassing Material You Utilities card_type (default: false) */
+  transparent?: boolean;
+}
+
 export interface M3EAlarmCardConfig extends LovelaceCardConfig {
   /** Optional primary alarm sensor entity (Alexa sensor.*_next_alarm) */
   entity?: string;
