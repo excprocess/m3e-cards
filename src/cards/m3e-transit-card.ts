@@ -1,4 +1,4 @@
-import { LitElement, html, css, svg, nothing, PropertyValues } from 'lit';
+import { LitElement, html, css, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { styleMap } from 'lit/directives/style-map.js';
@@ -20,6 +20,7 @@ import '../components/m3e-loading-indicator';
 import {
   cleanGtfsStr,
   fetchGtfsJsonShared,
+  findStopIdx,
   isAnyGtfsSensor,
   isGtfsLocalStopSensor,
   parseLegGeoJson,
@@ -40,10 +41,13 @@ import '../editors/m3e-transit-card-editor';
 
 interface GtfsStopPoint {
   name: string;
+  stopId?: string;
   lat?: number;
   lon?: number;
   time?: string;
   sequence?: number;
+  isUserOrigin?: boolean;
+  isUserDest?: boolean;
 }
 
 interface GtfsDepartureRaw {
@@ -93,6 +97,7 @@ interface GtfsDepartureRaw {
   occupancy_status?: string | number;
   icon?: string;
   stops_count?: number;
+  stop_id?: string;
   origin_lat?: number;
   origin_lon?: number;
   dest_lat?: number;
@@ -146,6 +151,8 @@ interface NormalizedDeparture {
   isRealtime: boolean;
   occupancyLevel: 0 | 1 | 2 | 3;
   stopsCount?: number;
+  userOriginIdx?: number;
+  userDestIdx?: number;
   originLat?: number;
   originLon?: number;
   destLat?: number;
@@ -270,52 +277,48 @@ function toFiniteCoord(val: unknown): number | undefined {
   return Number.isFinite(n) && Math.abs(n) > 0.0001 ? n : undefined;
 }
 
-interface LeafletMapLike {
-  invalidateSize?: (animate?: boolean) => void;
-  fitBounds?: (bounds: unknown, opts?: Record<string, unknown>) => void;
-  setView?: (center: [number, number], zoom: number) => void;
-  zoomControl?: { remove?: () => void };
-  latLngToContainerPoint?: (latlng: [number, number]) => { x: number; y: number };
-  on?: (events: string, fn: () => void) => void;
+interface HaMapPathPoint {
+  point: [number, number];
+  timestamp: Date;
 }
 
-interface LeafletApiLike {
-  layerGroup: () => {
-    addTo: (map: LeafletMapLike) => unknown;
-    clearLayers: () => void;
-    remove: () => void;
-  };
-  polyline: (
-    latlngs: Array<[number, number]>,
-    opts?: Record<string, unknown>,
-  ) => { addTo: (group: unknown) => unknown };
-  circleMarker: (
-    latlng: [number, number],
-    opts?: Record<string, unknown>,
-  ) => {
-    on?: (ev: string, fn: () => void) => void;
-    addTo: (group: unknown) => unknown;
-  };
-  divIcon: (opts: Record<string, unknown>) => unknown;
-  marker: (
-    latlng: [number, number],
-    opts?: Record<string, unknown>,
-  ) => {
-    on?: (ev: string, fn: () => void) => void;
-    addTo: (group: unknown) => unknown;
-  };
-  latLngBounds: (pts: Array<[number, number]>) => unknown;
+interface HaMapPaths {
+  points: HaMapPathPoint[];
+  color?: string;
+  name?: string;
+  gradualOpacity?: number;
+}
+
+interface HaMapEditableLocation {
+  id: string;
+  location: [number, number];
+  radius?: number;
+  element?: HTMLElement;
+  elementSize?: [number, number];
+  title?: string;
+  color?: string;
+  locationEditable?: boolean;
+  radiusEditable?: boolean;
+  activatable?: boolean;
+  fit?: boolean;
 }
 
 interface HaMapElement extends HTMLElement {
   hass?: HomeAssistant;
   entities?: string[];
+  paths?: HaMapPaths[];
+  editableLocations?: HaMapEditableLocation[];
   autoFit?: boolean;
   fitZones?: boolean;
+  clusterMarkers?: boolean;
+  themeMode?: 'auto' | 'light' | 'dark';
   darkMode?: boolean;
   interactiveZones?: boolean;
-  leafletMap?: LeafletMapLike;
-  Leaflet?: LeafletApiLike;
+  fitBounds?: (
+    pts: Array<[number, number]>,
+    opts?: { zoom?: number; pad?: number; fly?: boolean },
+  ) => void;
+  fitMap?: (opts?: { zoom?: number; pad?: number }) => void;
 }
 
 @customElement('m3e-transit-card')
@@ -358,17 +361,16 @@ export class M3eTransitCard extends LitElement {
   private _clockTimer?: number;
   private _geoTimer?: number;
   private _refreshResetTimer?: number;
-  private _haMapPollTimer?: number;
+  private _haMapZoomTimer?: number;
   private _lastGeoSig = '';
   private _lastRouteFetchAt = 0;
   private _scrolledDepKey: string | null = null;
-  private _leafletGroup: {
-    addTo: (map: LeafletMapLike) => unknown;
-    clearLayers: () => void;
-    remove: () => void;
-  } | null = null;
-  private _leafletMapRef: LeafletMapLike | null = null;
-  private _leafletFitted = false;
+  private _mapMarkerElCache = new Map<string, HTMLElement>();
+  private _mapLocationMeta = new Map<
+    string,
+    { kind: 'stop' | 'vehicle'; title: string; subtitle: string }
+  >();
+  private _haMapFitted = false;
   private _latestLineMetas: TransitLineMeta[] = [];
 
   public setConfig(config: M3ETransitCardConfig): void {
@@ -517,8 +519,12 @@ export class M3eTransitCard extends LitElement {
       }
     }
 
-    if (this._popupOpen && this._sheetMode === 'map') {
-      this._syncLeafletOverlays();
+    if (this._popupOpen && this._sheetMode === 'map' && this._haMapReady) {
+      this._hideHaMapZoomControls();
+      if (!this._haMapFitted && this._collectMapPoints(this._latestLineMetas, this._mapFocusLine).length > 0) {
+        this._haMapFitted = true;
+        window.setTimeout(() => this._fitHaMapBounds(this._mapFocusLine), 120);
+      }
     }
 
     if (this._popupOpen && this._sheetMode === 'departure') {
@@ -527,11 +533,14 @@ export class M3eTransitCard extends LitElement {
         this._scrolledDepKey = depKey;
         window.requestAnimationFrame(() => {
           const list = this.renderRoot.querySelector('.dep-stops-list') as HTMLElement | null;
-          const currentRow = list?.querySelector('.dep-stop-row.is-current') as HTMLElement | null;
-          if (list && currentRow) {
+          const targetEl =
+            (list?.querySelector('.dep-bus-marker') as HTMLElement | null) ??
+            (list?.querySelector('.dep-stop-row.is-user-origin') as HTMLElement | null) ??
+            (list?.querySelector('.dep-stop-row.is-current') as HTMLElement | null);
+          if (list && targetEl) {
             list.scrollTop = Math.max(
               0,
-              currentRow.offsetTop - list.clientHeight / 2 + currentRow.clientHeight / 2,
+              targetEl.offsetTop - list.clientHeight / 2 + targetEl.clientHeight / 2,
             );
           }
         });
@@ -768,6 +777,7 @@ export class M3eTransitCard extends LitElement {
             arrival_time:
               cleanGtfsStr(row.arrival_realtime ?? row.arrival_time ?? row.arrival) || undefined,
             origin_stop: cleanGtfsStr(row.stop_name ?? row.origin_stop ?? attrs.origin_station_stop_name),
+            stop_id: cleanGtfsStr(row.stop_id ?? attrs.origin_station_stop_id) || undefined,
             headsign: cleanGtfsStr(row.headsign ?? row.trip_headsign ?? row.destination),
             delay_realtime: delaySec,
             real_time: hasRt,
@@ -1023,14 +1033,36 @@ export class M3eTransitCard extends LitElement {
     originLon: number | undefined,
     destLat: number | undefined,
     destLon: number | undefined,
-  ): GtfsStopPoint[] {
+    originStopId?: string,
+  ): { stops: GtfsStopPoint[]; userOriginIdx: number; userDestIdx: number } {
     const route = this._findRouteFor(entityId, depLine, routeKey);
-    const sliced = sliceRouteStops(route, attrs);
-    if (sliced.length > 0) {
+    if (route && route.stops.length > 0) {
+      const fullStops = route.stops;
+      const origSeq = attrs.origin_stop_sequence;
+      const origId = cleanGtfsStr(
+        originStopId ?? attrs.origin_station_stop_id ?? attrs.origin_stop_id,
+      );
+      const origName = cleanGtfsStr(
+        originLabel || attrs.origin_station_stop_name || attrs.origin_stop_name || attrs.stop_name,
+      );
+      let userOriginIdx = findStopIdx(fullStops, origSeq, origId, origName);
+      if (userOriginIdx < 0) userOriginIdx = 0;
+
+      const destSeq = attrs.destination_stop_sequence;
+      const destId = cleanGtfsStr(
+        attrs.destination_station_stop_id ?? attrs.destination_stop_id,
+      );
+      const destName = cleanGtfsStr(
+        headsignLabel || attrs.destination_station_stop_name || attrs.destination_stop_name,
+      );
+      let userDestIdx = findStopIdx(fullStops, destSeq, destId, destName, userOriginIdx);
+      if (userDestIdx < 0) userDestIdx = fullStops.length - 1;
+
       const legDoc = this._legMap.get(entityId);
       const legTrip = tripId && legDoc ? legDoc.trips[tripId] : undefined;
-      const firstSec = sliced[0].timeSec;
-      return sliced.map((st, i) => {
+      const refSec = fullStops[userOriginIdx]?.timeSec ?? null;
+
+      const stops: GtfsStopPoint[] = fullStops.map((st, i) => {
         let time: string | undefined;
         if (legTrip?.stops) {
           const legStop = legTrip.stops[st.id];
@@ -1038,33 +1070,40 @@ export class M3eTransitCard extends LitElement {
             time = formatClock(legStop.expected || legStop.scheduled) || undefined;
           }
         }
-        if (!time && depMs !== null && firstSec !== null && st.timeSec !== null) {
-          const offsetSec = st.timeSec - firstSec;
-          if (offsetSec >= 0) {
-            const d = new Date(depMs + offsetSec * 1000);
-            time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          }
+        if (!time && depMs !== null && refSec !== null && st.timeSec !== null) {
+          const offsetSec = st.timeSec - refSec;
+          const d = new Date(depMs + offsetSec * 1000);
+          time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         }
-        if (!time && i === 0) time = departClock || undefined;
-        if (!time && i === sliced.length - 1) time = arrClock || undefined;
+        if (!time && i === userOriginIdx) time = departClock || undefined;
+        if (!time && i === userDestIdx) time = arrClock || undefined;
         return {
           name: st.name,
+          stopId: st.id,
           lat: st.lat,
           lon: st.lon,
           time,
           sequence: st.seq,
+          isUserOrigin: i === userOriginIdx && fullStops.length > 2,
+          isUserDest: i === userDestIdx && userDestIdx !== fullStops.length - 1,
         };
       });
+      return { stops, userOriginIdx, userDestIdx };
     }
 
-    return [
+    const fallbackStops: GtfsStopPoint[] = [
       ...(originLabel
-        ? [{ name: originLabel, time: departClock, lat: originLat, lon: originLon }]
+        ? [{ name: originLabel, time: departClock, lat: originLat, lon: originLon, isUserOrigin: true }]
         : []),
       ...(headsignLabel && normalizePlaceName(headsignLabel) !== normalizePlaceName(originLabel)
-        ? [{ name: headsignLabel, time: arrClock, lat: destLat, lon: destLon }]
+        ? [{ name: headsignLabel, time: arrClock, lat: destLat, lon: destLon, isUserDest: true }]
         : []),
     ];
+    return {
+      stops: fallbackStops,
+      userOriginIdx: fallbackStops.length > 0 ? 0 : -1,
+      userDestIdx: fallbackStops.length > 1 ? 1 : -1,
+    };
   }
 
   private _collectData(): {
@@ -1343,9 +1382,9 @@ export class M3eTransitCard extends LitElement {
               raw.matricola,
           ) || undefined;
 
-        const stops =
+        const builtStops =
           Array.isArray(raw.stops) && raw.stops.length > 0
-            ? raw.stops
+            ? { stops: raw.stops, userOriginIdx: -1, userDestIdx: -1 }
             : this._buildStopListForDeparture(
                 entry.entity,
                 attrs,
@@ -1361,7 +1400,9 @@ export class M3eTransitCard extends LitElement {
                 raw.origin_lon ?? originLon,
                 raw.dest_lat ?? destLat,
                 raw.dest_lon ?? destLon,
+                raw.stop_id,
               );
+        const stops = builtStops.stops;
 
         departures.push({
           id: `${entry.entity}-${depLine}-${idx}-${departClock || minutes}`,
@@ -1386,7 +1427,14 @@ export class M3eTransitCard extends LitElement {
           alertText: depAlert || undefined,
           isRealtime,
           occupancyLevel: parseOccupancy(raw.occupancy_status),
-          stopsCount: stops.length > 1 ? stops.length - 1 : (raw.stops_count ?? stopsCount),
+          stopsCount:
+            builtStops.userOriginIdx >= 0 && builtStops.userDestIdx > builtStops.userOriginIdx
+              ? builtStops.userDestIdx - builtStops.userOriginIdx
+              : stops.length > 1
+                ? stops.length - 1
+                : (raw.stops_count ?? stopsCount),
+          userOriginIdx: builtStops.userOriginIdx,
+          userDestIdx: builtStops.userDestIdx,
           originLat: raw.origin_lat ?? originLat,
           originLon: raw.origin_lon ?? originLon,
           destLat: raw.dest_lat ?? destLat,
@@ -1669,19 +1717,13 @@ export class M3eTransitCard extends LitElement {
   }
 
   private _clearHaMapState(): void {
-    if (this._haMapPollTimer !== undefined) {
-      window.clearInterval(this._haMapPollTimer);
-      this._haMapPollTimer = undefined;
+    if (this._haMapZoomTimer !== undefined) {
+      window.clearTimeout(this._haMapZoomTimer);
+      this._haMapZoomTimer = undefined;
     }
-    try {
-      this._leafletGroup?.clearLayers();
-      this._leafletGroup?.remove();
-    } catch {
-      // ignore Leaflet cleanup errors
-    }
-    this._leafletGroup = null;
-    this._leafletMapRef = null;
-    this._leafletFitted = false;
+    this._mapMarkerElCache.clear();
+    this._mapLocationMeta.clear();
+    this._haMapFitted = false;
   }
 
   private async _ensureHaMapLoaded(): Promise<void> {
@@ -1716,13 +1758,49 @@ export class M3eTransitCard extends LitElement {
     }
   }
 
-  private _resolveCssColor(color: string, fallback = '#2196f3'): string {
+  private _resolveHexColor(color: string, fallback = '#2196f3'): string {
     if (!color) return fallback;
-    if (color.startsWith('#') || color.startsWith('rgb') || color.startsWith('hsl')) return color;
-    const m = color.match(/^var\((--[^,)]+)/);
-    if (m) {
-      const val = getComputedStyle(this).getPropertyValue(m[1]).trim();
-      if (val) return val;
+    let raw = color.trim();
+    const varMatch = raw.match(/^var\((--[^,)]+)/);
+    if (varMatch) {
+      const resolved = getComputedStyle(this).getPropertyValue(varMatch[1]).trim();
+      if (!resolved) return fallback;
+      raw = resolved;
+    }
+    if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+    if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+      return `#${raw[1]}${raw[1]}${raw[2]}${raw[2]}${raw[3]}${raw[3]}`;
+    }
+    const rgbMatch = raw.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (rgbMatch) {
+      const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+        .map((n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0'))
+        .join('');
+      return `#${hex}`;
+    }
+    const hslMatch = raw.match(/hsla?\(\s*([\d.]+)\s*,\s*([\d.]+)%\s*,\s*([\d.]+)%/i);
+    if (hslMatch) {
+      const h = (((Number(hslMatch[1]) % 360) + 360) % 360) / 360;
+      const s = Math.max(0, Math.min(1, Number(hslMatch[2]) / 100));
+      const l = Math.max(0, Math.min(1, Number(hslMatch[3]) / 100));
+      const hue2rgb = (p: number, q: number, t: number) => {
+        let tt = t;
+        if (tt < 0) tt += 1;
+        if (tt > 1) tt -= 1;
+        if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+        if (tt < 1 / 2) return q;
+        if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+        return p;
+      };
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      const r = s === 0 ? l : hue2rgb(p, q, h + 1 / 3);
+      const g = s === 0 ? l : hue2rgb(p, q, h);
+      const b = s === 0 ? l : hue2rgb(p, q, h - 1 / 3);
+      const hex = [r, g, b]
+        .map((v) => Math.round(v * 255).toString(16).padStart(2, '0'))
+        .join('');
+      return `#${hex}`;
     }
     return fallback;
   }
@@ -1750,122 +1828,117 @@ export class M3eTransitCard extends LitElement {
 
   private _fitHaMapBounds(focusLine?: string | null): void {
     const haMap = this.renderRoot.querySelector('ha-map') as HaMapElement | null;
-    const map = haMap?.leafletMap;
-    const L = haMap?.Leaflet;
-    if (!map) return;
+    if (!haMap) return;
 
     const pts = this._collectMapPoints(this._latestLineMetas, focusLine);
-    if (pts.length === 0) return;
-
-    try {
-      map.invalidateSize?.(false);
-      if (L?.latLngBounds && map.fitBounds && pts.length > 1) {
-        map.fitBounds(L.latLngBounds(pts), { padding: [24, 24], maxZoom: 16 });
-      } else if (map.setView) {
-        map.setView(pts[0], 14);
-      }
-    } catch {
-      // ignore Leaflet timing errors
+    if (pts.length === 0) {
+      haMap.fitMap?.({ zoom: 14, pad: 0.25 });
+      return;
     }
+    try {
+      haMap.fitBounds?.(pts, { zoom: 16, pad: 0.25, fly: false });
+    } catch {
+      haMap.fitMap?.({ zoom: 15, pad: 0.25 });
+    }
+  }
+
+  private _hideHaMapZoomControls(): void {
+    const haMap = this.renderRoot.querySelector('ha-map') as HaMapElement | null;
+    const root = haMap?.shadowRoot;
+    if (!root || root.querySelector('style[data-m3e-hide-zoom]')) return;
+    const style = document.createElement('style');
+    style.setAttribute('data-m3e-hide-zoom', 'true');
+    style.textContent = `
+      .leaflet-control-zoom,
+      .maplibregl-ctrl-zoom-in,
+      .maplibregl-ctrl-zoom-out,
+      .maplibregl-ctrl-compass,
+      .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) {
+        display: none !important;
+      }
+    `;
+    root.appendChild(style);
   }
 
   private _watchHaMap(): void {
-    if (this._haMapPollTimer !== undefined) {
-      window.clearInterval(this._haMapPollTimer);
-      this._haMapPollTimer = undefined;
+    if (this._haMapZoomTimer !== undefined) {
+      window.clearTimeout(this._haMapZoomTimer);
     }
-    const tryAttach = (): boolean => {
-      const haMap = this.renderRoot.querySelector('ha-map') as HaMapElement | null;
-      if (!haMap?.leafletMap) return false;
-      this._syncLeafletOverlays();
-      return true;
-    };
-    window.setTimeout(() => tryAttach(), 120);
-    window.setTimeout(() => {
-      const haMap = this.renderRoot.querySelector('ha-map') as HaMapElement | null;
-      try {
-        haMap?.leafletMap?.invalidateSize?.(false);
-      } catch {
-        // ignore
-      }
-      this._syncLeafletOverlays();
-    }, 360);
-    this._haMapPollTimer = window.setInterval(() => {
-      if (tryAttach() && this._haMapPollTimer !== undefined) {
-        window.clearInterval(this._haMapPollTimer);
-        this._haMapPollTimer = undefined;
-      }
-    }, 150);
+    this._hideHaMapZoomControls();
+    this._haMapZoomTimer = window.setTimeout(() => {
+      this._hideHaMapZoomControls();
+      this._fitHaMapBounds(this._mapFocusLine);
+    }, 280);
   }
 
-  private _syncLeafletOverlays(): void {
-    const haMap = this.renderRoot.querySelector('ha-map') as HaMapElement | null;
-    const map = haMap?.leafletMap;
-    const L = haMap?.Leaflet;
-    if (!map) return;
+  private _getOrCreateMarkerEl(
+    cacheKey: string,
+    build: () => HTMLElement,
+  ): HTMLElement {
+    const cached = this._mapMarkerElCache.get(cacheKey);
+    if (cached) return cached;
+    const el = build();
+    this._mapMarkerElCache.set(cacheKey, el);
+    return el;
+  }
 
-    // Remove native zoom controls so no zoom buttons appear on the map
-    try {
-      map.zoomControl?.remove?.();
-      const zoomEl = haMap.shadowRoot?.querySelector('.leaflet-control-zoom') as HTMLElement | null;
-      if (zoomEl) zoomEl.style.display = 'none';
-    } catch {
-      // ignore
-    }
-
-    if (this._leafletMapRef !== map) {
-      this._leafletMapRef = map;
-      this._leafletFitted = false;
-      this._leafletGroup = null;
-      if (!L) {
-        map.on?.('move zoom viewreset resize', () => this.requestUpdate());
-      }
-    }
-
-    if (!L) return;
-
-    if (!this._leafletGroup) {
-      this._leafletGroup = L.layerGroup();
-      (this._leafletGroup as { addTo: (m: LeafletMapLike) => unknown }).addTo(map);
-    }
-
-    this._leafletGroup.clearLayers();
+  private _buildHaMapData(lineMetas: TransitLineMeta[]): {
+    paths: HaMapPaths[];
+    editableLocations: HaMapEditableLocation[];
+  } {
     const it = this._isItalian();
-    const surfaceBg = this._resolveCssColor('var(--md-sys-color-surface)', '#1c1b1f');
-    const primaryHex = this._resolveCssColor('var(--md-sys-color-primary)', '#2196f3');
+    const surfaceHex = this._resolveHexColor('var(--md-sys-color-surface)', '#1c1b1f');
+    const primaryHex = this._resolveHexColor('var(--md-sys-color-primary)', '#2196f3');
+    const baseTime = new Date();
+    const paths: HaMapPaths[] = [];
+    const editableLocations: HaMapEditableLocation[] = [];
+    this._mapLocationMeta.clear();
 
-    for (const meta of this._latestLineMetas) {
-      const strokeColor = this._resolveCssColor(meta.bg, primaryHex);
+    const activeKeys = new Set<string>();
+
+    for (const meta of lineMetas) {
+      if (this._mapFocusLine && this._mapFocusLine !== meta.line) continue;
+      const strokeHex = this._resolveHexColor(meta.bg, primaryHex);
       const geo = this._findRouteFor(meta.entityId, meta.line, meta.routeKey);
-      const isDimmed = Boolean(this._mapFocusLine && this._mapFocusLine !== meta.line);
-      const opacity = isDimmed ? 0.22 : 0.92;
 
       if (geo && geo.coords.length >= 2) {
-        L.polyline(geo.coords, {
-          color: strokeColor,
-          weight: 4,
-          opacity,
-          dashArray: meta.restingLabel ? '6 6' : undefined,
-        }).addTo(this._leafletGroup);
+        paths.push({
+          color: strokeHex,
+          name: `${it ? 'Linea' : 'Line'} ${meta.line}`,
+          points: geo.coords.map((pt, i) => ({
+            point: pt,
+            timestamp: new Date(baseTime.getTime() + i * 1000),
+          })),
+        });
 
         geo.stops.forEach((st, sIdx) => {
           const isEnd = sIdx === 0 || sIdx === geo.stops.length - 1;
-          const marker = L.circleMarker([st.lat, st.lon], {
-            radius: isEnd ? 6.5 : 3.5,
-            color: strokeColor,
-            weight: isEnd ? 3 : 2,
-            fillColor: surfaceBg,
-            fillOpacity: 1,
-            opacity,
+          const size = isEnd ? 14 : 9;
+          const border = isEnd ? 3 : 2;
+          const id = `stop:${meta.routeKey}:${sIdx}`;
+          const cacheKey = `${id}|${strokeHex}|${surfaceHex}|${size}`;
+          activeKeys.add(cacheKey);
+          this._mapLocationMeta.set(id, {
+            kind: 'stop',
+            title: st.name,
+            subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
           });
-          marker.on?.('click', () => {
-            this._mapSelection = {
-              kind: 'stop',
-              title: st.name,
-              subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
-            };
+          const element = this._getOrCreateMarkerEl(cacheKey, () => {
+            const dot = document.createElement('div');
+            dot.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${surfaceHex};border:${border}px solid ${strokeHex};box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.35);`;
+            return dot;
           });
-          marker.addTo(this._leafletGroup);
+          editableLocations.push({
+            id,
+            location: [st.lat, st.lon],
+            element,
+            elementSize: [size, size],
+            title: st.name,
+            locationEditable: false,
+            radiusEditable: false,
+            activatable: true,
+            fit: true,
+          });
         });
       } else {
         const pins: Array<{ lat: number; lon: number; name?: string }> = [];
@@ -1879,64 +1952,87 @@ export class M3eTransitCard extends LitElement {
         ) {
           pins.push({ lat: meta.destLat, lon: meta.destLon, name: meta.destName });
         }
-        for (const p of pins) {
-          const marker = L.circleMarker([p.lat, p.lon], {
-            radius: 6.5,
-            color: strokeColor,
-            weight: 3,
-            fillColor: surfaceBg,
-            fillOpacity: 1,
-            opacity,
+        pins.forEach((p, pIdx) => {
+          const id = `pin:${meta.routeKey}:${pIdx}`;
+          const cacheKey = `${id}|${strokeHex}|${surfaceHex}`;
+          activeKeys.add(cacheKey);
+          if (p.name) {
+            this._mapLocationMeta.set(id, {
+              kind: 'stop',
+              title: p.name,
+              subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
+            });
+          }
+          const element = this._getOrCreateMarkerEl(cacheKey, () => {
+            const dot = document.createElement('div');
+            dot.style.cssText = `width:14px;height:14px;border-radius:50%;background:${surfaceHex};border:3px solid ${strokeHex};box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.35);`;
+            return dot;
           });
-          marker.on?.('click', () => {
-            if (p.name) {
-              this._mapSelection = {
-                kind: 'stop',
-                title: p.name,
-                subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
-              };
-            }
+          editableLocations.push({
+            id,
+            location: [p.lat, p.lon],
+            element,
+            elementSize: [14, 14],
+            title: p.name || meta.line,
+            locationEditable: false,
+            radiusEditable: false,
+            activatable: Boolean(p.name),
+            fit: true,
           });
-          marker.addTo(this._leafletGroup);
-        }
+        });
       }
     }
 
     for (const v of this._liveVehicles) {
-      const meta = this._latestLineMetas.find((m) => m.line === v.line);
-      const bg = this._resolveCssColor(meta?.bg ?? '', primaryHex);
+      if (this._mapFocusLine && v.line && this._mapFocusLine !== v.line) continue;
+      const meta = lineMetas.find((m) => m.line === v.line);
+      const bg = this._resolveHexColor(meta?.bg ?? '', primaryHex);
       const fg = meta?.fg || '#ffffff';
-      const dimmed = Boolean(this._mapFocusLine && v.line && this._mapFocusLine !== v.line);
-      const arrowSvg =
-        v.bearing !== undefined
-          ? `<polygon points="16,1 11,8 21,8" fill="${bg}" stroke="${surfaceBg}" stroke-width="1.2" transform="rotate(${v.bearing.toFixed(0)} 16 16)"/>`
-          : '';
-      const iconHtml = `<svg width="32" height="32" viewBox="0 0 32 32" style="overflow:visible;opacity:${dimmed ? 0.35 : 1}">${arrowSvg}<circle cx="16" cy="16" r="11" fill="${bg}" stroke="${surfaceBg}" stroke-width="2.5"/><text x="16" y="19.5" text-anchor="middle" fill="${fg}" font-size="9" font-weight="700" font-family="Roboto,sans-serif">${v.line || '•'}</text></svg>`;
-      const icon = L.divIcon({
-        html: iconHtml,
-        className: 'm3e-transit-veh-icon',
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
+      const id = `veh:${v.line}:${v.id}`;
+      const bear = v.bearing !== undefined ? Math.round(v.bearing) : 'none';
+      const cacheKey = `${id}|${bg}|${fg}|${bear}`;
+      activeKeys.add(cacheKey);
+      this._mapLocationMeta.set(id, {
+        kind: 'vehicle',
+        title: `${it ? 'Linea' : 'Line'} ${v.line || '•'} · ${v.label}`,
+        subtitle: v.tripId ? `Corsa ${v.tripId}` : it ? 'Posizione live' : 'Live position',
       });
-      const vehMarker = L.marker([v.lat, v.lon], { icon });
-      vehMarker.on?.('click', () => {
-        this._mapSelection = {
-          kind: 'vehicle',
-          title: `${it ? 'Linea' : 'Line'} ${v.line || '•'} · ${v.label}`,
-          subtitle: v.tripId ? `Corsa ${v.tripId}` : it ? 'Posizione live' : 'Live position',
-        };
+      const element = this._getOrCreateMarkerEl(cacheKey, () => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'width:32px;height:32px;cursor:pointer;display:grid;place-items:center;';
+        const arrowSvg =
+          v.bearing !== undefined
+            ? `<polygon points="16,1 11,8 21,8" fill="${bg}" stroke="${surfaceHex}" stroke-width="1.2" transform="rotate(${v.bearing.toFixed(0)} 16 16)"/>`
+            : '';
+        wrap.innerHTML = `<svg width="32" height="32" viewBox="0 0 32 32" style="overflow:visible;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4))">${arrowSvg}<circle cx="16" cy="16" r="11" fill="${bg}" stroke="${surfaceHex}" stroke-width="2.5"/><text x="16" y="19.5" text-anchor="middle" fill="${fg}" font-size="9" font-weight="700" font-family="Roboto,sans-serif">${v.line || '•'}</text></svg>`;
+        return wrap;
       });
-      vehMarker.addTo(this._leafletGroup);
+      editableLocations.push({
+        id,
+        location: [v.lat, v.lon],
+        element,
+        elementSize: [32, 32],
+        title: `${it ? 'Linea' : 'Line'} ${v.line || '•'} · ${v.label}`,
+        locationEditable: false,
+        radiusEditable: false,
+        activatable: true,
+        fit: true,
+      });
     }
 
-    if (!this._leafletFitted) {
-      const pts = this._collectMapPoints(this._latestLineMetas, this._mapFocusLine);
-      if (pts.length > 0) {
-        this._leafletFitted = true;
-        this._fitHaMapBounds(this._mapFocusLine);
-      }
+    for (const k of Array.from(this._mapMarkerElCache.keys())) {
+      if (!activeKeys.has(k)) this._mapMarkerElCache.delete(k);
     }
+
+    return { paths, editableLocations };
   }
+
+  private _onHaMapLocationClicked = (e: CustomEvent<{ id?: string }>): void => {
+    const id = e.detail?.id;
+    if (!id) return;
+    const meta = this._mapLocationMeta.get(id);
+    if (meta) this._mapSelection = meta;
+  };
 
   private async _openSheet(
     mode: 'departure' | 'journey' | 'map',
@@ -2026,8 +2122,26 @@ export class M3eTransitCard extends LitElement {
     }, 1800);
   }
 
-  private _findCurrentBusStopIdx(dep: NormalizedDeparture): number {
-    if (!dep.stops.length) return -1;
+  private _findCurrentBusPosition(
+    dep: NormalizedDeparture,
+  ): { stopIdx: number; frac: number; isLiveGps: boolean } | null {
+    if (!dep.stops.length) return null;
+    const lastIdx = dep.stops.length - 1;
+    const uOrigin = dep.userOriginIdx !== undefined && dep.userOriginIdx >= 0 ? dep.userOriginIdx : 0;
+
+    // Phase-aware segment range: before reaching user's stop (minutes > 0), only search [0, uOrigin - 1]
+    // After/at user's stop (minutes <= 0), search [uOrigin, lastIdx - 1]
+    let minSeg = 0;
+    let maxSeg = Math.max(0, lastIdx - 1);
+    if (uOrigin > 0) {
+      if (dep.minutes > 0) {
+        minSeg = 0;
+        maxSeg = Math.max(0, uOrigin - 1);
+      } else {
+        minSeg = Math.min(uOrigin, Math.max(0, lastIdx - 1));
+        maxSeg = Math.max(minSeg, lastIdx - 1);
+      }
+    }
 
     // 1. Match live GPS vehicle by tripId or vehicleLabel
     const veh = this._liveVehicles.find(
@@ -2035,43 +2149,100 @@ export class M3eTransitCard extends LitElement {
         (dep.tripId && v.tripId === dep.tripId) ||
         (dep.vehicleLabel && v.label && v.label === dep.vehicleLabel),
     );
-    if (veh) {
+    if (veh && lastIdx > 0) {
       const cosLat = Math.cos((veh.lat * Math.PI) / 180);
-      let bestIdx = -1;
-      let bestDistM = Infinity;
-      dep.stops.forEach((st, idx) => {
-        if (st.lat === undefined || st.lon === undefined) return;
-        const dLat = (st.lat - veh.lat) * 111320;
-        const dLon = (st.lon - veh.lon) * 111320 * cosLat;
-        const dist = Math.hypot(dLat, dLon);
-        if (dist < bestDistM) {
-          bestDistM = dist;
-          bestIdx = idx;
+      let bestSeg = -1;
+      let bestT = 0;
+      let bestScore = Infinity;
+      let bestRawDist = Infinity;
+
+      for (let i = minSeg; i <= maxSeg; i++) {
+        const sA = dep.stops[i];
+        const sB = dep.stops[i + 1];
+        if (
+          sA?.lat === undefined ||
+          sA?.lon === undefined ||
+          sB?.lat === undefined ||
+          sB?.lon === undefined
+        ) {
+          continue;
         }
-      });
-      if (bestIdx >= 0 && bestDistM <= 2500) {
-        // On circular routes where first and last stop share coordinates, prefer origin before departure
-        if (bestIdx === dep.stops.length - 1 && dep.minutes > 0) {
-          return 0;
+        const ax = (sA.lon - veh.lon) * 111320 * cosLat;
+        const ay = (sA.lat - veh.lat) * 111320;
+        const bx = (sB.lon - veh.lon) * 111320 * cosLat;
+        const by = (sB.lat - veh.lat) * 111320;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        const t = lenSq > 1 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+        const px = ax + t * dx;
+        const py = ay + t * dy;
+        const dist = Math.hypot(px, py);
+
+        // Bearing alignment penalty prevents matching same-named stops in the opposite direction
+        let penalty = 0;
+        if (veh.bearing !== undefined && lenSq > 25) {
+          const segBearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+          const angDiff = Math.abs(((veh.bearing - segBearing + 540) % 360) - 180);
+          if (angDiff > 105) {
+            penalty = 1500;
+          }
         }
-        return bestIdx;
+
+        const score = dist + penalty;
+        if (score < bestScore) {
+          bestScore = score;
+          bestRawDist = dist;
+          bestSeg = i;
+          bestT = t;
+        }
+      }
+
+      if (bestSeg >= 0 && bestRawDist <= 2500) {
+        if (bestT > 0.92 && bestSeg < lastIdx) {
+          return { stopIdx: bestSeg + 1, frac: 0, isLiveGps: true };
+        }
+        return { stopIdx: bestSeg, frac: bestT, isLiveGps: true };
       }
     }
 
-    // 2. Fallback: estimate from stop clock times once the bus is due/departed
-    if (dep.minutes <= 0) {
-      let lastIdx = 0;
-      dep.stops.forEach((st, idx) => {
-        if (!st.time) return;
-        const tMs = parseTimestampMs(st.time, this._nowMs);
-        if (tMs !== null && tMs <= this._nowMs) {
-          lastIdx = idx;
+    // 2. Fallback: interpolate from stop clock times within the active phase
+    const searchStart = uOrigin > 0 && dep.minutes <= 0 ? uOrigin : 0;
+    const searchEnd = uOrigin > 0 && dep.minutes > 0 ? uOrigin : lastIdx;
+    const timed: { idx: number; ms: number }[] = [];
+    for (let i = searchStart; i <= searchEnd; i++) {
+      const st = dep.stops[i];
+      if (!st?.time) continue;
+      const tMs = parseTimestampMs(st.time, this._nowMs);
+      if (tMs !== null) timed.push({ idx: i, ms: tMs });
+    }
+    if (timed.length >= 2) {
+      if (this._nowMs >= timed[0].ms) {
+        for (let k = 0; k < timed.length - 1; k++) {
+          const a = timed[k];
+          const b = timed[k + 1];
+          if (this._nowMs >= a.ms && this._nowMs <= b.ms) {
+            const span = b.ms - a.ms;
+            const t = span > 0 ? Math.max(0, Math.min(1, (this._nowMs - a.ms) / span)) : 0;
+            const totalStopSpan = b.idx - a.idx;
+            const pos = a.idx + t * totalStopSpan;
+            const stopIdx = Math.min(lastIdx, Math.floor(pos));
+            const frac = stopIdx < lastIdx ? pos - stopIdx : 0;
+            return { stopIdx, frac, isLiveGps: false };
+          }
         }
-      });
-      return lastIdx;
+        const lastTimed = timed[timed.length - 1];
+        if (this._nowMs > lastTimed.ms) {
+          return { stopIdx: lastTimed.idx, frac: 0, isLiveGps: false };
+        }
+      }
     }
 
-    return -1;
+    if (dep.minutes <= 0) {
+      return { stopIdx: uOrigin, frac: 0, isLiveGps: false };
+    }
+
+    return null;
   }
 
   private _openMoreInfo(entityId: string): void {
@@ -2106,17 +2277,7 @@ export class M3eTransitCard extends LitElement {
   private _renderNativeHaMap(lineMetas: TransitLineMeta[]) {
     const it = this._isItalian();
     const darkMode = Boolean(this.hass?.themes?.darkMode);
-    const haMap = this.renderRoot.querySelector('ha-map') as HaMapElement | null;
-    const map = haMap?.leafletMap;
-    const needsSvgFallback = Boolean(map && !haMap?.Leaflet && map.latLngToContainerPoint);
-
-    const resolveStroke = (bg: string) =>
-      bg.startsWith('#') ||
-      bg.startsWith('hsl') ||
-      bg.startsWith('rgb') ||
-      (bg.startsWith('var(') && !bg.includes('-container'))
-        ? bg
-        : 'var(--md-sys-color-primary)';
+    const { paths, editableLocations } = this._buildHaMapData(lineMetas);
 
     return html`
       <div class="map-canvas">
@@ -2126,10 +2287,15 @@ export class M3eTransitCard extends LitElement {
                 class="native-ha-map"
                 .hass=${this.hass}
                 .entities=${[]}
+                .paths=${paths}
+                .editableLocations=${editableLocations}
                 .autoFit=${false}
                 .fitZones=${false}
+                .clusterMarkers=${false}
+                .themeMode=${darkMode ? 'dark' : 'light'}
                 .darkMode=${darkMode}
                 .interactiveZones=${false}
+                @editable-location-clicked=${this._onHaMapLocationClicked}
               ></ha-map>
             `
           : html`
@@ -2137,71 +2303,6 @@ export class M3eTransitCard extends LitElement {
                 <m3e-loading-indicator size="28" variant="contained"></m3e-loading-indicator>
               </div>
             `}
-
-        ${needsSvgFallback && map?.latLngToContainerPoint
-          ? html`
-              <svg class="map-overlay-svg">
-                ${lineMetas.map((meta) => {
-                  const strokeColor = resolveStroke(meta.bg);
-                  const geo = this._findRouteFor(meta.entityId, meta.line, meta.routeKey);
-                  const dimmed = Boolean(this._mapFocusLine && this._mapFocusLine !== meta.line);
-                  if (!geo || geo.coords.length < 2) return nothing;
-                  const pts = geo.coords.map(([lat, lon]) => map.latLngToContainerPoint!([lat, lon]));
-                  const pathD = pts
-                    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-                    .join(' ');
-                  return svg`
-                    <g opacity=${dimmed ? '0.22' : '0.92'}>
-                      <path d=${pathD} fill="none" stroke=${strokeColor} stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
-                      ${geo.stops.map((st, sIdx) => {
-                        const sp = map.latLngToContainerPoint!([st.lat, st.lon]);
-                        const isEnd = sIdx === 0 || sIdx === geo.stops.length - 1;
-                        return svg`
-                          <circle
-                            class="map-interactive-dot"
-                            cx=${sp.x.toFixed(1)}
-                            cy=${sp.y.toFixed(1)}
-                            r=${isEnd ? '6.5' : '3.5'}
-                            fill="var(--md-sys-color-surface)"
-                            stroke=${strokeColor}
-                            stroke-width=${isEnd ? '3' : '2'}
-                            @click=${() => {
-                              this._mapSelection = {
-                                kind: 'stop',
-                                title: st.name,
-                                subtitle: `${it ? 'Linea' : 'Line'} ${meta.line}`,
-                              };
-                            }}
-                          />
-                        `;
-                      })}
-                    </g>
-                  `;
-                })}
-                ${this._liveVehicles.map((v) => {
-                  const vp = map.latLngToContainerPoint!([v.lat, v.lon]);
-                  const meta = lineMetas.find((m) => m.line === v.line);
-                  const bg = resolveStroke(meta?.bg ?? '');
-                  return svg`
-                    <g
-                      class="map-interactive-dot"
-                      transform="translate(${vp.x.toFixed(1)}, ${vp.y.toFixed(1)})"
-                      @click=${() => {
-                        this._mapSelection = {
-                          kind: 'vehicle',
-                          title: `${it ? 'Linea' : 'Line'} ${v.line || '•'} · ${v.label}`,
-                          subtitle: v.tripId ? `Corsa ${v.tripId}` : it ? 'Posizione live' : 'Live position',
-                        };
-                      }}
-                    >
-                      <circle r="11" fill=${bg} stroke="var(--md-sys-color-surface)" stroke-width="2.5" />
-                      <text y="3.5" text-anchor="middle" fill=${meta?.fg || '#fff'} font-size="8.5" font-weight="700">${v.line || '•'}</text>
-                    </g>
-                  `;
-                })}
-              </svg>
-            `
-          : nothing}
 
         <!-- Single Recenter FAB (no zoom buttons per user request) -->
         <div class="map-fabs">
@@ -2233,7 +2334,7 @@ export class M3eTransitCard extends LitElement {
           ) ?? this._activeDep
         : null;
     const journey = this._activeJourney;
-    const currentStopIdx = dep ? this._findCurrentBusStopIdx(dep) : -1;
+    const busPos = dep ? this._findCurrentBusPosition(dep) : null;
 
     const headerTitle =
       this._sheetMode === 'map'
@@ -2369,7 +2470,6 @@ export class M3eTransitCard extends LitElement {
                         class=${classMap({ 'sheet-meta-row': true, 'is-focused': isFocused })}
                         @click=${() => {
                           this._mapFocusLine = isFocused ? null : m.line;
-                          this._syncLeafletOverlays();
                           this._fitHaMapBounds(this._mapFocusLine);
                         }}
                       >
@@ -2537,101 +2637,124 @@ export class M3eTransitCard extends LitElement {
                     </div>
                   </div>
 
-                  <!-- Vertical Stops Timeline (colored with line color + live bus position) -->
+                  <!-- Vertical Stops Timeline (colored with line color + gliding live bus marker) -->
                   ${dep.stops.length > 0
-                    ? html`
-                        <div class="dep-stops-list">
-                          ${dep.stops.map((st, sIdx) => {
-                            const dotColor =
-                              dep.lineBg.startsWith('#') ||
-                              dep.lineBg.startsWith('hsl') ||
-                              dep.lineBg.startsWith('rgb') ||
-                              (dep.lineBg.startsWith('var(') && !dep.lineBg.includes('-container'))
-                                ? dep.lineBg
-                                : 'var(--md-sys-color-primary)';
-                            const isEnd = sIdx === dep.stops.length - 1;
-                            const isCurrent = currentStopIdx >= 0 && sIdx === currentStopIdx;
-                            const isPassed = currentStopIdx >= 0 && sIdx < currentStopIdx;
-                            const topSegColor =
-                              currentStopIdx < 0 || sIdx <= currentStopIdx
-                                ? dotColor
-                                : 'var(--md-sys-color-outline-variant)';
-                            const bottomSegColor =
-                              currentStopIdx < 0 || sIdx < currentStopIdx
-                                ? dotColor
-                                : 'var(--md-sys-color-outline-variant)';
-                            return html`
-                              <div
-                                class=${classMap({
-                                  'dep-stop-row': true,
-                                  'is-passed': isPassed,
-                                  'is-current': isCurrent,
-                                })}
-                                style=${isCurrent
-                                  ? styleMap({
-                                      backgroundColor: `color-mix(in srgb, ${dotColor} 14%, transparent)`,
-                                    })
-                                  : nothing}
-                              >
-                                <div class="dep-stop-rail">
-                                  ${sIdx > 0
-                                    ? html`<span
-                                        class="dep-rail-seg"
-                                        style=${styleMap({ backgroundColor: topSegColor })}
-                                      ></span>`
-                                    : html`<span class="dep-rail-seg is-spacer"></span>`}
-                                  ${isCurrent
-                                    ? html`
-                                        <span
-                                          class="dep-bus-badge"
-                                          style=${styleMap({
-                                            backgroundColor: dotColor,
-                                            color: dep.lineFg,
-                                          })}
-                                          title=${it ? 'Posizione attuale' : 'Current stop'}
-                                        >
-                                          <ha-icon class="moving-bus-icon" icon="mdi:bus"></ha-icon>
-                                        </span>
-                                      `
-                                    : html`
-                                        <span
-                                          class="dep-rail-dot ${isEnd || (currentStopIdx >= 0 && !isPassed) ? 'is-hollow' : ''}"
-                                          style=${styleMap(
-                                            isEnd || (currentStopIdx >= 0 && !isPassed)
-                                              ? { borderColor: dotColor }
-                                              : { backgroundColor: dotColor },
-                                          )}
-                                        ></span>
-                                      `}
-                                  ${!isEnd
-                                    ? html`<span
-                                        class="dep-rail-seg"
-                                        style=${styleMap({ backgroundColor: bottomSegColor })}
-                                      ></span>`
-                                    : html`<span class="dep-rail-seg is-spacer"></span>`}
-                                </div>
-                                <div class="dep-stop-info">
-                                  <span class="dep-stop-name">${st.name}</span>
-                                  ${isCurrent
-                                    ? html`<span
-                                        class="dep-here-tag"
-                                        style=${styleMap({ color: dotColor })}
-                                      >
-                                        ${it ? 'Qui ora' : 'Now here'}
-                                      </span>`
+                    ? (() => {
+                        const dotColor =
+                          dep.lineBg.startsWith('#') ||
+                          dep.lineBg.startsWith('hsl') ||
+                          dep.lineBg.startsWith('rgb') ||
+                          (dep.lineBg.startsWith('var(') && !dep.lineBg.includes('-container'))
+                            ? dep.lineBg
+                            : 'var(--md-sys-color-primary)';
+                        const busTopPx = busPos
+                          ? 4 + (busPos.stopIdx + busPos.frac) * 40 + 20 - 12
+                          : null;
+                        return html`
+                          <div class="dep-stops-list">
+                            ${dep.stops.map((st, sIdx) => {
+                              const isEnd = sIdx === dep.stops.length - 1;
+                              const isPassed =
+                                busPos !== null &&
+                                (sIdx < busPos.stopIdx ||
+                                  (sIdx === busPos.stopIdx && busPos.frac > 0.08));
+                              const isCurrent =
+                                busPos !== null && sIdx === busPos.stopIdx && busPos.frac < 0.15;
+                              const topSegColor =
+                                busPos === null || sIdx <= busPos.stopIdx
+                                  ? dotColor
+                                  : 'var(--md-sys-color-outline-variant)';
+                              const bottomSegColor =
+                                busPos === null ||
+                                sIdx < busPos.stopIdx ||
+                                (sIdx === busPos.stopIdx && busPos.frac > 0)
+                                  ? dotColor
+                                  : 'var(--md-sys-color-outline-variant)';
+                              return html`
+                                <div
+                                  class=${classMap({
+                                    'dep-stop-row': true,
+                                    'is-passed': isPassed,
+                                    'is-current': isCurrent,
+                                    'is-user-origin': Boolean(st.isUserOrigin),
+                                  })}
+                                  style=${isCurrent
+                                    ? styleMap({
+                                        backgroundColor: `color-mix(in srgb, ${dotColor} 14%, transparent)`,
+                                      })
                                     : nothing}
+                                >
+                                  <div class="dep-stop-rail">
+                                    ${sIdx > 0
+                                      ? html`<span
+                                          class="dep-rail-seg"
+                                          style=${styleMap({ backgroundColor: topSegColor })}
+                                        ></span>`
+                                      : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                    <span
+                                      class="dep-rail-dot ${isEnd || (busPos !== null && !isPassed) ? 'is-hollow' : ''}"
+                                      style=${styleMap(
+                                        isEnd || (busPos !== null && !isPassed)
+                                          ? { borderColor: dotColor }
+                                          : { backgroundColor: dotColor },
+                                      )}
+                                    ></span>
+                                    ${!isEnd
+                                      ? html`<span
+                                          class="dep-rail-seg"
+                                          style=${styleMap({ backgroundColor: bottomSegColor })}
+                                        ></span>`
+                                      : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                  </div>
+                                  <div class="dep-stop-info">
+                                    <span class="dep-stop-name">${st.name}</span>
+                                    ${st.isUserOrigin
+                                      ? html`<span
+                                          class="dep-origin-tag"
+                                          style=${styleMap({
+                                            color: dotColor,
+                                            backgroundColor: `color-mix(in srgb, ${dotColor} 14%, transparent)`,
+                                          })}
+                                        >
+                                          ${it ? 'Tua fermata' : 'Your stop'}
+                                        </span>`
+                                      : nothing}
+                                    ${isCurrent
+                                      ? html`<span
+                                          class="dep-here-tag"
+                                          style=${styleMap({ color: dotColor })}
+                                        >
+                                          ${it ? 'Qui ora' : 'Now here'}
+                                        </span>`
+                                      : nothing}
+                                  </div>
+                                  ${st.time ? html`<span class="dep-stop-time">${st.time}</span>` : nothing}
                                 </div>
-                                ${st.time ? html`<span class="dep-stop-time">${st.time}</span>` : nothing}
-                              </div>
-                            `;
-                          })}
-                          ${dep.stopsCount && dep.stops.length <= 2
-                            ? html`<div class="stops-count-hint">
-                                ${dep.stopsCount} ${it ? 'fermate lungo il percorso' : 'stops along route'}
-                              </div>`
-                            : nothing}
-                        </div>
-                      `
+                              `;
+                            })}
+                            ${busTopPx !== null
+                              ? html`
+                                  <span
+                                    class="dep-bus-marker"
+                                    style=${styleMap({
+                                      top: `${busTopPx}px`,
+                                      backgroundColor: dotColor,
+                                      color: dep.lineFg,
+                                    })}
+                                    title=${it ? 'Posizione attuale' : 'Current position'}
+                                  >
+                                    <ha-icon class="static-bus-icon" icon="mdi:bus"></ha-icon>
+                                  </span>
+                                `
+                              : nothing}
+                            ${dep.stopsCount && dep.stops.length <= 2
+                              ? html`<div class="stops-count-hint">
+                                  ${dep.stopsCount} ${it ? 'fermate lungo il percorso' : 'stops along route'}
+                                </div>`
+                              : nothing}
+                          </div>
+                        `;
+                      })()
                     : nothing}
 
                   ${dep.shortTurnStop
@@ -3963,7 +4086,9 @@ export class M3eTransitCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        min-height: 38px;
+        height: 40px;
+        min-height: 40px;
+        box-sizing: border-box;
         padding: 0 8px;
         border-radius: 12px;
         transition: background-color 200ms ease;
@@ -3971,10 +4096,6 @@ export class M3eTransitCard extends LitElement {
 
       .dep-stop-row.is-passed {
         opacity: 0.55;
-      }
-
-      .dep-stop-row.is-current {
-        min-height: 44px;
       }
 
       .dep-stop-rail {
@@ -4008,29 +4129,22 @@ export class M3eTransitCard extends LitElement {
         box-sizing: border-box;
       }
 
-      .dep-bus-badge {
+      .dep-bus-marker {
+        position: absolute;
+        left: 8px;
         width: 24px;
         height: 24px;
         border-radius: 12px;
         display: grid;
         place-items: center;
-        flex-shrink: 0;
+        z-index: 2;
+        pointer-events: none;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        transition: top 1.4s cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .moving-bus-icon {
+      .static-bus-icon {
         --mdc-icon-size: 15px;
-        animation: m3e-bus-drive 1.6s ease-in-out infinite;
-      }
-
-      @keyframes m3e-bus-drive {
-        0%,
-        100% {
-          transform: translateX(-1px) translateY(0);
-        }
-        50% {
-          transform: translateX(1.5px) translateY(-1px);
-        }
       }
 
       .dep-stop-info {
@@ -4049,8 +4163,17 @@ export class M3eTransitCard extends LitElement {
         white-space: nowrap;
       }
 
-      .dep-stop-row.is-current .dep-stop-name {
+      .dep-stop-row.is-current .dep-stop-name,
+      .dep-stop-row.is-user-origin .dep-stop-name {
         font-weight: 700;
+      }
+
+      .dep-origin-tag {
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 999px;
+        flex-shrink: 0;
       }
 
       .dep-here-tag {
