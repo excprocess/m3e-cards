@@ -2122,14 +2122,12 @@ export class M3eTransitCard extends LitElement {
             : nothing}
         </div>
 
-        <!-- M3 Expressive Sliding Segmented Button (Linee | Viaggi) -->
+        <!-- Official M3 Outlined Segmented Button (Linee | Viaggi) -->
         <div
-          class="m3-segmented-btn ${this._viewMode === 'journeys' ? 'is-right' : 'is-left'}"
+          class="m3-segmented-btn"
           role="group"
           aria-label=${it ? 'Modalità visualizzazione' : 'View mode'}
         >
-          <span class="seg-slider" aria-hidden="true"></span>
-
           <button
             type="button"
             class=${classMap({ 'seg-segment': true, selected: this._viewMode === 'lines' })}
@@ -2228,9 +2226,9 @@ export class M3eTransitCard extends LitElement {
                           this._selectedTripKey = selected ? null : key;
                         }}
                       >
-                        ${selected
-                          ? html`<ha-icon class="chip-icon" icon="mdi:check"></ha-icon>`
-                          : nothing}
+                        <span class="chip-check-wrap ${selected ? 'is-shown' : ''}">
+                          <ha-icon class="chip-icon" icon="mdi:check"></ha-icon>
+                        </span>
                         <span>${j.name}</span>
                       </button>
                     `;
@@ -2529,65 +2527,44 @@ export class M3eTransitCard extends LitElement {
         --mdc-icon-size: 18px;
       }
 
-      /* M3 Expressive Sliding Segmented Toggle */
+      /* Official M3 Outlined Segmented Button */
       .m3-segmented-btn {
-        position: relative;
         display: grid;
         grid-template-columns: 1fr 1fr;
         height: 40px;
-        padding: 3px;
-        box-sizing: border-box;
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid var(--md-sys-color-outline);
         border-radius: 20px;
-        background-color: var(--md-sys-color-surface-container-high);
+        background-color: transparent;
         overflow: hidden;
-      }
-
-      .seg-slider {
-        position: absolute;
-        top: 3px;
-        bottom: 3px;
-        left: 3px;
-        width: calc(50% - 3px);
-        border-radius: 17px;
-        background-color: var(--md-sys-color-secondary-container);
-        transform: translateX(0%);
-        transition: transform 300ms cubic-bezier(0.2, 0, 0, 1);
-        pointer-events: none;
-        z-index: 0;
-      }
-
-      .m3-segmented-btn.is-right .seg-slider {
-        transform: translateX(100%);
+        box-sizing: border-box;
       }
 
       .seg-segment {
-        position: relative;
-        z-index: 1;
         appearance: none;
         border: none;
         background: transparent;
-        color: var(--md-sys-color-on-surface-variant);
+        color: var(--md-sys-color-on-surface);
         font-family: inherit;
         font-size: 14px;
         font-weight: 500;
+        letter-spacing: 0.1px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
         padding: 0 12px;
-        border-radius: 17px;
         -webkit-tap-highlight-color: transparent;
         transition:
-          color 200ms cubic-bezier(0.2, 0, 0, 1),
-          transform 160ms cubic-bezier(0.2, 0, 0, 1);
+          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .seg-segment:active {
-        transform: scale(0.96);
+      .seg-segment + .seg-segment {
+        border-left: 1px solid var(--md-sys-color-outline);
       }
 
       .seg-segment.selected {
+        background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         font-weight: 600;
       }
@@ -2600,17 +2577,17 @@ export class M3eTransitCard extends LitElement {
         opacity: 0;
         margin-right: 0;
         overflow: hidden;
-        transform: scale(0.6);
+        transform: scale(0.5);
         transition:
-          width 240ms cubic-bezier(0.2, 0, 0, 1),
-          margin-right 240ms cubic-bezier(0.2, 0, 0, 1),
-          opacity 180ms ease,
-          transform 240ms cubic-bezier(0.2, 0, 0, 1);
+          width 200ms cubic-bezier(0.2, 0, 0, 1),
+          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 160ms ease,
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .seg-check-wrap.is-shown {
         width: 18px;
-        margin-right: 6px;
+        margin-right: 8px;
         opacity: 1;
         transform: scale(1);
       }
@@ -2619,7 +2596,7 @@ export class M3eTransitCard extends LitElement {
         --mdc-icon-size: 18px;
       }
 
-      /* M3 Filter Chips */
+      /* Official M3 Filter Chips (8px radius, smooth elevation/container & checkmark transition) */
       .chips-row {
         display: flex;
         flex-wrap: wrap;
@@ -2630,9 +2607,9 @@ export class M3eTransitCard extends LitElement {
       .m3-filter-chip {
         position: relative;
         appearance: none;
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid var(--md-sys-color-outline);
         background-color: transparent;
-        color: var(--md-sys-color-on-surface);
+        color: var(--md-sys-color-on-surface-variant);
         height: 32px;
         padding: 0 12px;
         border-radius: 8px;
@@ -2645,19 +2622,18 @@ export class M3eTransitCard extends LitElement {
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
         transition:
-          border-radius 240ms cubic-bezier(0.2, 0, 0, 1),
           background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-          border-color 200ms ease,
-          transform 160ms cubic-bezier(0.2, 0, 0, 1);
+          border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1),
+          padding 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .m3-filter-chip:active {
-        transform: scale(0.94);
+      .m3-filter-chip:hover {
+        background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
       }
 
       .m3-filter-chip.selected {
         border-color: transparent;
-        border-radius: 16px;
         background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         font-weight: 600;
@@ -2665,6 +2641,28 @@ export class M3eTransitCard extends LitElement {
 
       .m3-filter-chip.disabled {
         opacity: 0.56;
+      }
+
+      .chip-check-wrap {
+        display: inline-flex;
+        align-items: center;
+        width: 0;
+        opacity: 0;
+        margin-right: 0;
+        overflow: hidden;
+        transform: scale(0.5);
+        transition:
+          width 200ms cubic-bezier(0.2, 0, 0, 1),
+          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 160ms ease,
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .chip-check-wrap.is-shown {
+        width: 16px;
+        margin-right: 4px;
+        opacity: 1;
+        transform: scale(1);
       }
 
       .chip-icon {

@@ -24,7 +24,9 @@ interface RawTrainStop {
   programmata?: string | number;
   partenza_teorica?: string | number;
   arrivo_teorico?: string | number;
-  effettiva?: string | number;
+  effettiva?: string | number | null;
+  ritardo?: number | null;
+  arrivato?: boolean;
   platform?: string | number;
   binario?: string | number;
   binarioEffettivoPartenzaDescrizione?: string | number;
@@ -39,6 +41,7 @@ interface RawTrainStop {
 
 interface RawTrainRun {
   id?: string | number;
+  treno?: string; // MyTreno format: "REG 20799"
   number?: string | number;
   train_number?: string | number;
   numero?: string | number;
@@ -51,7 +54,9 @@ interface RawTrainRun {
   destinazione?: string;
   origin?: string;
   origine?: string;
+  provenienza?: string; // MyTreno arrivals format: "AVEZZANO"
   headsign?: string;
+  orario?: string | number; // MyTreno format: "15:19"
   time?: string | number;
   scheduled_time?: string | number;
   departure_time?: string | number;
@@ -62,16 +67,18 @@ interface RawTrainRun {
   compOrarioArrivo?: string;
   orarioPartenzaZero?: string;
   orarioArrivoZero?: string;
-  delay?: number | string;
-  ritardo?: number | string;
-  platform?: string | number;
-  binario?: string | number;
-  binarioEffettivo?: string | number;
-  binarioProgrammato?: string | number;
-  binarioEffettivoPartenzaDescrizione?: string | number;
-  binarioProgrammatoPartenzaDescrizione?: string | number;
-  binarioEffettivoArrivoDescrizione?: string | number;
-  binarioProgrammatoArrivoDescrizione?: string | number;
+  delay?: number | string | null;
+  ritardo?: number | string | null;
+  platform?: string | number | null;
+  binario?: string | number | null;
+  binario_previsto?: string | number | null; // MyTreno format
+  binario_effettivo?: string | number | null; // MyTreno format
+  binarioEffettivo?: string | number | null;
+  binarioProgrammato?: string | number | null;
+  binarioEffettivoPartenzaDescrizione?: string | number | null;
+  binarioProgrammatoPartenzaDescrizione?: string | number | null;
+  binarioEffettivoArrivoDescrizione?: string | number | null;
+  binarioProgrammatoArrivoDescrizione?: string | number | null;
   departed?: boolean;
   arrived?: boolean;
   partito?: boolean;
@@ -94,7 +101,9 @@ interface RawTrainRun {
 interface NormalizedStop {
   name: string;
   time: string;
+  scheduledTime: string;
   platform: string;
+  delayMin: number | null;
   status: 'passed' | 'current' | 'upcoming';
   isStationStop: boolean;
 }
@@ -105,12 +114,13 @@ interface NormalizedTrain {
   direction: 'departures' | 'arrivals';
   category: string;
   number: string;
+  displayTrain: string;
   origin: string;
   destination: string;
   endpointLabel: string;
   timeClock: string;
   minutesFromNow: number;
-  delayMin: number;
+  delayMin: number | null; // null = scheduled (not yet departed / no RT)
   platform: string;
   platformActual: boolean;
   isPassed: boolean;
@@ -174,6 +184,51 @@ function cleanStr(val: unknown): string {
   return s.toLowerCase() === 'null' || s.toLowerCase() === 'none' ? '' : s;
 }
 
+/**
+ * Clean duplicated MyTreno station names like "Stazione La Rustica Citta' La Rustica Citta'"
+ * into "La Rustica Citta'".
+ */
+function cleanStationTitle(raw: string): string {
+  let s = raw.replace(/^mytreno[\s_-]*/i, '').replace(/^stazione\s+/i, '').trim();
+  const words = s.split(/\s+/);
+  if (words.length >= 2 && words.length % 2 === 0) {
+    const half = words.length / 2;
+    const first = words.slice(0, half).join(' ');
+    const second = words.slice(half).join(' ');
+    if (normStation(first) === normStation(second)) {
+      s = first;
+    }
+  }
+  return s || raw;
+}
+
+function parseCategoryAndNumber(
+  raw: RawTrainRun,
+  fallbackIdx: number,
+): { category: string; number: string; displayTrain: string } {
+  const trenoStr = cleanStr(raw.treno ?? raw.compNumeroTreno);
+  if (trenoStr) {
+    const m = trenoStr.match(/^([A-Za-z]+)\s*(\d+.*)$/);
+    if (m) {
+      return {
+        category: m[1].toUpperCase(),
+        number: m[2].trim(),
+        displayTrain: `${m[1].toUpperCase()} ${m[2].trim()}`,
+      };
+    }
+    if (/^\d+$/.test(trenoStr)) {
+      const cat = cleanStr(raw.categoriaDescrizione ?? raw.categoria ?? raw.category) || 'REG';
+      return { category: cat, number: trenoStr, displayTrain: `${cat} ${trenoStr}` };
+    }
+    return { category: '', number: trenoStr, displayTrain: trenoStr };
+  }
+  const num =
+    cleanStr(raw.numeroTreno ?? raw.train_number ?? raw.number ?? raw.numero ?? raw.id) ||
+    `${fallbackIdx + 1}`;
+  const cat = cleanStr(raw.categoriaDescrizione ?? raw.categoria ?? raw.category) || 'REG';
+  return { category: cat, number: num, displayTrain: `${cat} ${num}`.trim() };
+}
+
 @customElement('m3e-train-card')
 export class M3eTrainCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -185,12 +240,12 @@ export class M3eTrainCard extends LitElement {
   @state() private _direction: 'departures' | 'arrivals' = 'departures';
   @state() private _selectedEndpoint: string | null = null;
   @state() private _showPassed = false;
-  @state() private _listAnimKey = 0;
 
   // Bottom Sheet state
   @state() private _popupOpen = false;
   @state() private _isClosing = false;
   @state() private _activeTrainId: string | null = null;
+  @state() private _loadingDetailForNumber: string | null = null;
   @state() private _refreshState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
@@ -220,6 +275,17 @@ export class M3eTrainCard extends LitElement {
     return (this._config?.entity || this._config?.sensor || '').trim();
   }
 
+  private _findSelectedTrainEntity(): HassEntity | undefined {
+    if (!this.hass) return undefined;
+    if (this.hass.states['sensor.mytreno_selected_train']) {
+      return this.hass.states['sensor.mytreno_selected_train'];
+    }
+    const id = Object.keys(this.hass.states).find(
+      (k) => k.startsWith('sensor.') && k.includes('selected_train'),
+    );
+    return id ? this.hass.states[id] : undefined;
+  }
+
   public getCardSize(): number {
     const count = this._config?.max_trains ?? 6;
     return Math.ceil((150 + count * 64) / 50);
@@ -241,7 +307,7 @@ export class M3eTrainCard extends LitElement {
   public static getStubConfig(hass?: HomeAssistant): M3ETrainCardConfig {
     const trainSensor = hass
       ? Object.keys(hass.states).find((id) => {
-          if (!id.startsWith('sensor.')) return false;
+          if (!id.startsWith('sensor.') || id.includes('selected_train')) return false;
           const attrs = (hass.states[id]?.attributes ?? {}) as Record<string, unknown>;
           return (
             /mytreno|viaggiatreno|trenitalia|treni|train/i.test(id) ||
@@ -265,7 +331,7 @@ export class M3eTrainCard extends LitElement {
     hass: HomeAssistant,
     entityId: string,
   ): { config: M3ETrainCardConfig } | null {
-    if (!entityId.startsWith('sensor.')) return null;
+    if (!entityId.startsWith('sensor.') || entityId.includes('selected_train')) return null;
     const attrs = (hass.states[entityId]?.attributes ?? {}) as Record<string, unknown>;
     const hasTrainAttrs =
       Array.isArray(attrs.partenze) ||
@@ -308,6 +374,7 @@ export class M3eTrainCard extends LitElement {
       this._popupOpen = false;
       this._isClosing = false;
       this._activeTrainId = null;
+      this._loadingDetailForNumber = null;
     });
   }
 
@@ -319,10 +386,10 @@ export class M3eTrainCard extends LitElement {
       changedProps.has('_direction') ||
       changedProps.has('_selectedEndpoint') ||
       changedProps.has('_showPassed') ||
-      changedProps.has('_listAnimKey') ||
       changedProps.has('_popupOpen') ||
       changedProps.has('_isClosing') ||
       changedProps.has('_activeTrainId') ||
+      changedProps.has('_loadingDetailForNumber') ||
       changedProps.has('_refreshState')
     ) {
       return true;
@@ -338,7 +405,11 @@ export class M3eTrainCard extends LitElement {
         ? oldHass.states[this._config.arrivals_entity] !==
           this.hass.states[this._config.arrivals_entity]
         : false;
-      return primaryChanged || arrivalsChanged;
+      const selEnt = this._findSelectedTrainEntity();
+      const selChanged = selEnt
+        ? oldHass.states[selEnt.entity_id] !== this.hass.states[selEnt.entity_id]
+        : false;
+      return primaryChanged || arrivalsChanged || selChanged;
     }
     return false;
   }
@@ -348,44 +419,89 @@ export class M3eTrainCard extends LitElement {
     return lang.toLowerCase().startsWith('it');
   }
 
+  private _normalizeStops(rawStops: RawTrainStop[], stationName: string): NormalizedStop[] {
+    const normCurrentStation = normStation(stationName);
+    const stops: NormalizedStop[] = rawStops.map((st) => {
+      const sName = cleanStr(st.stazione ?? st.station ?? st.name);
+      const schedClock = formatClock(
+        st.programmata ?? st.partenza_teorica ?? st.arrivo_teorico ?? st.scheduled_time ?? st.orario ?? st.time,
+      );
+      const effClock = st.effettiva ? formatClock(st.effettiva) : '';
+      const displayTime = effClock && effClock !== '--:--' ? effClock : schedClock === '--:--' ? '' : schedClock;
+
+      const sPlat = cleanStr(
+        st.binarioEffettivoPartenzaDescrizione ??
+          st.binarioEffettivoArrivoDescrizione ??
+          st.binarioProgrammatoPartenzaDescrizione ??
+          st.binarioProgrammatoArrivoDescrizione ??
+          st.platform ??
+          st.binario,
+      );
+
+      const delayMin =
+        typeof st.ritardo === 'number' && Number.isFinite(st.ritardo) ? Math.round(st.ritardo) : null;
+
+      let status: NormalizedStop['status'] = 'upcoming';
+      if (st.arrivato === true || st.passed === true || st.status === 'passed' || st.actualFermataType === 1) {
+        status = 'passed';
+      } else if (st.current === true || st.status === 'current') {
+        status = 'current';
+      }
+
+      return {
+        name: sName,
+        time: displayTime,
+        scheduledTime: schedClock === '--:--' ? '' : schedClock,
+        platform: sPlat,
+        delayMin,
+        status,
+        isStationStop:
+          Boolean(normCurrentStation) && normStation(sName) === normCurrentStation,
+      };
+    });
+
+    // Mark the last passed stop as current when train is en route
+    if (stops.length > 0 && !stops.some((s) => s.status === 'current')) {
+      let lastPassedIdx = -1;
+      stops.forEach((s, i) => {
+        if (s.status === 'passed') lastPassedIdx = i;
+      });
+      if (lastPassedIdx >= 0 && lastPassedIdx < stops.length - 1) {
+        stops[lastPassedIdx].status = 'current';
+      }
+    }
+
+    return stops;
+  }
+
   private _normalizeList(
     rawList: RawTrainRun[],
     entityId: string,
     direction: 'departures' | 'arrivals',
     stationName: string,
   ): NormalizedTrain[] {
-    const normCurrentStation = normStation(stationName);
-
     return rawList.map((raw, idx) => {
-      const num =
-        cleanStr(
-          raw.numeroTreno ??
-            raw.train_number ??
-            raw.number ??
-            raw.numero ??
-            raw.id ??
-            `${idx + 1}`,
-        ) || `${idx + 1}`;
-      const category =
-        cleanStr(raw.categoriaDescrizione ?? raw.categoria ?? raw.category) || 'REG';
+      const { category, number, displayTrain } = parseCategoryAndNumber(raw, idx);
 
-      const origin = cleanStr(raw.origine ?? raw.origin);
+      const origin = cleanStr(raw.provenienza ?? raw.origine ?? raw.origin);
       const destination = cleanStr(raw.destinazione ?? raw.destination ?? raw.headsign);
 
       const endpointLabel =
         direction === 'departures'
-          ? destination || origin || num
-          : origin || destination || num;
+          ? destination || origin || displayTrain
+          : origin || destination || displayTrain;
 
       const rawClock =
         direction === 'departures'
-          ? raw.compOrarioPartenza ??
+          ? raw.orario ??
+            raw.compOrarioPartenza ??
             raw.orarioPartenzaZero ??
             raw.orarioPartenza ??
             raw.departure_time ??
             raw.time ??
             raw.scheduled_time
-          : raw.compOrarioArrivo ??
+          : raw.orario ??
+            raw.compOrarioArrivo ??
             raw.orarioArrivoZero ??
             raw.orarioArrivo ??
             raw.arrival_time ??
@@ -394,22 +510,36 @@ export class M3eTrainCard extends LitElement {
       const timeClock = formatClock(rawClock);
       const minutesFromNow = computeMinutesDiff(timeClock, this._nowMs);
 
-      const delayMin = Math.round(Number(raw.ritardo ?? raw.delay ?? 0) || 0);
+      const rawDelay = raw.ritardo !== undefined ? raw.ritardo : raw.delay;
+      const delayMin =
+        rawDelay !== null && rawDelay !== undefined && rawDelay !== '' && Number.isFinite(Number(rawDelay))
+          ? Math.round(Number(rawDelay))
+          : null;
 
       const actualPlat =
         direction === 'departures'
-          ? cleanStr(raw.binarioEffettivoPartenzaDescrizione ?? raw.binarioEffettivo)
-          : cleanStr(raw.binarioEffettivoArrivoDescrizione ?? raw.binarioEffettivo);
+          ? cleanStr(
+              raw.binario_effettivo ??
+                raw.binarioEffettivoPartenzaDescrizione ??
+                raw.binarioEffettivo,
+            )
+          : cleanStr(
+              raw.binario_effettivo ??
+                raw.binarioEffettivoArrivoDescrizione ??
+                raw.binarioEffettivo,
+            );
       const scheduledPlat =
         direction === 'departures'
           ? cleanStr(
-              raw.binarioProgrammatoPartenzaDescrizione ??
+              raw.binario_previsto ??
+                raw.binarioProgrammatoPartenzaDescrizione ??
                 raw.binarioProgrammato ??
                 raw.platform ??
                 raw.binario,
             )
           : cleanStr(
-              raw.binarioProgrammatoArrivoDescrizione ??
+              raw.binario_previsto ??
+                raw.binarioProgrammatoArrivoDescrizione ??
                 raw.binarioProgrammato ??
                 raw.platform ??
                 raw.binario,
@@ -417,14 +547,12 @@ export class M3eTrainCard extends LitElement {
       const platform = actualPlat || scheduledPlat || '—';
       const platformActual = Boolean(actualPlat);
 
-      const isCancelled = Boolean(
-        raw.soppresso || raw.cancelled || raw.provvedimento === 1,
-      );
+      const isCancelled = Boolean(raw.soppresso || raw.cancelled || raw.provvedimento === 1);
       const isPassed = Boolean(
         raw.departed ||
           raw.arrived ||
           raw.partito ||
-          (minutesFromNow + Math.max(0, delayMin) < -1 && !isCancelled),
+          (timeClock !== '--:--' && minutesFromNow + Math.max(0, delayMin ?? 0) < -1 && !isCancelled),
       );
 
       const rawStops = Array.isArray(raw.fermate)
@@ -432,90 +560,7 @@ export class M3eTrainCard extends LitElement {
         : Array.isArray(raw.stops)
           ? raw.stops
           : [];
-
-      let stops: NormalizedStop[] = rawStops.map((st, sIdx) => {
-        const sName = cleanStr(st.stazione ?? st.station ?? st.name);
-        const sTime = formatClock(
-          st.effettiva ??
-            st.programmata ??
-            st.partenza_teorica ??
-            st.arrivo_teorico ??
-            st.time ??
-            st.scheduled_time ??
-            st.orario,
-        );
-        const sPlat = cleanStr(
-          st.binarioEffettivoPartenzaDescrizione ??
-            st.binarioEffettivoArrivoDescrizione ??
-            st.binarioProgrammatoPartenzaDescrizione ??
-            st.binarioProgrammatoArrivoDescrizione ??
-            st.platform ??
-            st.binario,
-        );
-        let status: NormalizedStop['status'] = 'upcoming';
-        if (st.status === 'passed' || st.passed || st.actualFermataType === 1) {
-          status = 'passed';
-        } else if (st.status === 'current' || st.current) {
-          status = 'current';
-        } else if (sIdx === 0 && !isPassed && !raw.nonPartito) {
-          status = 'current';
-        }
-
-        return {
-          name: sName,
-          time: sTime === '--:--' ? '' : sTime,
-          platform: sPlat,
-          status,
-          isStationStop:
-            Boolean(normCurrentStation) && normStation(sName) === normCurrentStation,
-        };
-      });
-
-      // Mark the last passed stop as current if no explicit current exists
-      if (stops.length > 0 && !stops.some((s) => s.status === 'current')) {
-        let lastPassedIdx = -1;
-        stops.forEach((s, i) => {
-          if (s.status === 'passed') lastPassedIdx = i;
-        });
-        if (lastPassedIdx >= 0 && lastPassedIdx < stops.length - 1) {
-          stops[lastPassedIdx].status = 'current';
-        }
-      }
-
-      if (!stops.length) {
-        const built: NormalizedStop[] = [];
-        if (origin && normStation(origin) !== normCurrentStation) {
-          built.push({
-            name: origin,
-            time: '',
-            platform: '',
-            status: 'passed',
-            isStationStop: false,
-          });
-        }
-        if (stationName) {
-          built.push({
-            name: stationName,
-            time: timeClock === '--:--' ? '' : timeClock,
-            platform: platform !== '—' ? platform : '',
-            status: isPassed ? 'passed' : 'current',
-            isStationStop: true,
-          });
-        }
-        if (destination && normStation(destination) !== normCurrentStation) {
-          const arrStr = formatClock(
-            raw.compOrarioArrivo ?? raw.orarioArrivo ?? raw.arrival_time,
-          );
-          built.push({
-            name: destination,
-            time: arrStr === '--:--' ? '' : arrStr,
-            platform: '',
-            status: 'upcoming',
-            isStationStop: false,
-          });
-        }
-        stops = built;
-      }
+      const stops = this._normalizeStops(rawStops, stationName);
 
       const currentIdx = stops.findIndex((s) => s.status === 'current');
       const nextStop =
@@ -527,7 +572,7 @@ export class M3eTrainCard extends LitElement {
         ) ||
         (currentIdx >= 0 && stops[currentIdx + 1]
           ? stops[currentIdx + 1].name
-          : stops[0]?.name || endpointLabel);
+          : endpointLabel);
 
       const lastDetectionTime = raw.oraUltimoRilevamento
         ? formatClock(raw.oraUltimoRilevamento)
@@ -537,16 +582,16 @@ export class M3eTrainCard extends LitElement {
       if (!progressPct && stops.length > 1 && currentIdx >= 0) {
         progressPct = Math.round((currentIdx / (stops.length - 1)) * 100);
       }
-      progressPct = Math.min(100, Math.max(isPassed ? 100 : 12, progressPct));
 
       return {
-        id: `${direction}-${num}-${timeClock}-${idx}`,
+        id: `${direction}-${number}-${timeClock}-${idx}`,
         entityId,
         direction,
         category,
-        number: num,
-        origin: origin || stationName,
-        destination: destination || endpointLabel,
+        number,
+        displayTrain,
+        origin,
+        destination,
         endpointLabel,
         timeClock,
         minutesFromNow,
@@ -588,12 +633,11 @@ export class M3eTrainCard extends LitElement {
     const pAttrs = (primaryEnt?.attributes ?? {}) as Record<string, unknown>;
     const aAttrs = (arrivalsEnt?.attributes ?? {}) as Record<string, unknown>;
 
-    const rawFriendly = cleanStr(pAttrs.friendly_name).replace(/^mytreno[\s_-]*/i, '');
     const stationTitle =
       this._config.name ||
-      cleanStr(pAttrs.station_name ?? pAttrs.stazione) ||
-      rawFriendly ||
-      primaryId;
+      cleanStationTitle(
+        cleanStr(pAttrs.station_name ?? pAttrs.stazione ?? pAttrs.friendly_name) || primaryId,
+      );
 
     const lineSubtitle =
       this._config.subtitle ||
@@ -654,19 +698,16 @@ export class M3eTrainCard extends LitElement {
     navigator.vibrate?.(4);
     this._direction = dir;
     this._selectedEndpoint = null;
-    this._listAnimKey += 1;
   }
 
   private _toggleEndpoint(label: string): void {
     navigator.vibrate?.(4);
     this._selectedEndpoint = this._selectedEndpoint === label ? null : label;
-    this._listAnimKey += 1;
   }
 
   private _togglePassed(): void {
     navigator.vibrate?.(4);
     this._showPassed = !this._showPassed;
-    this._listAnimKey += 1;
   }
 
   private async _openTrainPopup(train: NormalizedTrain): Promise<void> {
@@ -678,6 +719,30 @@ export class M3eTrainCard extends LitElement {
     this._refreshState = 'idle';
     this._popupOpen = true;
     this._isClosing = false;
+
+    // Trigger MyTreno live train tracking service (`mytreno.set_train`) so `sensor.mytreno_selected_train`
+    // loads the full `fermate` list, live progress, and `ultima_stazione` / `prossima_stazione`!
+    const selEnt = this._findSelectedTrainEntity();
+    const currentSelectedNum = cleanStr(selEnt?.attributes?.train_number);
+    if (this.hass && train.number && currentSelectedNum !== train.number) {
+      this._loadingDetailForNumber = train.number;
+      void Promise.resolve(
+        this.hass.callService('mytreno', 'set_train', { train_number: train.number }),
+      ).catch(() => {
+        // Non-MyTreno sensor fallback: silently clear loading flag
+        if (this._loadingDetailForNumber === train.number) {
+          this._loadingDetailForNumber = null;
+        }
+      });
+      window.setTimeout(() => {
+        if (this._loadingDetailForNumber === train.number) {
+          this._loadingDetailForNumber = null;
+        }
+      }, 6000);
+    } else {
+      this._loadingDetailForNumber = null;
+    }
+
     await this.updateComplete;
     if (this._dialogEl && this._surfaceEl) {
       openModalDialog(this._dialogEl, this._surfaceEl, {
@@ -686,6 +751,7 @@ export class M3eTrainCard extends LitElement {
           this._popupOpen = false;
           this._isClosing = false;
           this._activeTrainId = null;
+          this._loadingDetailForNumber = null;
         },
       });
     }
@@ -698,10 +764,11 @@ export class M3eTrainCard extends LitElement {
       this._popupOpen = false;
       this._isClosing = false;
       this._activeTrainId = null;
+      this._loadingDetailForNumber = null;
     });
   }
 
-  private async _handleRefreshEntity(entityId: string): Promise<void> {
+  private async _handleRefreshEntity(train: NormalizedTrain): Promise<void> {
     if (!this.hass || this._refreshState === 'loading') return;
     this._refreshState = 'loading';
     if (this._refreshResetTimer) {
@@ -710,7 +777,20 @@ export class M3eTrainCard extends LitElement {
     }
     try {
       navigator.vibrate?.(5);
-      await this.hass.callService('homeassistant', 'update_entity', { entity_id: entityId });
+      const selEnt = this._findSelectedTrainEntity();
+      const tasks: Array<Promise<unknown>> = [
+        Promise.resolve(
+          this.hass.callService('homeassistant', 'update_entity', { entity_id: train.entityId }),
+        ),
+      ];
+      if (selEnt && train.number) {
+        tasks.push(
+          Promise.resolve(
+            this.hass.callService('mytreno', 'set_train', { train_number: train.number }),
+          ),
+        );
+      }
+      await Promise.allSettled(tasks);
       this._refreshState = 'done';
     } catch {
       this._refreshState = 'error';
@@ -731,23 +811,90 @@ export class M3eTrainCard extends LitElement {
     if (this._pressed) this._pressed = false;
   };
 
-  private _renderPopup(allTrains: NormalizedTrain[]) {
+  private _renderPopup(allTrains: NormalizedTrain[], stationTitle: string) {
     const train = allTrains.find((t) => t.id === this._activeTrainId);
     if (!train) return nothing;
 
     const it = this._isItalian();
 
+    // Merge live route stops & progress from `sensor.mytreno_selected_train` when matching this train!
+    const selEnt = this._findSelectedTrainEntity();
+    const selAttrs = (selEnt?.attributes ?? {}) as Record<string, unknown>;
+    const selMatches = Boolean(
+      selEnt && cleanStr(selAttrs.train_number) === train.number,
+    );
+    const isLoadingStops = !selMatches && this._loadingDetailForNumber === train.number;
+
+    const liveStops: NormalizedStop[] =
+      selMatches && Array.isArray(selAttrs.fermate)
+        ? this._normalizeStops(selAttrs.fermate as RawTrainStop[], stationTitle)
+        : train.stops;
+
+    const effectiveDelay =
+      selMatches && typeof selAttrs.ritardo === 'number'
+        ? Math.round(selAttrs.ritardo)
+        : train.delayMin;
+
+    const lastStation = selMatches ? cleanStr(selAttrs.ultima_stazione) : '';
+    const nextStation = selMatches ? cleanStr(selAttrs.prossima_stazione) : '';
+    const lastDetTime = selMatches
+      ? formatClock(selAttrs.ora_ultimo_rilevamento as string | undefined)
+      : train.lastDetectionTime;
+    const nextExpectedTime = selMatches
+      ? formatClock(selAttrs.orario_previsto_prossima as string | undefined)
+      : '';
+    const statusDesc = selMatches ? cleanStr(selAttrs.stato) : '';
+
+    // Real progress calculation from `fermate` (`arrivato: true`)
+    let progressPct = train.progressPct;
+    if (liveStops.length > 1) {
+      let lastPassedIdx = -1;
+      liveStops.forEach((st, i) => {
+        if (st.status === 'passed' || st.status === 'current') lastPassedIdx = i;
+      });
+      progressPct =
+        lastPassedIdx >= 0
+          ? Math.round((lastPassedIdx / (liveStops.length - 1)) * 100)
+          : 0;
+    }
+
+    // Clean route subtitle: origin → destination (never repeating station name!)
+    const routeOrigin = liveStops[0]?.name || train.origin;
+    const routeDest = liveStops[liveStops.length - 1]?.name || train.destination;
+    const routeSubtitle =
+      routeOrigin && routeDest && normStation(routeOrigin) !== normStation(routeDest)
+        ? `${routeOrigin} → ${routeDest}`
+        : train.direction === 'departures'
+          ? `${it ? 'Per' : 'To'} ${train.endpointLabel}`
+          : `${it ? 'Da' : 'From'} ${train.endpointLabel}`;
+
     const delayBadgeText = train.isCancelled
       ? it
         ? 'Soppresso'
         : 'Cancelled'
-      : train.delayMin > 0
-        ? `+${train.delayMin} min`
-        : train.delayMin < 0
-          ? `${train.delayMin} min`
-          : it
-            ? 'In orario'
-            : 'On time';
+      : effectiveDelay === null
+        ? it
+          ? 'Programmato'
+          : 'Scheduled'
+        : effectiveDelay > 0
+          ? `+${effectiveDelay} min`
+          : effectiveDelay < 0
+            ? `${effectiveDelay} min`
+            : it
+              ? 'In orario'
+              : 'On time';
+
+    const heroLocationTitle = nextStation
+      ? `${nextStation}${nextExpectedTime && nextExpectedTime !== '--:--' ? ` (${nextExpectedTime})` : ''}`
+      : lastStation || train.nextStop;
+
+    const heroLocationKicker = nextStation
+      ? lastStation
+        ? `${it ? 'Ultimo rilevamento' : 'Last seen'}: ${lastStation}${lastDetTime && lastDetTime !== '--:--' ? ` · ${lastDetTime}` : ''} · ${it ? 'Prossima' : 'Next'}`
+        : it
+          ? 'Prossima fermata'
+          : 'Next stop'
+      : statusDesc || (it ? 'Stato rilevamento' : 'Tracking status');
 
     return html`
       <dialog
@@ -779,9 +926,9 @@ export class M3eTrainCard extends LitElement {
 
             <div class="sheet-title-col">
               <span class="sheet-title">
-                ${it ? 'Treno' : 'Train'} ${train.category} ${train.number}
+                ${it ? 'Treno' : 'Train'} ${train.displayTrain}
               </span>
-              <span class="sheet-subtitle">${train.origin} → ${train.destination}</span>
+              <span class="sheet-subtitle">${routeSubtitle}</span>
             </div>
 
             <button
@@ -793,7 +940,7 @@ export class M3eTrainCard extends LitElement {
               })}
               ?disabled=${this._refreshState === 'loading'}
               aria-label=${it ? 'Aggiorna' : 'Refresh'}
-              @click=${() => void this._handleRefreshEntity(train.entityId)}
+              @click=${() => void this._handleRefreshEntity(train)}
             >
               ${this._refreshState === 'loading'
                 ? html`<m3e-loading-indicator size="20" variant="default"></m3e-loading-indicator>`
@@ -811,13 +958,17 @@ export class M3eTrainCard extends LitElement {
               <span
                 class=${classMap({
                   'delay-badge': true,
-                  delayed: train.delayMin > 0 || train.isCancelled,
+                  delayed: (effectiveDelay ?? 0) > 0 || train.isCancelled,
+                  early: (effectiveDelay ?? 0) < 0,
+                  scheduled: effectiveDelay === null && !train.isCancelled,
                 })}
               >
                 <ha-icon
-                  icon=${train.delayMin > 0 || train.isCancelled
+                  icon=${(effectiveDelay ?? 0) > 0 || train.isCancelled
                     ? 'mdi:clock-alert-outline'
-                    : 'mdi:check-circle-outline'}
+                    : effectiveDelay === null
+                      ? 'mdi:clock-outline'
+                      : 'mdi:check-circle-outline'}
                 ></ha-icon>
                 <span>${delayBadgeText}</span>
               </span>
@@ -828,12 +979,8 @@ export class M3eTrainCard extends LitElement {
             </div>
 
             <div class="next-stop-block">
-              <span class="next-stop-kicker">
-                ${it ? 'Prossima fermata / Rilevamento' : 'Next stop / Location'}${train.lastDetectionTime
-                  ? ` · ${train.lastDetectionTime}`
-                  : ''}
-              </span>
-              <span class="next-stop-name">${train.nextStop}</span>
+              <span class="next-stop-kicker">${heroLocationKicker}</span>
+              <span class="next-stop-name">${heroLocationTitle}</span>
             </div>
 
             <!-- Official M3 Linear Progress Indicator -->
@@ -842,54 +989,71 @@ export class M3eTrainCard extends LitElement {
               role="progressbar"
               aria-valuemin="0"
               aria-valuemax="100"
-              aria-valuenow=${String(train.progressPct)}
+              aria-valuenow=${String(progressPct)}
             >
               <div
                 class="m3-linear-fill"
-                style=${styleMap({ width: `${train.progressPct}%` })}
+                style=${styleMap({ width: `${progressPct}%` })}
               ></div>
             </div>
           </div>
 
           <!-- Vertical Route Timeline -->
           <div class="route-section-label">
-            ${it ? 'Fermate del percorso' : 'Route stops'}
+            ${it ? 'Fermate del percorso' : 'Route stops'}${liveStops.length
+              ? ` (${liveStops.length})`
+              : ''}
           </div>
 
           <div class="route-timeline">
-            ${train.stops.map(
-              (stop, idx) => html`
-                <div class=${classMap({ 'stop-row': true, [stop.status]: true })}>
-                  <div class="stop-rail">
-                    ${idx > 0
-                      ? html`<span class="rail-seg top"></span>`
-                      : html`<span class="rail-seg spacer"></span>`}
-                    <span class="stop-node"></span>
-                    ${idx < train.stops.length - 1
-                      ? html`<span class="rail-seg bottom"></span>`
-                      : html`<span class="rail-seg spacer"></span>`}
+            ${isLoadingStops
+              ? html`
+                  <div class="stops-loading">
+                    <m3e-loading-indicator size="28" variant="contained"></m3e-loading-indicator>
+                    <span>${it ? 'Caricamento fermate da ViaggiaTreno…' : 'Loading route stops…'}</span>
                   </div>
+                `
+              : liveStops.length === 0
+                ? html`
+                    <div class="stops-empty">
+                      ${it
+                        ? 'Nessun dettaglio fermate disponibile per questo treno.'
+                        : 'No stop details available for this train.'}
+                    </div>
+                  `
+                : liveStops.map(
+                    (stop, idx) => html`
+                      <div class=${classMap({ 'stop-row': true, [stop.status]: true })}>
+                        <div class="stop-rail">
+                          ${idx > 0
+                            ? html`<span class="rail-seg top"></span>`
+                            : html`<span class="rail-seg spacer"></span>`}
+                          <span class="stop-node"></span>
+                          ${idx < liveStops.length - 1
+                            ? html`<span class="rail-seg bottom"></span>`
+                            : html`<span class="rail-seg spacer"></span>`}
+                        </div>
 
-                  <div class="stop-main">
-                    <span class="stop-name">${stop.name}</span>
-                    ${stop.isStationStop
-                      ? html`<span class="user-stop-tag">
-                          ${it ? 'Tua fermata' : 'Your stop'}
-                        </span>`
-                      : nothing}
-                  </div>
+                        <div class="stop-main">
+                          <span class="stop-name">${stop.name}</span>
+                          ${stop.isStationStop
+                            ? html`<span class="user-stop-tag">
+                                ${it ? 'Tua fermata' : 'Your stop'}
+                              </span>`
+                            : nothing}
+                        </div>
 
-                  <div class="stop-trailing">
-                    ${stop.time ? html`<span class="stop-time">${stop.time}</span>` : nothing}
-                    ${stop.platform
-                      ? html`<span class="stop-bin">
-                          ${it ? 'bin' : 'pl'} ${stop.platform}
-                        </span>`
-                      : nothing}
-                  </div>
-                </div>
-              `,
-            )}
+                        <div class="stop-trailing">
+                          ${stop.time ? html`<span class="stop-time">${stop.time}</span>` : nothing}
+                          ${stop.platform
+                            ? html`<span class="stop-bin">
+                                ${it ? 'bin' : 'pl'} ${stop.platform}
+                              </span>`
+                            : nothing}
+                        </div>
+                      </div>
+                    `,
+                  )}
           </div>
         </div>
       </dialog>
@@ -954,16 +1118,14 @@ export class M3eTrainCard extends LitElement {
           </div>
         </div>
 
-        <!-- M3 Expressive Sliding Segmented Toggle (Partenze | Arrivi) -->
+        <!-- Official M3 Outlined Segmented Button (Partenze | Arrivi) -->
         ${hasArrivalsSource
           ? html`
               <div
-                class="m3-segmented-btn ${this._direction === 'arrivals' ? 'is-right' : 'is-left'}"
+                class="m3-segmented-btn"
                 role="group"
                 aria-label=${it ? 'Direzione treni' : 'Train direction'}
               >
-                <span class="seg-slider" aria-hidden="true"></span>
-
                 <button
                   type="button"
                   class=${classMap({
@@ -997,7 +1159,7 @@ export class M3eTrainCard extends LitElement {
             `
           : nothing}
 
-        <!-- M3 Expressive Morphing Filter Chips + Animated Previous Toggle -->
+        <!-- Official M3 Filter Chips + Animated Previous Toggle -->
         ${(this._config?.show_filters !== false && topEndpoints.length > 1) ||
         passedList.length > 0
           ? html`
@@ -1047,7 +1209,7 @@ export class M3eTrainCard extends LitElement {
           : nothing}
 
         <!-- M3 Expressive Segmented Train List -->
-        <div class="segmented-list" data-anim=${this._listAnimKey}>
+        <div class="segmented-list">
           ${visibleTrains.length === 0
             ? html`
                 <div class="train-item empty">
@@ -1061,21 +1223,32 @@ export class M3eTrainCard extends LitElement {
                   !train.isCancelled &&
                   idx === (this._showPassed ? passedList.slice(-2).length : 0);
 
-                const subText = train.isCancelled
-                  ? `${train.category} ${train.number} · ${it ? 'Soppresso' : 'Cancelled'}`
+                const isDelayed = (train.delayMin ?? 0) > 0 || train.isCancelled;
+                const isEarly = (train.delayMin ?? 0) < 0;
+
+                const statusPart = train.isCancelled
+                  ? it
+                    ? 'Soppresso'
+                    : 'Cancelled'
                   : train.isPassed
-                    ? `${train.category} ${train.number} · ${
-                        this._direction === 'departures'
-                          ? it
-                            ? 'Partito'
-                            : 'Departed'
+                    ? this._direction === 'departures'
+                      ? it
+                        ? 'Partito'
+                        : 'Departed'
+                      : it
+                        ? 'Arrivato'
+                        : 'Arrived'
+                    : train.delayMin === null
+                      ? it
+                        ? 'Programmato'
+                        : 'Scheduled'
+                      : train.delayMin > 0
+                        ? `+${train.delayMin} min`
+                        : train.delayMin < 0
+                          ? `${train.delayMin} min`
                           : it
-                            ? 'Arrivato'
-                            : 'Arrived'
-                      }`
-                    : train.delayMin > 0
-                      ? `${train.category} ${train.number} · +${train.delayMin} min`
-                      : `${train.category} ${train.number} · ${it ? 'In orario' : 'On time'}`;
+                            ? 'In orario'
+                            : 'On time';
 
                 return html`
                   <button
@@ -1085,7 +1258,7 @@ export class M3eTrainCard extends LitElement {
                       passed: train.isPassed,
                       cancelled: train.isCancelled,
                     })}
-                    @click=${() => this._openTrainPopup(train)}
+                    @click=${() => void this._openTrainPopup(train)}
                   >
                     <div class="train-avatar">
                       <ha-icon icon="mdi:train"></ha-icon>
@@ -1096,10 +1269,11 @@ export class M3eTrainCard extends LitElement {
                       <span
                         class=${classMap({
                           'train-sub': true,
-                          delayed: train.delayMin > 0 || train.isCancelled,
+                          delayed: isDelayed,
+                          early: isEarly,
                         })}
                       >
-                        ${subText}
+                        ${train.displayTrain} · ${statusPart}
                       </span>
                     </div>
 
@@ -1107,8 +1281,8 @@ export class M3eTrainCard extends LitElement {
                       <span
                         class=${classMap({
                           'time-pill': true,
-                          next: isNextUpcoming && train.delayMin <= 0,
-                          delayed: train.delayMin > 0 || train.isCancelled,
+                          next: isNextUpcoming && !isDelayed,
+                          delayed: isDelayed,
                           passed: train.isPassed,
                         })}
                       >
@@ -1129,7 +1303,7 @@ export class M3eTrainCard extends LitElement {
         </div>
       </ha-card>
 
-      ${this._popupOpen ? this._renderPopup([...departures, ...arrivals]) : nothing}
+      ${this._popupOpen ? this._renderPopup([...departures, ...arrivals], stationTitle) : nothing}
     `;
   }
 
@@ -1211,66 +1385,44 @@ export class M3eTrainCard extends LitElement {
         color: var(--md-sys-color-on-surface-variant);
       }
 
-      /* M3 Expressive Sliding Segmented Toggle (Partenze | Arrivi) */
+      /* Official M3 Outlined Segmented Button */
       .m3-segmented-btn {
-        position: relative;
         display: grid;
         grid-template-columns: 1fr 1fr;
         height: 40px;
-        padding: 3px;
-        box-sizing: border-box;
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid var(--md-sys-color-outline);
         border-radius: 20px;
-        background-color: var(--md-sys-color-surface-container-high);
+        background-color: transparent;
         overflow: hidden;
-      }
-
-      .seg-slider {
-        position: absolute;
-        top: 3px;
-        bottom: 3px;
-        left: 3px;
-        width: calc(50% - 3px);
-        border-radius: 17px;
-        background-color: var(--md-sys-color-secondary-container);
-        transform: translateX(0%);
-        transition: transform 300ms cubic-bezier(0.2, 0, 0, 1);
-        pointer-events: none;
-        z-index: 0;
-      }
-
-      .m3-segmented-btn.is-right .seg-slider {
-        transform: translateX(100%);
+        box-sizing: border-box;
       }
 
       .seg-segment {
-        position: relative;
-        z-index: 1;
         appearance: none;
         border: none;
         background: transparent;
-        color: var(--md-sys-color-on-surface-variant);
+        color: var(--md-sys-color-on-surface);
         font-family: inherit;
         font-size: 14px;
         font-weight: 500;
+        letter-spacing: 0.1px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0px;
         cursor: pointer;
         padding: 0 12px;
-        border-radius: 17px;
         -webkit-tap-highlight-color: transparent;
         transition:
-          color 200ms cubic-bezier(0.2, 0, 0, 1),
-          transform 160ms cubic-bezier(0.2, 0, 0, 1);
+          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .seg-segment:active {
-        transform: scale(0.96);
+      .seg-segment + .seg-segment {
+        border-left: 1px solid var(--md-sys-color-outline);
       }
 
       .seg-segment.selected {
+        background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         font-weight: 600;
       }
@@ -1283,17 +1435,17 @@ export class M3eTrainCard extends LitElement {
         opacity: 0;
         margin-right: 0;
         overflow: hidden;
-        transform: scale(0.6);
+        transform: scale(0.5);
         transition:
-          width 240ms cubic-bezier(0.2, 0, 0, 1),
-          margin-right 240ms cubic-bezier(0.2, 0, 0, 1),
-          opacity 180ms ease,
-          transform 240ms cubic-bezier(0.2, 0, 0, 1);
+          width 200ms cubic-bezier(0.2, 0, 0, 1),
+          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 160ms ease,
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .seg-check-wrap.is-shown {
         width: 18px;
-        margin-right: 6px;
+        margin-right: 8px;
         opacity: 1;
         transform: scale(1);
       }
@@ -1302,7 +1454,7 @@ export class M3eTrainCard extends LitElement {
         --mdc-icon-size: 18px;
       }
 
-      /* M3 Expressive Morphing Filter Chips & Toggle Button */
+      /* Official M3 Filter Chips (8px fixed radius, smooth container & checkmark animation) */
       .chips-row {
         display: flex;
         flex-wrap: wrap;
@@ -1312,34 +1464,33 @@ export class M3eTrainCard extends LitElement {
 
       .m3-filter-chip {
         appearance: none;
-        border: 1px solid var(--md-sys-color-outline-variant);
+        border: 1px solid var(--md-sys-color-outline);
         background: transparent;
-        color: var(--md-sys-color-on-surface);
+        color: var(--md-sys-color-on-surface-variant);
         height: 32px;
-        padding: 0 12px;
+        padding: 0 16px;
         border-radius: 8px;
         display: inline-flex;
         align-items: center;
         font-family: inherit;
-        font-size: 12.5px;
+        font-size: 13px;
         font-weight: 500;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
         transition:
-          border-radius 240ms cubic-bezier(0.2, 0, 0, 1),
           background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-          border-color 200ms ease,
-          color 180ms ease,
-          transform 160ms cubic-bezier(0.2, 0, 0, 1);
+          border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1),
+          padding 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .m3-filter-chip:active {
-        transform: scale(0.94);
+      .m3-filter-chip:hover {
+        background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
       }
 
       .m3-filter-chip.selected {
         border-color: transparent;
-        border-radius: 16px;
+        padding: 0 16px 0 8px;
         background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         font-weight: 600;
@@ -1352,23 +1503,23 @@ export class M3eTrainCard extends LitElement {
         opacity: 0;
         margin-right: 0;
         overflow: hidden;
-        transform: scale(0.6);
+        transform: scale(0.5);
         transition:
-          width 220ms cubic-bezier(0.2, 0, 0, 1),
-          margin-right 220ms cubic-bezier(0.2, 0, 0, 1),
+          width 200ms cubic-bezier(0.2, 0, 0, 1),
+          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
           opacity 160ms ease,
-          transform 220ms cubic-bezier(0.2, 0, 0, 1);
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .chip-check-wrap.is-shown {
-        width: 16px;
-        margin-right: 5px;
+        width: 18px;
+        margin-right: 6px;
         opacity: 1;
         transform: scale(1);
       }
 
       .chip-icon {
-        --mdc-icon-size: 16px;
+        --mdc-icon-size: 18px;
       }
 
       .m3-text-btn {
@@ -1390,13 +1541,7 @@ export class M3eTrainCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
         transition:
           background-color 180ms ease,
-          border-radius 200ms cubic-bezier(0.2, 0, 0, 1),
-          transform 160ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-text-btn:active {
-        transform: scale(0.94);
-        border-radius: 10px;
+          border-radius 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .m3-text-btn.is-expanded {
@@ -1506,6 +1651,11 @@ export class M3eTrainCard extends LitElement {
 
       .train-sub.delayed {
         color: var(--md-sys-color-error);
+        font-weight: 600;
+      }
+
+      .train-sub.early {
+        color: var(--info-color, #64b5f6);
         font-weight: 600;
       }
 
@@ -1624,7 +1774,7 @@ export class M3eTrainCard extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        max-width: 220px;
+        max-width: 240px;
       }
 
       .m3-icon-btn {
@@ -1703,6 +1853,11 @@ export class M3eTrainCard extends LitElement {
         color: var(--md-sys-color-on-error-container);
       }
 
+      .delay-badge.scheduled {
+        background-color: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
       .platform-chip {
         height: 28px;
         padding: 0 10px;
@@ -1760,6 +1915,17 @@ export class M3eTrainCard extends LitElement {
         padding: 8px 14px;
         border-radius: 20px;
         background-color: var(--md-sys-color-surface-container-high);
+      }
+
+      .stops-loading,
+      .stops-empty {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 20px 8px;
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant);
       }
 
       .stop-row {
