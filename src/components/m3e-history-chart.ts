@@ -1037,48 +1037,37 @@ export class M3EHistoryChart extends LitElement {
           })}
         </div>
 
-        <!-- 2. Contextual Header OR Active Scrubber Sample Inspection -->
+        <!-- 2. Contextual Header (title stays visible; right controls swap to × while scrubbing) -->
         <div class="chart-header">
-          ${isScrubbing
-            ? html`
-                <div class="scrub-value-row">
-                  <div class="scrub-val-group">
-                    <span class="hero-val">${scrubNumStr}</span>
-                    ${this.unit.trim()
-                      ? html`<span class="hero-lbl">${this.unit.trim()}</span>`
-                      : nothing}
-                  </div>
-                  <button
-                    type="button"
-                    class="scrub-close-btn"
-                    aria-label=${it ? 'Chiudi selezione' : 'Clear selection'}
-                    @click=${() => {
-                      navigator.vibrate?.(4);
-                      this._scrubIdx = null;
-                    }}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
-                      />
-                    </svg>
-                  </button>
-                </div>
-                <div class="scrub-date">
-                  ${this._formatScrubTimestamp(spec, this._scrubIdx as number)}
-                </div>
-              `
-            : html`
-                <div class="period-row">
-                  <span class="period-label">
-                    ${this.headerTitle
-                      ? this._offset === 0
-                        ? this.headerTitle
-                        : html`${this.headerTitle}<span class="period-suffix"> · ${spec.periodLabel}</span>`
-                      : spec.periodLabel}
-                  </span>
-                  <div class="nav-group">
+          <div class="period-row">
+            <span class="period-label">
+              ${this.headerTitle
+                ? this._offset === 0
+                  ? this.headerTitle
+                  : html`${this.headerTitle}<span class="period-suffix"> · ${spec.periodLabel}</span>`
+                : spec.periodLabel}
+            </span>
+            <div class="nav-group">
+              ${isScrubbing
+                ? html`
+                    <button
+                      type="button"
+                      class="nav-btn"
+                      aria-label=${it ? 'Chiudi selezione' : 'Clear selection'}
+                      @click=${() => {
+                        navigator.vibrate?.(4);
+                        this._scrubIdx = null;
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                        />
+                      </svg>
+                    </button>
+                  `
+                : html`
                     <button
                       type="button"
                       class="nav-btn"
@@ -1114,9 +1103,23 @@ export class M3EHistoryChart extends LitElement {
                         />
                       </svg>
                     </button>
-                  </div>
-                </div>
+                  `}
+            </div>
+          </div>
 
+          ${isScrubbing
+            ? html`
+                <div class="hero-row">
+                  <span class="hero-val">${scrubNumStr}</span>
+                  ${this.unit.trim()
+                    ? html`<span class="hero-lbl">${this.unit.trim()}</span>`
+                    : nothing}
+                </div>
+                <div class="summary-sub">
+                  ${this._formatScrubTimestamp(spec, this._scrubIdx as number)}
+                </div>
+              `
+            : html`
                 <div class="hero-row">
                   ${stats.hasData
                     ? html`

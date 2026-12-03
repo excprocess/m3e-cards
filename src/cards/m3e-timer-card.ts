@@ -94,12 +94,31 @@ function cleanDeviceLabel(entity: HassEntity): string {
 
 function isAlexaTimerEntity(entity: HassEntity): boolean {
   const id = entity.entity_id.toLowerCase();
+  if (!id.startsWith('sensor.')) return false;
+  // Strictly exclude Alexa alarm & reminder sensors (they also expose sorted_active / sorted_all)
+  if (
+    id.includes('alarm') ||
+    id.includes('allarme') ||
+    id.includes('sveglia') ||
+    id.includes('reminder') ||
+    id.includes('promemoria')
+  ) {
+    return false;
+  }
   const attrs = entity.attributes;
-  return (
-    attrs.sorted_active !== undefined ||
-    attrs.sorted_all !== undefined ||
-    (id.startsWith('sensor.') && id.endsWith('_next_timer'))
-  );
+  if (id.endsWith('_next_timer') || id.includes('timer')) {
+    return (
+      attrs.sorted_active !== undefined ||
+      attrs.sorted_all !== undefined ||
+      id.endsWith('_next_timer')
+    );
+  }
+  if (attrs.sorted_active !== undefined || attrs.sorted_all !== undefined) {
+    const raw = String(attrs.sorted_active ?? attrs.sorted_all ?? '');
+    if (raw.includes('"ALARM"') || raw.includes('"REMINDER"')) return false;
+    if (raw.includes('"TIMER"')) return true;
+  }
+  return false;
 }
 
 function isGoogleHomeTimerEntity(entity: HassEntity): boolean {
@@ -1256,6 +1275,10 @@ export class M3eTimerCard extends LitElement {
       'is-wide-card': isSingleFull || Boolean(this._config?.wide),
     };
 
+    const entObj = this.hass?.states[timer.entityId];
+    const remainingText = isUnavailable ? '--:--' : formatSeconds(timer.remainingSec);
+    const isLongTime = remainingText.length > 5;
+
     return html`
       <div class="carousel-slide ${isSingleFull ? 'is-full' : 'is-half'}">
         <ha-card
@@ -1279,7 +1302,13 @@ export class M3eTimerCard extends LitElement {
 
           <div class="header">
             <div class="title-wrap">
-              <ha-icon class="leading-icon" .icon=${icon}></ha-icon>
+              ${!isSingleFull && entObj
+                ? html`<ha-state-icon
+                    class="leading-icon"
+                    .hass=${this.hass}
+                    .stateObj=${entObj}
+                  ></ha-state-icon>`
+                : html`<ha-icon class="leading-icon" .icon=${icon}></ha-icon>`}
               <span class="title">${title}</span>
             </div>
             <span class="status-chip">${statusLabel}</span>
@@ -1299,8 +1328,8 @@ export class M3eTimerCard extends LitElement {
                 ></circle>
               </svg>
               <div class="readout">
-                <span class="time-value">
-                  ${isUnavailable ? '--:--' : formatSeconds(timer.remainingSec)}
+                <span class="time-value ${isLongTime ? 'is-long' : ''}">
+                  ${remainingText}
                 </span>
                 ${isActive || isPaused
                   ? html`<span class="duration-sub">/ ${formatSeconds(timer.durationSec)}</span>`
@@ -1750,6 +1779,8 @@ export class M3eTimerCard extends LitElement {
         align-items: stretch;
         gap: 10px;
         width: 100%;
+        padding: 4px 2px 10px;
+        box-sizing: border-box;
         overflow-x: auto;
         overflow-y: visible;
         scroll-snap-type: x mandatory;
@@ -2012,6 +2043,11 @@ export class M3eTimerCard extends LitElement {
         font-weight: 600;
         line-height: 1.1;
         font-variant-numeric: tabular-nums;
+      }
+
+      .time-value.is-long {
+        font-size: 15.5px;
+        letter-spacing: -0.02em;
       }
 
       .duration-sub {

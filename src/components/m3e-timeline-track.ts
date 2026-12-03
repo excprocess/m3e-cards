@@ -21,6 +21,14 @@ export interface TimelineSummaryDetail {
   segmentCount: number;
 }
 
+export interface TimelineScrubDetail {
+  stateLabel: string;
+  timeRange: string;
+  duration: string;
+  kind: TimelineSegmentKind;
+  variantIndex: number;
+}
+
 const DEFAULT_ACTIVE_STATES = new Set([
   'on',
   'open',
@@ -416,18 +424,40 @@ export class M3ETimelineTrack extends LitElement {
     return nearestIdx;
   }
 
+  private _setActiveIndex(idx: number | null): void {
+    if (this._activeIndex === idx) return;
+    this._activeIndex = idx;
+    const seg = idx !== null ? this._segments[idx] : undefined;
+    const detail: TimelineScrubDetail | null = seg
+      ? {
+          stateLabel: this._formatStateLabel(seg.state),
+          timeRange: `${formatClock(seg.start)}–${formatClock(seg.end)}`,
+          duration: formatDurationShort(seg.end - seg.start, this._isIt),
+          kind: seg.kind,
+          variantIndex: seg.variantIndex,
+        }
+      : null;
+    this.dispatchEvent(
+      new CustomEvent<TimelineScrubDetail | null>('m3e-timeline-scrub', {
+        detail,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private _onTrackPointerDown = (e: PointerEvent): void => {
     const el = e.currentTarget as HTMLElement;
     e.stopPropagation();
     this._dragging = true;
     el.setPointerCapture(e.pointerId);
-    this._activeIndex = this._resolveSegmentAtPointer(e, el);
+    this._setActiveIndex(this._resolveSegmentAtPointer(e, el));
   };
 
   private _onTrackPointerMove = (e: PointerEvent): void => {
     const el = e.currentTarget as HTMLElement;
-    if (this._dragging || e.pointerType === 'mouse') {
-      this._activeIndex = this._resolveSegmentAtPointer(e, el);
+    if (this._dragging || (e.pointerType === 'mouse' && !this.navigable)) {
+      this._setActiveIndex(this._resolveSegmentAtPointer(e, el));
     }
   };
 
@@ -437,16 +467,16 @@ export class M3ETimelineTrack extends LitElement {
       el.releasePointerCapture(e.pointerId);
     }
     this._dragging = false;
-    if (e.pointerType !== 'mouse') {
+    if (!this.navigable && e.pointerType !== 'mouse') {
       window.setTimeout(() => {
-        if (!this._dragging) this._activeIndex = null;
-      }, 1600);
+        if (!this._dragging) this._setActiveIndex(null);
+      }, 2200);
     }
   };
 
   private _onTrackPointerLeave = (): void => {
-    if (!this._dragging) {
-      this._activeIndex = null;
+    if (!this._dragging && !this.navigable) {
+      this._setActiveIndex(null);
     }
   };
 
@@ -454,14 +484,14 @@ export class M3ETimelineTrack extends LitElement {
     const next = Math.min(0, this._offset + delta);
     if (next === this._offset) return;
     navigator.vibrate?.(4);
-    this._activeIndex = null;
+    this._setActiveIndex(null);
     this._offset = next;
   }
 
   private _resetToPresent(): void {
     if (this._offset === 0) return;
     navigator.vibrate?.(5);
-    this._activeIndex = null;
+    this._setActiveIndex(null);
     this._offset = 0;
   }
 
@@ -533,72 +563,95 @@ export class M3ETimelineTrack extends LitElement {
           ? html`
               <div class="nav-header">
                 <div class="period-info">
-                  <span class="period-label">${this._formatPeriodLabel()}</span>
-                  <span class="window-meta">
-                    ${windowMeta}${count > 0 ? html` · ${activeSummary}` : nothing}
-                  </span>
+                  ${activeSeg
+                    ? html`
+                        <span class="period-label is-scrubbing">
+                          <span
+                            class="scrub-dot kind-${activeSeg.kind} var-${activeSeg.variantIndex}"
+                          ></span>
+                          <span>${this._formatStateLabel(activeSeg.state)}</span>
+                        </span>
+                        <span class="window-meta">
+                          ${formatClock(activeSeg.start)}–${formatClock(activeSeg.end)}
+                          (${formatDurationShort(activeSeg.end - activeSeg.start, isIt)})
+                        </span>
+                      `
+                    : html`
+                        <span class="period-label">${this._formatPeriodLabel()}</span>
+                        <span class="window-meta">
+                          ${windowMeta}${count > 0 ? html` · ${activeSummary}` : nothing}
+                        </span>
+                      `}
                 </div>
                 <div class="nav-group">
-                  <button
-                    type="button"
-                    class="nav-btn"
-                    aria-label=${isIt ? 'Periodo precedente' : 'Previous period'}
-                    @click=${() => this._stepOffset(-1)}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12l4.58-4.59Z"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="nav-btn"
-                    ?disabled=${this._offset === 0}
-                    aria-label=${isIt ? 'Periodo successivo' : 'Next period'}
-                    @click=${() => this._stepOffset(1)}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6Z"
-                      />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="nav-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
-                    ?disabled=${this._offset === 0}
-                    aria-label=${isIt ? 'Torna al presente' : 'Jump to present'}
-                    @click=${() => this._resetToPresent()}
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
-                      />
-                    </svg>
-                  </button>
+                  ${activeSeg
+                    ? html`
+                        <button
+                          type="button"
+                          class="nav-btn"
+                          aria-label=${isIt ? 'Chiudi selezione' : 'Clear selection'}
+                          @click=${() => {
+                            navigator.vibrate?.(4);
+                            this._setActiveIndex(null);
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                            />
+                          </svg>
+                        </button>
+                      `
+                    : html`
+                        <button
+                          type="button"
+                          class="nav-btn"
+                          aria-label=${isIt ? 'Periodo precedente' : 'Previous period'}
+                          @click=${() => this._stepOffset(-1)}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12l4.58-4.59Z"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="nav-btn"
+                          ?disabled=${this._offset === 0}
+                          aria-label=${isIt ? 'Periodo successivo' : 'Next period'}
+                          @click=${() => this._stepOffset(1)}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6Z"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="nav-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
+                          ?disabled=${this._offset === 0}
+                          aria-label=${isIt ? 'Torna al presente' : 'Jump to present'}
+                          @click=${() => this._resetToPresent()}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
+                            />
+                          </svg>
+                        </button>
+                      `}
                 </div>
               </div>
             `
           : nothing}
 
         <div class="track-and-axis">
-          ${activeSeg
-            ? html`
-                <div class="scrub-tooltip" role="status">
-                  <span class="tooltip-dot kind-${activeSeg.kind} var-${activeSeg.variantIndex}"></span>
-                  <span class="tooltip-state">${this._formatStateLabel(activeSeg.state)}</span>
-                  <span class="tooltip-sep">·</span>
-                  <span class="tooltip-time">
-                    ${formatClock(activeSeg.start)}–${formatClock(activeSeg.end)}
-                    (${formatDurationShort(activeSeg.end - activeSeg.start, isIt)})
-                  </span>
-                </div>
-              `
-            : nothing}
 
           <div
             class="timeline-track ${this._loading ? 'is-loading' : ''}"
@@ -688,6 +741,19 @@ export class M3ETimelineTrack extends LitElement {
         text-overflow: ellipsis;
       }
 
+      .period-label.is-scrubbing {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .scrub-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
       .window-meta {
         font-size: 12px;
         font-weight: 500;
@@ -757,51 +823,6 @@ export class M3ETimelineTrack extends LitElement {
       .timeline-root.is-vertical {
         height: 100%;
         min-height: 180px;
-      }
-
-      /* Floating Scrubber Pill Tooltip */
-      .scrub-tooltip {
-        position: absolute;
-        top: -34px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 5;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 4px 12px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-inverse-surface, #e2e2e9);
-        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
-        font-size: 12px;
-        font-weight: 500;
-        line-height: 1.25;
-        white-space: nowrap;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
-        pointer-events: none;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .is-compact .scrub-tooltip {
-        top: -30px;
-        font-size: 11.5px;
-        padding: 3px 10px;
-      }
-
-      .tooltip-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        flex-shrink: 0;
-      }
-
-      .tooltip-state {
-        font-weight: 600;
-      }
-
-      .tooltip-sep,
-      .tooltip-time {
-        opacity: 0.82;
       }
 
       /* Track + Axis Wrapper */
@@ -889,12 +910,12 @@ export class M3ETimelineTrack extends LitElement {
 
       /* Material You Color Roles */
       .kind-active,
-      .tooltip-dot.kind-active {
+      .scrub-dot.kind-active {
         background: var(--md-sys-color-primary, var(--state-active-color, #a8c7fa));
       }
 
       .kind-inactive,
-      .tooltip-dot.kind-inactive {
+      .scrub-dot.kind-inactive {
         background: var(
           --md-sys-color-surface-container-highest,
           var(--secondary-background-color, #363942)
@@ -906,28 +927,28 @@ export class M3ETimelineTrack extends LitElement {
         border: 1.5px solid var(--md-sys-color-outline-variant, #44474f);
       }
 
-      .tooltip-dot.kind-unavailable {
+      .scrub-dot.kind-unavailable {
         background: transparent;
         border: 1.5px solid currentColor;
       }
 
       .kind-other.var-0,
-      .tooltip-dot.kind-other.var-0 {
+      .scrub-dot.kind-other.var-0 {
         background: var(--md-sys-color-tertiary, #d8b9f8);
       }
 
       .kind-other.var-1,
-      .tooltip-dot.kind-other.var-1 {
+      .scrub-dot.kind-other.var-1 {
         background: var(--md-sys-color-secondary, #bcc7dc);
       }
 
       .kind-other.var-2,
-      .tooltip-dot.kind-other.var-2 {
+      .scrub-dot.kind-other.var-2 {
         background: var(--md-sys-color-primary-container, #2d4473);
       }
 
       .kind-other.var-3,
-      .tooltip-dot.kind-other.var-3 {
+      .scrub-dot.kind-other.var-3 {
         background: var(--md-sys-color-tertiary-container, #523b68);
       }
 

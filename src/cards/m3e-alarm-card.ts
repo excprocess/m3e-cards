@@ -662,10 +662,16 @@ export class M3EAlarmCard extends LitElement {
 
           <div class="header">
             <div class="title-wrap">
-              <ha-icon
-                class="leading-icon"
-                icon=${alarm.enabled ? 'mdi:alarm' : 'mdi:alarm-off'}
-              ></ha-icon>
+              ${!isSingleFull && this.hass?.states[alarm.sensorEntityId]
+                ? html`<ha-state-icon
+                    class="leading-icon"
+                    .hass=${this.hass}
+                    .stateObj=${this.hass.states[alarm.sensorEntityId]}
+                  ></ha-state-icon>`
+                : html`<ha-icon
+                    class="leading-icon"
+                    icon=${alarm.enabled ? 'mdi:alarm' : 'mdi:alarm-off'}
+                  ></ha-icon>`}
               <span class="title">${title}</span>
             </div>
             <span class="status-chip">${statusLabel}</span>
@@ -1072,6 +1078,8 @@ export class M3EAlarmCard extends LitElement {
         align-items: stretch;
         gap: 10px;
         width: 100%;
+        padding: 4px 2px 10px;
+        box-sizing: border-box;
         overflow-x: auto;
         overflow-y: visible;
         scroll-snap-type: x mandatory;

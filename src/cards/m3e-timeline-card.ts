@@ -9,6 +9,7 @@ import { m3eBaseStyles } from '../styles/m3e-tokens';
 import { resolveEntityName } from '../utils/entity-display';
 import {
   formatDurationShort,
+  type TimelineScrubDetail,
   type TimelineSummaryDetail,
 } from '../components/m3e-timeline-track';
 import '../components/m3e-timeline-track';
@@ -42,6 +43,7 @@ export class M3ETimelineCard extends LitElement {
   @state() private _config?: M3ETimelineCardConfig;
   @state() private _pressed = false;
   @state() private _summary: TimelineSummaryDetail | null = null;
+  @state() private _scrub: TimelineScrubDetail | null = null;
 
   public static getStubConfig(hass?: HomeAssistant): M3ETimelineCardConfig {
     const entity = hass
@@ -104,7 +106,8 @@ export class M3ETimelineCard extends LitElement {
     if (
       changedProps.has('_config') ||
       changedProps.has('_pressed') ||
-      changedProps.has('_summary')
+      changedProps.has('_summary') ||
+      changedProps.has('_scrub')
     ) {
       return true;
     }
@@ -175,6 +178,10 @@ export class M3ETimelineCard extends LitElement {
     this._summary = e.detail;
   };
 
+  private _onScrub = (e: CustomEvent<TimelineScrubDetail | null>): void => {
+    this._scrub = e.detail;
+  };
+
   protected render() {
     if (!this._config) return nothing;
     const ent = this._entity;
@@ -190,9 +197,12 @@ export class M3ETimelineCard extends LitElement {
       this._summary && this._summary.activeMs > 0
         ? formatDurationShort(this._summary.activeMs, isIt)
         : null;
-    const subtitle = activeDur
+    const defaultSubtitle = activeDur
       ? `${formattedState} · ${activeDur} ${isIt ? 'attivo' : 'active'}`
       : formattedState;
+    const subtitle = this._scrub
+      ? `${this._scrub.stateLabel} · ${this._scrub.timeRange} (${this._scrub.duration})`
+      : defaultSubtitle;
     const clickable = (this._config.tap_action ?? 'more-info') !== 'none';
     const trackThickness = compact
       ? Math.min(Number(this._config.track_height) || 10, 12)
@@ -262,6 +272,7 @@ export class M3ETimelineCard extends LitElement {
             .compact=${compact}
             .activeStates=${this._parseActiveStates()}
             @m3e-timeline-summary=${this._onSummary}
+            @m3e-timeline-scrub=${this._onScrub}
           ></m3e-timeline-track>
         </div>
       </ha-card>

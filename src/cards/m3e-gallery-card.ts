@@ -87,7 +87,7 @@ export class M3EGalleryCard extends LitElement {
   @state() private _targetSheetOpen = false;
   @state() private _targetSheetClosing = false;
   @state() private _activeTargetOverride: string | null = null;
-  @state() private _toastMsg: string | null = null;
+  @state() private _ctaFeedback: { kind: 'success' | 'error'; label: string } | null = null;
 
   @query('.carousel-track') private _trackEl?: HTMLDivElement;
   @query('dialog.gallery-dialog') private _dialogEl?: HTMLDialogElement;
@@ -101,7 +101,7 @@ export class M3EGalleryCard extends LitElement {
   private _lastSensorKey = '';
   private _rafId: number | null = null;
   private _resizeObserver?: ResizeObserver;
-  private _toastTimer: number | null = null;
+  private _ctaFeedbackTimer: number | null = null;
   private _targetSheetCloseTimer: number | null = null;
   private _targetSheetToken: number | null = null;
 
@@ -179,9 +179,9 @@ export class M3EGalleryCard extends LitElement {
     }
     this._resizeObserver?.disconnect();
     this._resizeObserver = undefined;
-    if (this._toastTimer !== null) {
-      window.clearTimeout(this._toastTimer);
-      this._toastTimer = null;
+    if (this._ctaFeedbackTimer !== null) {
+      window.clearTimeout(this._ctaFeedbackTimer);
+      this._ctaFeedbackTimer = null;
     }
     if (this._targetSheetCloseTimer !== null) {
       window.clearTimeout(this._targetSheetCloseTimer);
@@ -351,7 +351,7 @@ export class M3EGalleryCard extends LitElement {
       changedProps.has('_targetSheetOpen') ||
       changedProps.has('_targetSheetClosing') ||
       changedProps.has('_activeTargetOverride') ||
-      changedProps.has('_toastMsg') ||
+      changedProps.has('_ctaFeedback') ||
       changedProps.has(PENDING_PROP)
     ) {
       return true;
@@ -801,13 +801,13 @@ export class M3EGalleryCard extends LitElement {
     return isIt ? 'Trasmetti a Chromecast' : 'Cast to device';
   }
 
-  private _showToast(msg: string): void {
-    this._toastMsg = msg;
-    if (this._toastTimer !== null) window.clearTimeout(this._toastTimer);
-    this._toastTimer = window.setTimeout(() => {
-      this._toastMsg = null;
-      this._toastTimer = null;
-    }, 2600);
+  private _setCtaFeedback(kind: 'success' | 'error', label: string): void {
+    this._ctaFeedback = { kind, label };
+    if (this._ctaFeedbackTimer !== null) window.clearTimeout(this._ctaFeedbackTimer);
+    this._ctaFeedbackTimer = window.setTimeout(() => {
+      this._ctaFeedback = null;
+      this._ctaFeedbackTimer = null;
+    }, 2400);
   }
 
   private _applyTemplates(obj: unknown, img: GalleryImage): unknown {
@@ -845,10 +845,9 @@ export class M3EGalleryCard extends LitElement {
           this._openTargetSheet();
           return;
         }
-        this._showToast(
-          this._isIt
-            ? 'Configura un media_player di destinazione'
-            : 'Select a target media_player first',
+        this._setCtaFeedback(
+          'error',
+          this._isIt ? 'Nessun dispositivo' : 'No target device',
         );
         return;
       }
@@ -892,10 +891,9 @@ export class M3EGalleryCard extends LitElement {
           media_content_type: inferImageMime(img.path),
         });
       }
-      this._showToast(this._isIt ? 'Inviato con successo' : 'Sent successfully');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this._showToast(`${this._isIt ? 'Errore' : 'Error'}: ${msg}`);
+      this._setCtaFeedback('success', this._isIt ? 'Inviato' : 'Sent');
+    } catch {
+      this._setCtaFeedback('error', this._isIt ? 'Errore invio' : 'Action failed');
     } finally {
       this._pending.clear('cta');
     }
@@ -1107,38 +1105,53 @@ export class M3EGalleryCard extends LitElement {
                     : html`<span class="header-spacer"></span>`}
                 </header>
 
-                ${this._toastMsg || mode !== 'none'
+                ${mode !== 'none'
                   ? html`
                       <footer class="popup-footer">
-                        ${this._toastMsg
-                          ? html`<div class="popup-toast" role="status">${this._toastMsg}</div>`
-                          : nothing}
-                        ${mode !== 'none'
-                          ? html`
-                              <div class="popup-cta-row">
-                                <button
-                                  type="button"
-                                  class="m3-filled-btn"
-                                  ?disabled=${this._pending.isBusy('cta')}
-                                  @click=${() => this._executePrimaryAction(selectedImg)}
-                                >
-                                  ${this._pending.isPending('cta')
-                                    ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
-                                    : html`
-                                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                                          <path
-                                            fill="currentColor"
-                                            d=${mode === 'frame_upload'
-                                              ? 'M9 16h6v-6h4l-7-7-7 7h4v6Zm-4 2h14v2H5v-2Z'
-                                              : 'M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z'}
-                                          />
-                                        </svg>
-                                      `}
-                                  <span>${this._resolveActionLabel(selectedImg)}</span>
-                                </button>
-                              </div>
-                            `
-                          : nothing}
+                        <div class="popup-cta-row">
+                          <button
+                            type="button"
+                            class="m3-filled-btn ${this._ctaFeedback ? `is-${this._ctaFeedback.kind}` : ''}"
+                            ?disabled=${this._pending.isBusy('cta')}
+                            @click=${() => this._executePrimaryAction(selectedImg)}
+                          >
+                            ${this._pending.isPending('cta')
+                              ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                              : this._ctaFeedback?.kind === 'success'
+                                ? html`
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      <path
+                                        fill="currentColor"
+                                        d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+                                      />
+                                    </svg>
+                                  `
+                                : this._ctaFeedback?.kind === 'error'
+                                  ? html`
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path
+                                          fill="currentColor"
+                                          d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z"
+                                        />
+                                      </svg>
+                                    `
+                                  : html`
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path
+                                          fill="currentColor"
+                                          d=${mode === 'frame_upload'
+                                            ? 'M9 16h6v-6h4l-7-7-7 7h4v6Zm-4 2h14v2H5v-2Z'
+                                            : 'M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z'}
+                                        />
+                                      </svg>
+                                    `}
+                            <span>
+                              ${this._ctaFeedback
+                                ? this._ctaFeedback.label
+                                : this._resolveActionLabel(selectedImg)}
+                            </span>
+                          </button>
+                        </div>
                       </footer>
                     `
                   : nothing}
@@ -1550,17 +1563,7 @@ export class M3EGalleryCard extends LitElement {
         pointer-events: none;
       }
 
-      .popup-toast {
-        align-self: center;
-        padding: 6px 14px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-inverse-surface, #e2e2e9);
-        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
-        font-size: 13px;
-        font-weight: 500;
-      }
-
-      /* Standard Material 3 Filled Button (m3.material.io/components/buttons) */
+      /* Standard Material 3 Filled Button with In-Place Feedback (no black toasts) */
       .popup-cta-row {
         display: flex;
         justify-content: center;
@@ -1589,7 +1592,21 @@ export class M3EGalleryCard extends LitElement {
         transition:
           border-radius var(--m3e-spring-spatial-fast),
           transform var(--m3e-spring-spatial-fast),
+          background-color 220ms cubic-bezier(0.2, 0, 0, 1),
+          color 200ms cubic-bezier(0.2, 0, 0, 1),
           opacity 150ms ease;
+      }
+
+      .m3-filled-btn.is-success {
+        background: var(--md-sys-color-primary-container, #2d4473);
+        color: var(--md-sys-color-on-primary-container, #d8e2ff);
+        border-radius: 16px;
+      }
+
+      .m3-filled-btn.is-error {
+        background: var(--md-sys-color-error-container, #93000a);
+        color: var(--md-sys-color-on-error-container, #ffdad6);
+        border-radius: 16px;
       }
 
       .m3-filled-btn:active:not(:disabled) {
