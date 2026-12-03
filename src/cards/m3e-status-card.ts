@@ -45,6 +45,7 @@ import '../components/m3e-timeline-track';
 import '../components/m3e-clock-picker';
 import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
 import '../components/m3e-option-selector';
+import { startSheetDrag } from '../utils/sheet-drag';
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 const TIME_ONLY_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
@@ -4358,6 +4359,26 @@ export class M3EStatusCard extends LitElement {
 
               return html`
                 <div class="dialog-surface">
+                  ${popupType === 'selector'
+                    ? html`
+                        <div
+                          class="sheet-handle-zone"
+                          role="button"
+                          tabindex="0"
+                          aria-label="Close"
+                          @pointerdown=${(e: PointerEvent) =>
+                            startSheetDrag(e, this._dialogSurfaceEl ?? null, () => this.closePopup())}
+                          @keydown=${(e: KeyboardEvent) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              this.closePopup();
+                            }
+                          }}
+                        >
+                          <div class="sheet-handle" aria-hidden="true"></div>
+                        </div>
+                      `
+                    : nothing}
                   <header class="dialog-header ${isContainer ? 'is-container-header' : ''}">
                     ${closeBtn}
                     ${isContainer
@@ -4869,6 +4890,30 @@ export class M3EStatusCard extends LitElement {
           clip-path: none;
           padding-top: calc(18px + env(safe-area-inset-top, 0px));
         }
+      }
+
+      .sheet-handle-zone {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 2px 0 8px;
+        margin-top: -6px;
+        cursor: grab;
+        touch-action: none;
+        flex-shrink: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .sheet-handle-zone:active {
+        cursor: grabbing;
+      }
+
+      .sheet-handle {
+        width: 36px;
+        height: 4px;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--md-sys-color-on-surface-variant, #c4c6d0) 42%, transparent);
       }
 
       .dialog-header {

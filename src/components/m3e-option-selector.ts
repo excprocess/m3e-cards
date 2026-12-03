@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { startSheetDrag } from '../utils/sheet-drag';
 import './m3e-loading-indicator';
 
 export type M3EOptionSelectorVariant = 'standard' | 'climate';
@@ -157,13 +158,39 @@ export class M3EOptionSelector extends LitElement {
     );
   }
 
+  private _onHandlePointerDown(e: PointerEvent): void {
+    const sheetEl =
+      (this.closest(
+        '.mode-sheet, .scenes-sheet, .sub-sheet, .cast-sheet, .m3e-dialog-surface, .dialog-surface',
+      ) as HTMLElement | null) ?? this.parentElement;
+    startSheetDrag(e, sheetEl, () => this._onClose());
+  }
+
   protected render() {
     const isClimate = this.variant === 'climate';
 
     return html`
       ${this.sheetTitle
         ? html`
-            ${this.showHandle ? html`<div class="sheet-handle" aria-hidden="true"></div>` : nothing}
+            ${this.showHandle
+              ? html`
+                  <div
+                    class="sheet-handle-zone"
+                    role="button"
+                    tabindex="0"
+                    aria-label="Close"
+                    @pointerdown=${(e: PointerEvent) => this._onHandlePointerDown(e)}
+                    @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        this._onClose();
+                      }
+                    }}
+                  >
+                    <div class="sheet-handle" aria-hidden="true"></div>
+                  </div>
+                `
+              : nothing}
             <div class="sheet-header">
               <button
                 type="button"
@@ -247,14 +274,27 @@ export class M3EOptionSelector extends LitElement {
     }
 
     /* Sheet Handle & Header */
+    .sheet-handle-zone {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 4px 0 12px;
+      cursor: grab;
+      touch-action: none;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .sheet-handle-zone:active {
+      cursor: grabbing;
+    }
+
     .sheet-handle {
       width: 36px;
       height: 4px;
       border-radius: 9999px;
       background: color-mix(in srgb, var(--md-sys-color-on-surface-variant, #c4c6d0) 42%, transparent);
-      align-self: center;
-      margin: 0 0 12px;
-      flex-shrink: 0;
     }
 
     .sheet-header {

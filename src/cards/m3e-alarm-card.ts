@@ -821,8 +821,6 @@ export class M3EAlarmCard extends LitElement {
                   : `${alarm?.deviceName ?? ''} · ${alarm?.recurrenceText ?? ''}`}
               </span>
             </div>
-
-            <span class="header-spacer"></span>
           </header>
 
           ${isCreate
@@ -1374,7 +1372,6 @@ export class M3EAlarmCard extends LitElement {
       .sheet-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 12px;
       }
 
@@ -1383,44 +1380,51 @@ export class M3EAlarmCard extends LitElement {
         min-width: 0;
         display: flex;
         flex-direction: column;
-        align-items: center;
-        text-align: center;
+        gap: 1px;
       }
 
       .sheet-title {
-        font-size: 17px;
-        font-weight: 600;
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .sheet-subtitle {
-        font-size: 12.5px;
+        font-size: 12px;
+        font-weight: 500;
         color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .icon-circle-btn {
         appearance: none;
         border: none;
         cursor: pointer;
-        width: 42px;
-        height: 42px;
-        border-radius: 21px;
+        width: 44px;
+        height: 44px;
+        border-radius: 9999px;
         display: grid;
         place-items: center;
-        background-color: var(--md-sys-color-surface-container-high);
+        background-color: transparent;
         color: var(--md-sys-color-on-surface);
         flex-shrink: 0;
         transition:
           transform 180ms cubic-bezier(0.2, 0, 0, 1),
-          border-radius 180ms cubic-bezier(0.2, 0, 0, 1);
+          background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .icon-circle-btn:hover {
+        background-color: color-mix(in srgb, currentColor 8%, transparent);
       }
 
       .icon-circle-btn:active {
         transform: scale(0.92);
-        border-radius: 13px;
-      }
-
-      .header-spacer {
-        width: 42px;
       }
 
       /* Native M3E Tonal Settings Stack (zero harsh borders) */

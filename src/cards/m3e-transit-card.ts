@@ -2375,9 +2375,7 @@ export class M3eTransitCard extends LitElement {
           class="m3e-dialog-surface transit-sheet"
           @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
         >
-          <div class="sheet-handle" aria-hidden="true"></div>
-
-          <!-- Mandatory M3E Header: Close Left | Title Center | Action Right -->
+          <!-- Mandatory M3E Header: Bare Close Left | Left-aligned Title | Action Right -->
           <div class="sheet-header">
             <button
               type="button"
@@ -2426,7 +2424,7 @@ export class M3eTransitCard extends LitElement {
                       <ha-icon icon="mdi:information-outline"></ha-icon>
                     </button>
                   `
-                : html`<div class="header-spacer"></div>`}
+                : nothing}
           </div>
 
           <!-- Native HA Map Pane -->
@@ -3671,60 +3669,66 @@ export class M3eTransitCard extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 16px;
-        padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        padding: 18px 20px calc(24px + env(safe-area-inset-bottom, 0px));
         background-color: var(--md-sys-color-surface);
         color: var(--md-sys-color-on-surface);
-      }
-
-      .sheet-handle {
-        width: 32px;
-        height: 4px;
-        border-radius: 2px;
-        background-color: var(--md-sys-color-outline-variant);
-        align-self: center;
       }
 
       .sheet-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 12px;
       }
 
       .sheet-title-col {
+        flex: 1 1 auto;
+        min-width: 0;
         display: flex;
         flex-direction: column;
-        align-items: center;
-        text-align: center;
-        min-width: 0;
+        gap: 1px;
       }
 
       .sheet-title {
-        font-size: 16.5px;
-        font-weight: 600;
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .sheet-subtitle {
-        font-size: 12.5px;
+        font-size: 12px;
+        font-weight: 500;
         color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .m3-icon-btn {
         appearance: none;
         border: none;
         cursor: pointer;
-        width: 40px;
-        height: 40px;
-        border-radius: 20px;
+        width: 44px;
+        height: 44px;
+        border-radius: 9999px;
         display: grid;
         place-items: center;
-        background-color: var(--md-sys-color-surface-container-high);
+        background-color: transparent;
         color: var(--md-sys-color-on-surface);
         flex-shrink: 0;
         -webkit-tap-highlight-color: transparent;
         transition:
           transform 180ms cubic-bezier(0.2, 0, 0, 1),
-          border-radius 220ms cubic-bezier(0.2, 0, 0, 1);
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 200ms ease,
+          color 200ms ease;
+      }
+
+      .m3-icon-btn:hover:not(:disabled) {
+        background-color: color-mix(in srgb, currentColor 8%, transparent);
       }
 
       .m3-icon-btn:active:not(:disabled) {
@@ -3753,10 +3757,6 @@ export class M3eTransitCard extends LitElement {
 
       .m3-icon-btn.small ha-icon {
         --mdc-icon-size: 18px;
-      }
-
-      .header-spacer {
-        width: 40px;
       }
 
       /* Native Home Assistant Map Canvas */

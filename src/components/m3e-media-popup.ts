@@ -15,6 +15,7 @@ import { renderMediaBrandBadge } from '../utils/media-brand';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { t } from '../utils/i18n';
 import { PendingActionController } from '../utils/pending-action';
+import { startSheetDrag } from '../utils/sheet-drag';
 import './m3e-loading-indicator';
 import './m3e-option-selector';
 
@@ -817,7 +818,26 @@ export class M3EMediaPopup extends LitElement {
                           class="cast-sheet ${this._castSheetClosing ? 'is-closing' : ''}"
                           @click=${(e: Event) => e.stopPropagation()}
                         >
-                          <div class="sheet-handle" aria-hidden="true"></div>
+                          <div
+                            class="sheet-handle-zone"
+                            role="button"
+                            tabindex="0"
+                            aria-label="Chiudi Cast"
+                            @pointerdown=${(e: PointerEvent) => {
+                              const sheetEl = (e.currentTarget as HTMLElement).closest(
+                                '.cast-sheet',
+                              ) as HTMLElement | null;
+                              startSheetDrag(e, sheetEl, () => this._closeCastSheet());
+                            }}
+                            @keydown=${(e: KeyboardEvent) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                this._closeCastSheet();
+                              }
+                            }}
+                          >
+                            <div class="sheet-handle" aria-hidden="true"></div>
+                          </div>
 
                           <div class="cast-sheet-header">
                             <button
@@ -1637,13 +1657,27 @@ export class M3EMediaPopup extends LitElement {
         animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
       }
 
-      .sheet-handle {
+      .sheet-handle-zone {
         flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 4px 0 8px;
+        cursor: grab;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .sheet-handle-zone:active {
+        cursor: grabbing;
+      }
+
+      .sheet-handle {
         width: 36px;
         height: 4px;
         border-radius: 9999px;
         background: var(--md-sys-color-outline-variant, #44464f);
-        align-self: center;
       }
 
       .cast-sheet-header {

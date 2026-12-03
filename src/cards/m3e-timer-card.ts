@@ -1505,8 +1505,6 @@ export class M3eTimerCard extends LitElement {
               <span class="sheet-title">${popupTitle}</span>
               <span class="sheet-subtitle">${popupSub}</span>
             </div>
-
-            <span class="header-spacer"></span>
           </header>
 
           <!-- Live Ring + M3E Shape-Coded Transport (Edit Mode) -->
@@ -2225,7 +2223,6 @@ export class M3eTimerCard extends LitElement {
       .sheet-header {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 12px;
       }
 
@@ -2234,54 +2231,56 @@ export class M3eTimerCard extends LitElement {
         min-width: 0;
         display: flex;
         flex-direction: column;
-        align-items: center;
-        text-align: center;
+        gap: 1px;
       }
 
       .sheet-title {
-        font-size: 17px;
-        font-weight: 600;
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 24px;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
-        max-width: 100%;
       }
 
       .sheet-subtitle {
-        font-size: 12.5px;
+        font-size: 12px;
+        font-weight: 500;
         color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .icon-circle-btn {
         appearance: none;
         border: none;
         cursor: pointer;
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
+        width: 44px;
+        height: 44px;
+        border-radius: 9999px;
         display: grid;
         place-items: center;
-        background-color: var(--md-sys-color-surface-container-high);
+        background-color: transparent;
         color: var(--md-sys-color-on-surface);
         flex-shrink: 0;
         transition:
           transform var(--m3e-spring-spatial-fast),
-          border-radius var(--m3e-spring-spatial-fast);
+          background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .icon-circle-btn:hover {
+        background-color: color-mix(in srgb, currentColor 8%, transparent);
       }
 
       .icon-circle-btn:active {
         transform: scale(0.92);
-        border-radius: 14px;
       }
 
       .icon-circle-btn.tonal {
         background-color: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
-      }
-
-      .header-spacer {
-        width: 42px;
-        flex-shrink: 0;
       }
 
       .popup-hero {
