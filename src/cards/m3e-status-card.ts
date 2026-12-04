@@ -6976,14 +6976,16 @@ export class M3EStatusCard extends LitElement {
 
       .dt-date-input {
         width: 100%;
-        height: 48px;
-        padding: 0 16px;
+        min-height: 56px;
+        padding: 8px 16px;
         border: 0;
-        border-radius: 16px;
-        background: var(--md-sys-color-surface-container-high, #2b2930);
+        border-bottom: 1px solid var(--md-sys-color-on-surface-variant, #c4c6d0);
+        border-radius: 4px 4px 0 0;
+        background: var(--md-sys-color-surface-container-highest, #36343b);
         color: var(--md-sys-color-on-surface, #e6e1e5);
+        caret-color: var(--md-sys-color-primary, #a8c7fa);
         font: inherit;
-        font-size: 15px;
+        font-size: 16px;
         font-weight: 500;
         font-variant-numeric: tabular-nums;
         box-sizing: border-box;
@@ -6992,7 +6994,8 @@ export class M3EStatusCard extends LitElement {
       }
 
       .dt-date-input:focus-visible {
-        box-shadow: 0 0 0 2px var(--md-sys-color-primary, #a8c7fa);
+        border-bottom: 2px solid var(--md-sys-color-primary, #a8c7fa);
+        padding-bottom: 7px;
       }
 
       .dt-save-btn {

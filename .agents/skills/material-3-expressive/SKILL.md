@@ -204,6 +204,11 @@ Use the official M3 Expressive corner scale (referencing `--md-sys-shape-corner-
   - Every card MUST implement `static getStubConfig(hass)` and `static getConfigForm()` so users can add and configure it entirely via Home Assistant's visual Dashboard Editor with zero manual YAML.
 - **Standard M3 Expressive Sliders (for non-light controls like volume/media/etc.):**
   - Segmented track with rounded outer corners (`12px`), `2px` inner corners facing a `4px × 44px` vertical capsule handle (narrowing on drag) and a `4px` stop indicator dot at the inactive end.
+- **Material Design 3 Filled Text Fields (MANDATORY for ALL text/date inputs):**
+  - **Shape:** `border-radius: 4px 4px 0 0` (`--md-sys-shape-corner-extra-small` top, `0` bottom) — **NEVER** pill-shaped or 4-sided outlined unless explicitly using the outlined variant.
+  - **Container:** `var(--md-sys-color-surface-container-highest)` with **NO** 4-sided border.
+  - **Active Indicator (bottom line):** `border-bottom: 1px solid var(--md-sys-color-on-surface-variant)` at rest; `2px solid var(--md-sys-color-primary)` on `:focus-within` / `:focus`.
+  - **Typography & Sizing:** `min-height: 56px`, floating/top label (`12px`, `var(--md-sys-color-on-surface-variant)` at rest, `var(--md-sys-color-primary)` on focus) + `16px` input text (`var(--md-sys-color-on-surface)`), `caret-color: var(--md-sys-color-primary)`.
 
 ---
 
@@ -234,6 +239,8 @@ Use Material 3 Expressive typescale tokens (`--md-sys-typescale-*`) with `Roboto
 - **Remote Card (`m3e-remote-card`) — No Bounce Effect (Singular Design Choice):**
   - Unlike all other M3 Expressive cards in this repository, `m3e-remote-card` intentionally **disables the outer card press-bounce (`is-pressed` scale) and bouncy spring overshoot (`--m3e-spring-bouncy`)** in favor of crisp, damped easing (`160ms cubic-bezier(0.2, 0, 0, 1)`). Because a TV/media remote is tapped rapidly and repeatedly (volume, D-pad, navigation), removing the bounce effect keeps rapid tactile input rock-steady. This is a deliberate, card-specific exception and must NOT be applied to other cards.
   - `m3e-remote-card` (alongside `m3e-history-card` and `m3e-gallery-card`) also exposes an opt-in `transparent: boolean` toggle that bypasses Material You Utilities' `card_type` surface (`background: transparent`, `box-shadow: none`, `border: 0`) when enabled.
+- **Timetable / Transit Board Cards (`m3e-train-card`, `m3e-transit-card`) — Static Outer Card:**
+  - `m3e-train-card` and `m3e-transit-card` intentionally **disable the outer `<ha-card>` press-bounce (`is-pressed` scale)** so timetable boards stay static when clicked, while individual interactive buttons/rows inside retain their own feedback.
 - **Full-Bleed Edge-to-Edge Media & Map Popups (`m3e-gallery-card`, `m3e-people-card`):**
   - Full-bleed preview popups set `padding: 0; gap: 0; overflow: hidden;` on `.m3e-dialog-surface` (both desktop and mobile) so the media/map canvas (`position: absolute; inset: 0; width: 100%; height: 100%;`) fills the popup's rounded shape from top to bottom with zero colored bands. Header controls and the optional bottom M3 Filled Button float over subtle top/bottom gradient scrims (`pointer-events: none` on wrappers, `pointer-events: auto` on buttons).
 - **Zero Floating Black Toasts — In-Place Contextual Feedback Rule**:

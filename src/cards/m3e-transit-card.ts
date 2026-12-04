@@ -325,7 +325,6 @@ interface HaMapElement extends HTMLElement {
 export class M3eTransitCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3ETransitCardConfig;
-  @state() private _pressed = false;
   @state() private _nowMs = Date.now();
 
   // Header & filtering state
@@ -551,7 +550,6 @@ export class M3eTransitCard extends LitElement {
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (
       changedProps.has('_config') ||
-      changedProps.has('_pressed') ||
       changedProps.has('_nowMs') ||
       changedProps.has('_viewMode') ||
       changedProps.has('_selectedLine') ||
@@ -2264,16 +2262,6 @@ export class M3eTransitCard extends LitElement {
     );
   }
 
-  private _handlePointerDown = (e: PointerEvent): void => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('button, [role="button"]')) return;
-    this._pressed = true;
-  };
-
-  private _handlePointerRelease = (): void => {
-    if (this._pressed) this._pressed = false;
-  };
-
   private _renderNativeHaMap(lineMetas: TransitLineMeta[]) {
     const it = this._isItalian();
     const darkMode = Boolean(this.hass?.themes?.darkMode);
@@ -2816,19 +2804,12 @@ export class M3eTransitCard extends LitElement {
 
     const cardClasses = {
       'transit-root': true,
-      'is-pressed': this._pressed,
       'is-wide-card': this._config?.wide !== false,
       'is-transparent': this._config?.transparent === true,
     };
 
     return html`
-      <ha-card
-        class=${classMap(cardClasses)}
-        @pointerdown=${this._handlePointerDown}
-        @pointerup=${this._handlePointerRelease}
-        @pointerleave=${this._handlePointerRelease}
-        @pointercancel=${this._handlePointerRelease}
-      >
+      <ha-card class=${classMap(cardClasses)}>
         <!-- Header Row -->
         <div class="header-row">
           <div class="title-group">
@@ -3172,7 +3153,6 @@ export class M3eTransitCard extends LitElement {
         box-sizing: border-box;
         overflow: hidden;
         color: var(--md-sys-color-on-surface);
-        transition: transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1));
       }
 
       ha-card.transit-root.is-transparent {
@@ -3180,14 +3160,6 @@ export class M3eTransitCard extends LitElement {
         box-shadow: none !important;
         border: 0 !important;
         padding: 4px 2px;
-      }
-
-      ha-card.transit-root.is-pressed {
-        transform: scale(var(--m3e-press-scale-tile, 0.965));
-      }
-
-      ha-card.transit-root.is-wide-card.is-pressed {
-        transform: scale(var(--m3e-press-scale-card, 0.978));
       }
 
       /* Header */

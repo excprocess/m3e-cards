@@ -3,12 +3,19 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import type { HassEntity, HomeAssistant, M3EAlarmCardConfig } from '../types/home-assistant';
 import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
-import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/dialog-motion';
+import {
+  openModalDialog,
+  closeModalDialog,
+  forceCloseDialog,
+  pushSubSheet,
+  popSubSheet,
+} from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { PendingActionController, PENDING_PROP } from '../utils/pending-action';
 import { getLocale } from '../utils/i18n';
 import '../components/m3e-loading-indicator';
 import '../components/m3e-clock-picker';
+import '../components/m3e-option-selector';
 import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
 import '../editors/m3e-alarm-card-editor';
 
@@ -184,6 +191,8 @@ export class M3EAlarmCard extends LitElement {
   @state() private _createMusicEntity = '';
   @state() private _createTargetPlayer = '';
   @state() private _saving = false;
+  @state() private _soundSheetOpen = false;
+  @state() private _soundSheetClosing = false;
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
@@ -267,6 +276,55 @@ export class M3EAlarmCard extends LitElement {
     return Array.from(ids);
   }
 
+  private _getEchoCompanionEntities(playerEntityId: string): {
+    soundEntity?: HassEntity;
+    ascendingEntity?: HassEntity;
+  } {
+    if (!this.hass || !playerEntityId) return {};
+    const slug = playerEntityId.replace(/^media_player\./, '');
+    const soundEntity = this.hass.states[`select.${slug}_alarm_sound`];
+    const ascendingEntity = this.hass.states[`switch.${slug}_ascending_alarm`];
+    return {
+      soundEntity:
+        soundEntity && Array.isArray(soundEntity.attributes.options) ? soundEntity : undefined,
+      ascendingEntity,
+    };
+  }
+
+  private _soundSheetId = 0;
+
+  private _openSoundSheet(): void {
+    this._soundSheetClosing = false;
+    this._soundSheetOpen = true;
+    this._soundSheetId = pushSubSheet(() => this._closeSoundSheet());
+  }
+
+  private _closeSoundSheet(): void {
+    if (!this._soundSheetOpen || this._soundSheetClosing) return;
+    popSubSheet(this._soundSheetId);
+    this._soundSheetClosing = true;
+    window.setTimeout(() => {
+      this._soundSheetOpen = false;
+      this._soundSheetClosing = false;
+    }, 260);
+  }
+
+  private async _selectAlarmSound(entityId: string, option: string): Promise<void> {
+    if (!this.hass) return;
+    await this.hass.callService('select', 'select_option', {
+      entity_id: entityId,
+      option,
+    });
+    this._closeSoundSheet();
+  }
+
+  private async _toggleAscendingAlarm(entityId: string, turnOn: boolean): Promise<void> {
+    if (!this.hass) return;
+    await this.hass.callService('switch', turnOn ? 'turn_on' : 'turn_off', {
+      entity_id: entityId,
+    });
+  }
+
   private _getAlexaPlayers(): Array<{ entityId: string; name: string }> {
     if (!this.hass) return [];
     const seen = new Map<string, string>();
@@ -314,6 +372,8 @@ export class M3EAlarmCard extends LitElement {
       changedProps.has('_createMinute') ||
       changedProps.has('_createDays') ||
       changedProps.has('_createAlarmType') ||
+      changedProps.has('_soundSheetOpen') ||
+      changedProps.has('_soundSheetClosing') ||
       changedProps.has('_createMusicProvider') ||
       changedProps.has('_createMusicEntity') ||
       changedProps.has('_createTargetPlayer') ||
@@ -782,6 +842,13 @@ export class M3EAlarmCard extends LitElement {
     const alarm = this._popupAlarm;
     const players = this._getAlexaPlayers();
 
+    const activeTarget = this._createTargetPlayer || players[0]?.entityId || '';
+    const { soundEntity, ascendingEntity } = this._getEchoCompanionEntities(activeTarget);
+    const soundOptions = Array.isArray(soundEntity?.attributes.options)
+      ? (soundEntity!.attributes.options as string[])
+      : [];
+    const ascendingOn = ascendingEntity?.state === 'on';
+
     return html`
       <dialog
         class="m3e-dialog"
@@ -884,26 +951,28 @@ export class M3EAlarmCard extends LitElement {
                     </div>
                   </div>
 
-                  <!-- Clean Echo Device Tonal Pills -->
+                  <!-- Native M3 Filter Chips for Echo Device -->
                   ${players.length > 0
                     ? html`
                         <div class="m3-group">
                           <span class="m3-group-label">${it ? 'Dispositivo Echo' : 'Echo device'}</span>
-                          <div class="tonal-chip-wrap">
-                            ${players.map(
-                              (p) => html`
+                          <div class="m3-filter-chip-wrap">
+                            ${players.map((p) => {
+                              const selected = activeTarget === p.entityId;
+                              return html`
                                 <button
                                   type="button"
-                                  class="tonal-chip ${this._createTargetPlayer === p.entityId ? 'is-selected' : ''}"
+                                  class="m3-filter-chip ${selected ? 'is-selected' : ''}"
+                                  aria-pressed=${String(selected)}
                                   @click=${() => {
                                     this._createTargetPlayer = p.entityId;
                                   }}
                                 >
-                                  <ha-icon icon="mdi:speaker"></ha-icon>
+                                  <ha-icon icon=${selected ? 'mdi:check' : 'mdi:speaker'}></ha-icon>
                                   <span>${p.name}</span>
                                 </button>
-                              `,
-                            )}
+                              `;
+                            })}
                           </div>
                         </div>
                       `
@@ -933,31 +1002,75 @@ export class M3EAlarmCard extends LitElement {
                       </button>
                     </div>
 
+                    ${this._createAlarmType === 'default' && soundEntity && soundOptions.length > 0
+                      ? html`
+                          <button
+                            type="button"
+                            class="amp-sound-picker"
+                            @click=${() => this._openSoundSheet()}
+                          >
+                            <ha-icon icon="mdi:alarm-note"></ha-icon>
+                            <span class="amp-sound-text">
+                              <span class="amp-sound-label">${it ? 'Suono predefinito' : 'Default sound'}</span>
+                              <span class="amp-sound-val">${soundEntity.state || soundOptions[0]}</span>
+                            </span>
+                            <ha-icon class="amp-sound-chev" icon="mdi:chevron-right"></ha-icon>
+                          </button>
+                        `
+                      : nothing}
+
                     ${this._createAlarmType === 'music'
                       ? html`
                           <div class="music-fields">
-                            <input
-                              type="text"
-                              class="m3-filled-input"
-                              .value=${this._createMusicProvider}
-                              placeholder=${it ? 'Provider (Spotify, TuneIn...)' : 'Provider (Spotify, TuneIn...)'}
-                              @input=${(e: InputEvent) => {
-                                this._createMusicProvider = (e.target as HTMLInputElement).value;
-                              }}
-                            />
-                            <input
-                              type="text"
-                              class="m3-filled-input"
-                              .value=${this._createMusicEntity}
-                              placeholder=${it ? 'Stazione o playlist' : 'Station or playlist'}
-                              @input=${(e: InputEvent) => {
-                                this._createMusicEntity = (e.target as HTMLInputElement).value;
-                              }}
-                            />
+                            <label class="m3-text-field">
+                              <span class="m3-tf-label">${it ? 'Provider' : 'Provider'}</span>
+                              <input
+                                type="text"
+                                class="m3-tf-input"
+                                .value=${this._createMusicProvider}
+                                placeholder="Spotify, TuneIn..."
+                                @input=${(e: InputEvent) => {
+                                  this._createMusicProvider = (e.target as HTMLInputElement).value;
+                                }}
+                              />
+                            </label>
+                            <label class="m3-text-field">
+                              <span class="m3-tf-label">${it ? 'Stazione o playlist' : 'Station or playlist'}</span>
+                              <input
+                                type="text"
+                                class="m3-tf-input"
+                                .value=${this._createMusicEntity}
+                                placeholder=${it ? 'Es. Radio Deejay' : 'e.g. Chill Hits'}
+                                @input=${(e: InputEvent) => {
+                                  this._createMusicEntity = (e.target as HTMLInputElement).value;
+                                }}
+                              />
+                            </label>
                           </div>
                         `
                       : nothing}
                   </div>
+
+                  ${ascendingEntity
+                    ? html`
+                        <div class="amp-toggle-row">
+                          <div class="amp-toggle-info">
+                            <ha-icon icon="mdi:trending-up"></ha-icon>
+                            <span>${it ? 'Sveglia graduale' : 'Ascending alarm'}</span>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked=${String(ascendingOn)}
+                            class="amp-switch ${ascendingOn ? 'is-on' : ''}"
+                            @click=${() =>
+                              void this._toggleAscendingAlarm(ascendingEntity.entity_id, !ascendingOn)}
+                          >
+                            <span class="amp-switch-thumb"></span>
+                          </button>
+                        </div>
+                      `
+                    : nothing}
                 </div>
 
                 <button
@@ -1030,6 +1143,30 @@ export class M3EAlarmCard extends LitElement {
                 `
               : nothing}
         </div>
+
+        ${this._soundSheetOpen && soundEntity && soundOptions.length > 0
+          ? html`
+              <div
+                class="sound-sheet-backdrop ${this._soundSheetClosing ? 'is-closing' : ''}"
+                @click=${() => this._closeSoundSheet()}
+              >
+                <div
+                  class="sound-sheet ${this._soundSheetClosing ? 'is-closing' : ''}"
+                  @click=${(e: Event) => e.stopPropagation()}
+                >
+                  <m3e-option-selector
+                    variant="standard"
+                    .sheetTitle=${it ? 'Suoneria sveglia' : 'Alarm sound'}
+                    .options=${soundOptions.map((opt) => ({ value: opt, label: opt }))}
+                    .selectedValue=${soundEntity.state || ''}
+                    @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                      void this._selectAlarmSound(soundEntity.entity_id, e.detail.value)}
+                    @m3e-close=${() => this._closeSoundSheet()}
+                  ></m3e-option-selector>
+                </div>
+              </div>
+            `
+          : nothing}
       </dialog>
     `;
   }
@@ -1532,73 +1669,212 @@ export class M3EAlarmCard extends LitElement {
         transform: scale(0.92);
       }
 
-      /* Tonal Echo Device Chips */
-      .tonal-chip-wrap {
+      /* Native M3 Filter Chips for Echo Device */
+      .m3-filter-chip-wrap {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
       }
 
-      .tonal-chip {
+      .m3-filter-chip {
         appearance: none;
-        border: 0;
-        height: 38px;
-        padding: 0 14px;
-        border-radius: 12px;
-        background: var(--md-sys-color-surface-container-high);
-        color: var(--md-sys-color-on-surface);
+        height: 32px;
+        padding: 0 12px 0 8px;
+        border: 1px solid var(--md-sys-color-outline);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant);
         font-family: inherit;
         font-size: 13px;
         font-weight: 500;
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         cursor: pointer;
         transition:
-          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
-          transform 180ms cubic-bezier(0.2, 0, 0, 1),
           background-color 180ms ease,
-          color 180ms ease;
+          color 180ms ease,
+          border-color 180ms ease,
+          transform 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .tonal-chip ha-icon {
-        --mdc-icon-size: 17px;
-        opacity: 0.8;
+      .m3-filter-chip ha-icon {
+        --mdc-icon-size: 16px;
       }
 
-      .tonal-chip.is-selected {
-        background: var(--md-sys-color-primary-container);
-        color: var(--md-sys-color-on-primary-container);
-        border-radius: 19px;
-        font-weight: 600;
+      .m3-filter-chip.is-selected {
+        border-color: transparent;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
       }
 
-      .tonal-chip:active {
+      .m3-filter-chip:active {
         transform: scale(0.95);
+      }
+
+      .amp-sound-picker {
+        appearance: none;
+        border: 0;
+        margin-top: 6px;
+        width: 100%;
+        min-height: 52px;
+        padding: 8px 14px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        font-family: inherit;
+      }
+
+      .amp-sound-picker ha-icon {
+        --mdc-icon-size: 20px;
+        color: var(--md-sys-color-primary);
+        flex-shrink: 0;
+      }
+
+      .amp-sound-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .amp-sound-label {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .amp-sound-val {
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .amp-sound-chev {
+        color: var(--md-sys-color-on-surface-variant) !important;
+      }
+
+      .amp-toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 2px;
+      }
+
+      .amp-toggle-info {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .amp-toggle-info ha-icon {
+        --mdc-icon-size: 20px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .amp-switch {
+        position: relative;
+        width: 52px;
+        height: 32px;
+        border-radius: 9999px;
+        border: 2px solid var(--md-sys-color-outline);
+        background: var(--md-sys-color-surface-container-highest);
+        padding: 0;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background-color 180ms ease, border-color 180ms ease;
+      }
+
+      .amp-switch.is-on {
+        border-color: var(--md-sys-color-primary);
+        background: var(--md-sys-color-primary);
+      }
+
+      .amp-switch-thumb {
+        position: absolute;
+        top: 50%;
+        left: 6px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--md-sys-color-outline);
+        transform: translateY(-50%);
+        transition:
+          transform 200ms cubic-bezier(0.2, 0, 0, 1),
+          width 200ms ease,
+          height 200ms ease,
+          background-color 180ms ease;
+      }
+
+      .amp-switch.is-on .amp-switch-thumb {
+        width: 24px;
+        height: 24px;
+        background: var(--md-sys-color-on-primary);
+        transform: translate(18px, -50%);
       }
 
       .music-fields {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        margin-top: 4px;
+        gap: 10px;
+        margin-top: 6px;
       }
 
-      .m3-filled-input {
-        height: 44px;
-        padding: 0 14px;
+      .m3-text-field {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        min-height: 56px;
+        padding: 8px 16px;
+        border-radius: 4px 4px 0 0;
+        background: var(--md-sys-color-surface-container-highest);
+        border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
+        box-sizing: border-box;
+        transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-text-field:focus-within {
+        border-bottom: 2px solid var(--md-sys-color-primary);
+        padding-bottom: 7px;
+      }
+
+      .m3-tf-label {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-text-field:focus-within .m3-tf-label {
+        color: var(--md-sys-color-primary);
+      }
+
+      .m3-tf-input {
+        width: 100%;
         border: 0;
-        border-radius: 14px;
-        background: var(--md-sys-color-surface-container-high);
+        padding: 0;
+        background: transparent;
         color: var(--md-sys-color-on-surface);
+        caret-color: var(--md-sys-color-primary);
         font-family: inherit;
-        font-size: 14px;
+        font-size: 16px;
+        line-height: 24px;
         outline: none;
-        transition: box-shadow 180ms ease;
       }
 
-      .m3-filled-input:focus {
-        box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+      .m3-tf-input::placeholder {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.7;
       }
 
       .detail-hero {
@@ -1626,6 +1902,29 @@ export class M3EAlarmCard extends LitElement {
         gap: 10px;
       }
 
+      .sound-sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        background: rgba(0, 0, 0, 0.45);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+      }
+
+      .sound-sheet {
+        width: 100%;
+        max-width: 460px;
+        max-height: 85dvh;
+        background: var(--md-sys-color-surface-container-low);
+        border-radius: 28px 28px 0 0;
+        padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        box-sizing: border-box;
+      }
+
       .m3-pill-btn,
       .m3-squircle-btn {
         appearance: none;
@@ -1633,6 +1932,7 @@ export class M3EAlarmCard extends LitElement {
         cursor: pointer;
         width: 100%;
         height: 50px;
+        flex-shrink: 0;
         padding: 0 18px;
         display: inline-flex;
         align-items: center;

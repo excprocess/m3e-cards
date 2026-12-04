@@ -1614,16 +1614,18 @@ export class M3eTimerCard extends LitElement {
           <!-- Redesigned Borderless M3E Settings Stack -->
           <div class="m3-settings-stack">
             <div class="m3-group">
-              <span class="m3-group-label">${it ? 'Nome timer' : 'Timer name'}</span>
-              <input
-                type="text"
-                class="m3-filled-input"
-                .value=${this._editName}
-                placeholder=${it ? 'Es. Pasta, Lavatrice...' : 'e.g. Pasta, Laundry...'}
-                @input=${(e: InputEvent) => {
-                  this._editName = (e.target as HTMLInputElement).value;
-                }}
-              />
+              <label class="m3-text-field">
+                <span class="m3-tf-label">${it ? 'Nome timer' : 'Timer name'}</span>
+                <input
+                  type="text"
+                  class="m3-tf-input"
+                  .value=${this._editName}
+                  placeholder=${it ? 'Es. Pasta, Lavatrice...' : 'e.g. Pasta, Laundry...'}
+                  @input=${(e: InputEvent) => {
+                    this._editName = (e.target as HTMLInputElement).value;
+                  }}
+                />
+              </label>
             </div>
 
             <div class="m3-group">
@@ -2513,21 +2515,52 @@ export class M3eTimerCard extends LitElement {
         padding-left: 4px;
       }
 
-      .m3-filled-input {
-        height: 46px;
-        padding: 0 16px;
-        border: 0;
-        border-radius: 16px;
-        background-color: var(--md-sys-color-surface-container-high);
-        color: var(--md-sys-color-on-surface);
-        font-family: inherit;
-        font-size: 14px;
-        outline: none;
-        transition: box-shadow 180ms ease;
+      .m3-text-field {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        min-height: 56px;
+        padding: 8px 16px;
+        border-radius: 4px 4px 0 0;
+        background-color: var(--md-sys-color-surface-container-highest);
+        border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
+        box-sizing: border-box;
+        transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .m3-filled-input:focus {
-        box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+      .m3-text-field:focus-within {
+        border-bottom: 2px solid var(--md-sys-color-primary);
+        padding-bottom: 7px;
+      }
+
+      .m3-tf-label {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-text-field:focus-within .m3-tf-label {
+        color: var(--md-sys-color-primary);
+      }
+
+      .m3-tf-input {
+        width: 100%;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: var(--md-sys-color-on-surface);
+        caret-color: var(--md-sys-color-primary);
+        font-family: inherit;
+        font-size: 16px;
+        line-height: 24px;
+        outline: none;
+      }
+
+      .m3-tf-input::placeholder {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.7;
       }
 
       .icon-grid {

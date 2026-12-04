@@ -233,7 +233,6 @@ function parseCategoryAndNumber(
 export class M3eTrainCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3ETrainCardConfig;
-  @state() private _pressed = false;
   @state() private _nowMs = Date.now();
 
   // Board state
@@ -382,7 +381,6 @@ export class M3eTrainCard extends LitElement {
   protected shouldUpdate(changedProps: PropertyValues): boolean {
     if (
       changedProps.has('_config') ||
-      changedProps.has('_pressed') ||
       changedProps.has('_nowMs') ||
       changedProps.has('_direction') ||
       changedProps.has('_selectedEndpoint') ||
@@ -802,16 +800,6 @@ export class M3eTrainCard extends LitElement {
     }, 1800);
   }
 
-  private _handlePointerDown = (e: PointerEvent): void => {
-    const target = e.target as HTMLElement | null;
-    if (target?.closest('button, [role="button"]')) return;
-    this._pressed = true;
-  };
-
-  private _handlePointerRelease = (): void => {
-    if (this._pressed) this._pressed = false;
-  };
-
   private _renderPopup(allTrains: NormalizedTrain[], stationTitle: string) {
     const train = allTrains.find((t) => t.id === this._activeTrainId);
     if (!train) return nothing;
@@ -1091,19 +1079,12 @@ export class M3eTrainCard extends LitElement {
 
     const cardClasses = {
       'train-root': true,
-      'is-pressed': this._pressed,
       'is-wide-card': this._config?.wide !== false,
       'is-transparent': this._config?.transparent === true,
     };
 
     return html`
-      <ha-card
-        class=${classMap(cardClasses)}
-        @pointerdown=${this._handlePointerDown}
-        @pointerup=${this._handlePointerRelease}
-        @pointerleave=${this._handlePointerRelease}
-        @pointercancel=${this._handlePointerRelease}
-      >
+      <ha-card class=${classMap(cardClasses)}>
         <!-- Station Header -->
         <div class="header-row">
           <div class="station-avatar">
@@ -1355,7 +1336,6 @@ export class M3eTrainCard extends LitElement {
         box-sizing: border-box;
         overflow: hidden;
         color: var(--md-sys-color-on-surface);
-        transition: transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1));
       }
 
       ha-card.train-root.is-transparent {
@@ -1363,14 +1343,6 @@ export class M3eTrainCard extends LitElement {
         box-shadow: none !important;
         border: 0 !important;
         padding: 4px 2px;
-      }
-
-      ha-card.train-root.is-pressed {
-        transform: scale(var(--m3e-press-scale-tile, 0.965));
-      }
-
-      ha-card.train-root.is-wide-card.is-pressed {
-        transform: scale(var(--m3e-press-scale-card, 0.978));
       }
 
       /* Station Header */
