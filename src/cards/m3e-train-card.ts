@@ -1013,7 +1013,11 @@ export class M3eTrainCard extends LitElement {
                           ${idx > 0
                             ? html`<span class="rail-seg top"></span>`
                             : html`<span class="rail-seg spacer"></span>`}
-                          <span class="stop-node"></span>
+                          ${stop.status === 'current'
+                            ? html`<span class="stop-train-badge" aria-hidden="true">
+                                <ha-icon icon="mdi:train"></ha-icon>
+                              </span>`
+                            : html`<span class="stop-node"></span>`}
                           ${idx < liveStops.length - 1
                             ? html`<span class="rail-seg bottom"></span>`
                             : html`<span class="rail-seg spacer"></span>`}
@@ -1683,7 +1687,7 @@ export class M3eTrainCard extends LitElement {
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background-color: #f59e0b;
+        background-color: var(--md-sys-color-primary);
       }
 
       .rw-dot-a {
@@ -1698,25 +1702,21 @@ export class M3eTrainCard extends LitElement {
         0%,
         45% {
           opacity: 1;
-          box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
         }
         55%,
         100% {
-          opacity: 0.18;
-          box-shadow: none;
+          opacity: 0.2;
         }
       }
 
       @keyframes m3e-rw-b {
         0%,
         45% {
-          opacity: 0.18;
-          box-shadow: none;
+          opacity: 0.2;
         }
         55%,
         100% {
           opacity: 1;
-          box-shadow: 0 0 6px rgba(245, 158, 11, 0.7);
         }
       }
 
@@ -2008,7 +2008,8 @@ export class M3eTrainCard extends LitElement {
         flex-direction: column;
         align-items: center;
         align-self: stretch;
-        width: 16px;
+        width: 24px;
+        flex-shrink: 0;
       }
 
       .rail-seg {
@@ -2021,7 +2022,8 @@ export class M3eTrainCard extends LitElement {
         background: transparent;
       }
 
-      .stop-row.passed .rail-seg {
+      .stop-row.passed .rail-seg,
+      .stop-row.current .rail-seg.top {
         background-color: var(--md-sys-color-primary);
       }
 
@@ -2040,12 +2042,19 @@ export class M3eTrainCard extends LitElement {
         background-color: var(--md-sys-color-primary);
       }
 
-      .stop-row.current .stop-node {
-        width: 12px;
-        height: 12px;
-        border-color: var(--md-sys-color-primary);
+      .stop-train-badge {
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
         background-color: var(--md-sys-color-primary);
-        box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent);
+        color: var(--md-sys-color-on-primary);
+      }
+
+      .stop-train-badge ha-icon {
+        --mdc-icon-size: 15px;
       }
 
       .stop-main {

@@ -1060,6 +1060,33 @@ export class M3eTransitCard extends LitElement {
       const legTrip = tripId && legDoc ? legDoc.trips[tripId] : undefined;
       const refSec = fullStops[userOriginIdx]?.timeSec ?? null;
 
+      // Cumulative distance along route for stop-time interpolation when schedule times are absent
+      const cumDist: number[] = [0];
+      for (let i = 1; i < fullStops.length; i++) {
+        const a = fullStops[i - 1];
+        const b = fullStops[i];
+        let segM = 350;
+        if (
+          a.lat !== undefined &&
+          a.lon !== undefined &&
+          b.lat !== undefined &&
+          b.lon !== undefined
+        ) {
+          const cosLat = Math.cos(((a.lat + b.lat) * Math.PI) / 360);
+          segM = Math.max(80, Math.hypot((b.lat - a.lat) * 111320, (b.lon - a.lon) * 111320 * cosLat));
+        }
+        cumDist.push(cumDist[i - 1] + segM);
+      }
+      let msPerMeter = 200; // ~18 km/h urban bus fallback
+      if (depMs !== null && arrClock && userDestIdx > userOriginIdx) {
+        let arrMs = parseTimestampMs(arrClock, depMs);
+        if (arrMs !== null && arrMs < depMs) arrMs += 86400000;
+        const distSpan = cumDist[userDestIdx] - cumDist[userOriginIdx];
+        if (arrMs !== null && arrMs > depMs && distSpan > 0) {
+          msPerMeter = (arrMs - depMs) / distSpan;
+        }
+      }
+
       const stops: GtfsStopPoint[] = fullStops.map((st, i) => {
         let time: string | undefined;
         if (legTrip?.stops) {
@@ -1075,6 +1102,10 @@ export class M3eTransitCard extends LitElement {
         }
         if (!time && i === userOriginIdx) time = departClock || undefined;
         if (!time && i === userDestIdx) time = arrClock || undefined;
+        if (!time && depMs !== null) {
+          const estMs = depMs + (cumDist[i] - cumDist[userOriginIdx]) * msPerMeter;
+          time = new Date(estMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
         return {
           name: st.name,
           stopId: st.id,
@@ -1911,10 +1942,12 @@ export class M3eTransitCard extends LitElement {
 
         geo.stops.forEach((st, sIdx) => {
           const isEnd = sIdx === 0 || sIdx === geo.stops.length - 1;
-          const size = isEnd ? 14 : 9;
-          const border = isEnd ? 3 : 2;
+          // In multi-line overview, show only terminus markers to keep map clean; show all stops when a line is focused
+          if (!this._mapFocusLine && !isEnd) return;
+          const size = isEnd ? 10 : 6;
+          const border = isEnd ? 2 : 1.5;
           const id = `stop:${meta.routeKey}:${sIdx}`;
-          const cacheKey = `${id}|${strokeHex}|${surfaceHex}|${size}`;
+          const cacheKey = `${id}|${strokeHex}|${surfaceHex}|${size}|${border}`;
           activeKeys.add(cacheKey);
           this._mapLocationMeta.set(id, {
             kind: 'stop',
@@ -1923,7 +1956,7 @@ export class M3eTransitCard extends LitElement {
           });
           const element = this._getOrCreateMarkerEl(cacheKey, () => {
             const dot = document.createElement('div');
-            dot.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${surfaceHex};border:${border}px solid ${strokeHex};box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.35);`;
+            dot.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${strokeHex};border:${border}px solid ${surfaceHex};box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.3);`;
             return dot;
           });
           editableLocations.push({
@@ -1952,7 +1985,7 @@ export class M3eTransitCard extends LitElement {
         }
         pins.forEach((p, pIdx) => {
           const id = `pin:${meta.routeKey}:${pIdx}`;
-          const cacheKey = `${id}|${strokeHex}|${surfaceHex}`;
+          const cacheKey = `${id}|${strokeHex}|${surfaceHex}|10`;
           activeKeys.add(cacheKey);
           if (p.name) {
             this._mapLocationMeta.set(id, {
@@ -1963,14 +1996,14 @@ export class M3eTransitCard extends LitElement {
           }
           const element = this._getOrCreateMarkerEl(cacheKey, () => {
             const dot = document.createElement('div');
-            dot.style.cssText = `width:14px;height:14px;border-radius:50%;background:${surfaceHex};border:3px solid ${strokeHex};box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.35);`;
+            dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${strokeHex};border:2px solid ${surfaceHex};box-sizing:border-box;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,0.3);`;
             return dot;
           });
           editableLocations.push({
             id,
             location: [p.lat, p.lon],
             element,
-            elementSize: [14, 14],
+            elementSize: [10, 10],
             title: p.name || meta.line,
             locationEditable: false,
             radiusEditable: false,
@@ -1988,7 +2021,7 @@ export class M3eTransitCard extends LitElement {
       const fg = meta?.fg || '#ffffff';
       const id = `veh:${v.line}:${v.id}`;
       const bear = v.bearing !== undefined ? Math.round(v.bearing) : 'none';
-      const cacheKey = `${id}|${bg}|${fg}|${bear}`;
+      const cacheKey = `${id}|${bg}|${fg}|${bear}|v2`;
       activeKeys.add(cacheKey);
       this._mapLocationMeta.set(id, {
         kind: 'vehicle',
@@ -1997,19 +2030,19 @@ export class M3eTransitCard extends LitElement {
       });
       const element = this._getOrCreateMarkerEl(cacheKey, () => {
         const wrap = document.createElement('div');
-        wrap.style.cssText = 'width:32px;height:32px;cursor:pointer;display:grid;place-items:center;';
+        wrap.style.cssText = 'width:26px;height:26px;cursor:pointer;display:grid;place-items:center;';
         const arrowSvg =
           v.bearing !== undefined
-            ? `<polygon points="16,1 11,8 21,8" fill="${bg}" stroke="${surfaceHex}" stroke-width="1.2" transform="rotate(${v.bearing.toFixed(0)} 16 16)"/>`
+            ? `<polygon points="13,1 9.5,6.5 16.5,6.5" fill="${bg}" stroke="${surfaceHex}" stroke-width="1" transform="rotate(${v.bearing.toFixed(0)} 13 13)"/>`
             : '';
-        wrap.innerHTML = `<svg width="32" height="32" viewBox="0 0 32 32" style="overflow:visible;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4))">${arrowSvg}<circle cx="16" cy="16" r="11" fill="${bg}" stroke="${surfaceHex}" stroke-width="2.5"/><text x="16" y="19.5" text-anchor="middle" fill="${fg}" font-size="9" font-weight="700" font-family="Roboto,sans-serif">${v.line || '•'}</text></svg>`;
+        wrap.innerHTML = `<svg width="26" height="26" viewBox="0 0 26 26" style="overflow:visible;filter:drop-shadow(0 1px 4px rgba(0,0,0,0.32))">${arrowSvg}<circle cx="13" cy="13" r="9.5" fill="${bg}" stroke="${surfaceHex}" stroke-width="1.8"/><text x="13" y="16" text-anchor="middle" fill="${fg}" font-size="8.5" font-weight="700" font-family="Roboto,sans-serif">${v.line || '•'}</text></svg>`;
         return wrap;
       });
       editableLocations.push({
         id,
         location: [v.lat, v.lon],
         element,
-        elementSize: [32, 32],
+        elementSize: [26, 26],
         title: `${it ? 'Linea' : 'Line'} ${v.line || '•'} · ${v.label}`,
         locationEditable: false,
         radiusEditable: false,
@@ -2343,7 +2376,7 @@ export class M3eTransitCard extends LitElement {
         : this._sheetMode === 'journey' && journey
           ? `${journey.legs.length > 1 ? `${journey.legs.length - 1} ${it ? 'cambio' : 'transfer'}` : it ? 'Diretto' : 'Direct'}${journey.totalDurationMin ? ` · ${journey.totalDurationMin} min` : ''}`
           : dep
-            ? `${it ? 'Linea' : 'Line'} ${dep.line}${dep.vehicleLabel ? ` · ${dep.vehicleLabel}` : dep.tripId ? ` · ${dep.tripId}` : ''}`
+            ? dep.vehicleLabel || dep.tripId || ''
             : '';
 
     const moreInfoEntity = journey?.entityId || lineMetas[0]?.entityId;
@@ -2376,7 +2409,7 @@ export class M3eTransitCard extends LitElement {
 
             <div class="sheet-title-col">
               <span class="sheet-title">${headerTitle}</span>
-              <span class="sheet-subtitle">${headerSub}</span>
+              ${headerSub ? html`<span class="sheet-subtitle">${headerSub}</span>` : nothing}
             </div>
 
             ${this._sheetMode === 'departure' && dep
@@ -2603,7 +2636,12 @@ export class M3eTransitCard extends LitElement {
                       ${dep.line}
                     </span>
                     <div class="detail-eta">
-                      <span class="detail-eta-val">
+                      <span
+                        class=${classMap({
+                          'detail-eta-val': true,
+                          [dep.statusKind]: true,
+                        })}
+                      >
                         ${dep.statusKind === 'cancelled'
                           ? it
                             ? 'Soppressa'
@@ -2620,128 +2658,141 @@ export class M3eTransitCard extends LitElement {
                           ? html` · <span class="clock-val struck">${dep.scheduledClock}</span>`
                           : nothing}
                       </span>
+                      ${(() => {
+                        let statusLine = '';
+                        if (dep.statusKind === 'delayed' && dep.deltaMin > 0) {
+                          statusLine = it
+                            ? `In ritardo di ${dep.deltaMin} min`
+                            : `Delayed by ${dep.deltaMin} min`;
+                        } else if (dep.statusKind === 'early' && dep.deltaMin > 0) {
+                          statusLine = it
+                            ? `In anticipo di ${dep.deltaMin} min`
+                            : `Early by ${dep.deltaMin} min`;
+                        } else if (dep.statusKind === 'on_time') {
+                          statusLine = it ? 'In orario' : 'On time';
+                        } else if (dep.statusKind === 'scheduled') {
+                          statusLine = it ? 'Orario programmato' : 'Scheduled';
+                        }
+                        return statusLine
+                          ? html`<span class=${classMap({ 'detail-status-line': true, [dep.statusKind]: true })}>
+                              ${statusLine}
+                            </span>`
+                          : nothing;
+                      })()}
                     </div>
                   </div>
 
-                  <!-- Vertical Stops Timeline (colored with line color + gliding live bus marker) -->
-                  ${dep.stops.length > 0
-                    ? (() => {
-                        const dotColor =
-                          dep.lineBg.startsWith('#') ||
-                          dep.lineBg.startsWith('hsl') ||
-                          dep.lineBg.startsWith('rgb') ||
-                          (dep.lineBg.startsWith('var(') && !dep.lineBg.includes('-container'))
-                            ? dep.lineBg
-                            : 'var(--md-sys-color-primary)';
-                        const busTopPx = busPos
-                          ? 4 + (busPos.stopIdx + busPos.frac) * 40 + 20 - 12
-                          : null;
-                        return html`
-                          <div class="dep-stops-list">
-                            ${dep.stops.map((st, sIdx) => {
-                              const isEnd = sIdx === dep.stops.length - 1;
-                              const isPassed =
-                                busPos !== null &&
-                                (sIdx < busPos.stopIdx ||
-                                  (sIdx === busPos.stopIdx && busPos.frac > 0.08));
-                              const isCurrent =
-                                busPos !== null && sIdx === busPos.stopIdx && busPos.frac < 0.15;
-                              const topSegColor =
-                                busPos === null || sIdx <= busPos.stopIdx
-                                  ? dotColor
-                                  : 'var(--md-sys-color-outline-variant)';
-                              const bottomSegColor =
-                                busPos === null ||
-                                sIdx < busPos.stopIdx ||
-                                (sIdx === busPos.stopIdx && busPos.frac > 0)
-                                  ? dotColor
-                                  : 'var(--md-sys-color-outline-variant)';
-                              return html`
-                                <div
-                                  class=${classMap({
-                                    'dep-stop-row': true,
-                                    'is-passed': isPassed,
-                                    'is-current': isCurrent,
-                                    'is-user-origin': Boolean(st.isUserOrigin),
-                                  })}
-                                  style=${isCurrent
-                                    ? styleMap({
-                                        backgroundColor: `color-mix(in srgb, ${dotColor} 14%, transparent)`,
-                                      })
-                                    : nothing}
-                                >
-                                  <div class="dep-stop-rail">
-                                    ${sIdx > 0
-                                      ? html`<span
-                                          class="dep-rail-seg"
-                                          style=${styleMap({ backgroundColor: topSegColor })}
-                                        ></span>`
-                                      : html`<span class="dep-rail-seg is-spacer"></span>`}
-                                    <span
-                                      class="dep-rail-dot ${isEnd || (busPos !== null && !isPassed) ? 'is-hollow' : ''}"
-                                      style=${styleMap(
-                                        isEnd || (busPos !== null && !isPassed)
-                                          ? { borderColor: dotColor }
-                                          : { backgroundColor: dotColor },
-                                      )}
-                                    ></span>
-                                    ${!isEnd
-                                      ? html`<span
-                                          class="dep-rail-seg"
-                                          style=${styleMap({ backgroundColor: bottomSegColor })}
-                                        ></span>`
-                                      : html`<span class="dep-rail-seg is-spacer"></span>`}
-                                  </div>
-                                  <div class="dep-stop-info">
-                                    <span class="dep-stop-name">${st.name}</span>
-                                    ${st.isUserOrigin
-                                      ? html`<span
-                                          class="dep-origin-tag"
-                                          style=${styleMap({
-                                            color: dotColor,
-                                            backgroundColor: `color-mix(in srgb, ${dotColor} 14%, transparent)`,
-                                          })}
-                                        >
-                                          ${it ? 'Tua fermata' : 'Your stop'}
-                                        </span>`
-                                      : nothing}
-                                    ${isCurrent
-                                      ? html`<span
-                                          class="dep-here-tag"
-                                          style=${styleMap({ color: dotColor })}
-                                        >
-                                          ${it ? 'Qui ora' : 'Now here'}
-                                        </span>`
-                                      : nothing}
-                                  </div>
-                                  ${st.time ? html`<span class="dep-stop-time">${st.time}</span>` : nothing}
-                                </div>
-                              `;
-                            })}
-                            ${busTopPx !== null
-                              ? html`
-                                  <span
-                                    class="dep-bus-marker"
-                                    style=${styleMap({
-                                      top: `${busTopPx}px`,
-                                      backgroundColor: dotColor,
-                                      color: dep.lineFg,
-                                    })}
-                                    title=${it ? 'Posizione attuale' : 'Current position'}
-                                  >
-                                    <ha-icon class="static-bus-icon" icon="mdi:bus"></ha-icon>
-                                  </span>
-                                `
-                              : nothing}
-                            ${dep.stopsCount && dep.stops.length <= 2
-                              ? html`<div class="stops-count-hint">
-                                  ${dep.stopsCount} ${it ? 'fermate lungo il percorso' : 'stops along route'}
-                                </div>`
-                              : nothing}
+                  <!-- Vertical Stops Timeline (only when real-time GPS position is available) -->
+                  ${!busPos?.isLiveGps
+                    ? html`
+                        <div class="dep-no-live-banner" role="status">
+                          <ha-icon icon="mdi:map-marker-off-outline"></ha-icon>
+                          <div class="dep-no-live-text">
+                            <span class="dep-no-live-title">
+                              ${it ? 'Posizione live non disponibile' : 'Live position unavailable'}
+                            </span>
+                            <span class="dep-no-live-sub">
+                              ${it
+                                ? 'Questo mezzo non sta trasmettendo la posizione GPS in tempo reale.'
+                                : 'This vehicle is not reporting its real-time GPS location.'}
+                            </span>
                           </div>
-                        `;
-                      })()
-                    : nothing}
+                        </div>
+                      `
+                    : dep.stops.length > 0
+                      ? (() => {
+                          const dotColor =
+                            dep.lineBg.startsWith('#') ||
+                            dep.lineBg.startsWith('hsl') ||
+                            dep.lineBg.startsWith('rgb') ||
+                            (dep.lineBg.startsWith('var(') && !dep.lineBg.includes('-container'))
+                              ? dep.lineBg
+                              : 'var(--md-sys-color-primary)';
+                          const busTopPx = busPos
+                            ? 4 + (busPos.stopIdx + busPos.frac) * 40 + 20 - 12
+                            : null;
+                          return html`
+                            <div class="dep-stops-list">
+                              ${dep.stops.map((st, sIdx) => {
+                                const isEnd = sIdx === dep.stops.length - 1;
+                                const isPassed =
+                                  busPos !== null &&
+                                  (sIdx < busPos.stopIdx ||
+                                    (sIdx === busPos.stopIdx && busPos.frac > 0.08));
+                                const isCurrent =
+                                  busPos !== null && sIdx === busPos.stopIdx && busPos.frac < 0.15;
+                                const topSegColor =
+                                  busPos === null || sIdx <= busPos.stopIdx
+                                    ? dotColor
+                                    : 'var(--md-sys-color-outline-variant)';
+                                const bottomSegColor =
+                                  busPos === null ||
+                                  sIdx < busPos.stopIdx ||
+                                  (sIdx === busPos.stopIdx && busPos.frac > 0)
+                                    ? dotColor
+                                    : 'var(--md-sys-color-outline-variant)';
+                                return html`
+                                  <div
+                                    class=${classMap({
+                                      'dep-stop-row': true,
+                                      'is-passed': isPassed,
+                                      'is-current': isCurrent,
+                                      'is-user-origin': Boolean(st.isUserOrigin),
+                                    })}
+                                  >
+                                    <div class="dep-stop-rail">
+                                      ${sIdx > 0
+                                        ? html`<span
+                                            class="dep-rail-seg"
+                                            style=${styleMap({ backgroundColor: topSegColor })}
+                                          ></span>`
+                                        : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                      <span
+                                        class="dep-rail-dot ${isEnd || (busPos !== null && !isPassed) ? 'is-hollow' : ''}"
+                                        style=${styleMap(
+                                          isEnd || (busPos !== null && !isPassed)
+                                            ? { borderColor: dotColor }
+                                            : { backgroundColor: dotColor },
+                                        )}
+                                      ></span>
+                                      ${!isEnd
+                                        ? html`<span
+                                            class="dep-rail-seg"
+                                            style=${styleMap({ backgroundColor: bottomSegColor })}
+                                          ></span>`
+                                        : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                    </div>
+                                    <div class="dep-stop-info">
+                                      <span class="dep-stop-name">${st.name}</span>
+                                    </div>
+                                    ${st.time ? html`<span class="dep-stop-time">${st.time}</span>` : nothing}
+                                  </div>
+                                `;
+                              })}
+                              ${busTopPx !== null
+                                ? html`
+                                    <span
+                                      class="dep-bus-marker"
+                                      style=${styleMap({
+                                        top: `${busTopPx}px`,
+                                        backgroundColor: dotColor,
+                                        color: dep.lineFg,
+                                      })}
+                                      title=${it ? 'Posizione attuale' : 'Current position'}
+                                    >
+                                      <ha-icon class="static-bus-icon" icon="mdi:bus"></ha-icon>
+                                    </span>
+                                  `
+                                : nothing}
+                              ${dep.stopsCount && dep.stops.length <= 2
+                                ? html`<div class="stops-count-hint">
+                                    ${dep.stopsCount} ${it ? 'fermate lungo il percorso' : 'stops along route'}
+                                  </div>`
+                                : nothing}
+                            </div>
+                          `;
+                        })()
+                      : nothing}
 
                   ${dep.shortTurnStop
                     ? html`
@@ -2986,7 +3037,7 @@ export class M3eTransitCard extends LitElement {
                         dep.minutes >= 0 &&
                         idx === (this._showPrevious ? previousDeps.slice(-2).length : 0);
 
-                      const statusText =
+                      const struckLabel =
                         dep.statusKind === 'cancelled'
                           ? it
                             ? 'Soppressa'
@@ -2995,15 +3046,7 @@ export class M3eTransitCard extends LitElement {
                             ? it
                               ? 'Non ferma qui'
                               : 'Not stopping here'
-                            : dep.statusKind === 'on_time' || dep.statusKind === 'early'
-                              ? it
-                                ? 'In orario'
-                                : 'On time'
-                              : dep.statusKind === 'delayed'
-                                ? `+${dep.deltaMin} min`
-                                : it
-                                  ? 'Programmato'
-                                  : 'Scheduled';
+                            : '';
 
                       const matricolaText = dep.vehicleLabel || dep.tripId || '';
 
@@ -3033,12 +3076,14 @@ export class M3eTransitCard extends LitElement {
                                 : nothing}
                             </div>
                             <div class="item-supporting">
-                              <span class=${classMap({ 'st-label': true, [dep.statusKind]: true })}>
-                                ${statusText}
-                              </span>
+                              ${struckLabel
+                                ? html`<span class=${classMap({ 'st-label': true, [dep.statusKind]: true })}>
+                                    ${struckLabel}
+                                  </span>`
+                                : nothing}
                               ${dep.departureClock
                                 ? html`<span class=${classMap({ 'clock-val': true, struck: isStruck })}>
-                                    · ${dep.departureClock}
+                                    ${struckLabel ? `· ${dep.departureClock}` : dep.departureClock}
                                   </span>`
                                 : nothing}
                               ${dep.signedDeltaMin !== 0 &&
@@ -3056,7 +3101,12 @@ export class M3eTransitCard extends LitElement {
                             </div>
                           </div>
 
-                          <div class="item-trailing">
+                          <div
+                            class=${classMap({
+                              'item-trailing': true,
+                              [dep.statusKind]: !isStruck,
+                            })}
+                          >
                             ${isStruck
                               ? html`<ha-icon class="struck-icon" icon="mdi:cancel"></ha-icon>`
                               : html`
@@ -3620,6 +3670,15 @@ export class M3eTransitCard extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
+      .item-trailing.on_time,
+      .item-trailing.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .item-trailing.delayed {
+        color: var(--md-sys-color-error);
+      }
+
       .eta-val {
         font-size: 20px;
         font-weight: 600;
@@ -4038,10 +4097,70 @@ export class M3eTransitCard extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
+      .detail-eta-val.on_time,
+      .detail-eta-val.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .detail-eta-val.delayed,
+      .detail-eta-val.cancelled {
+        color: var(--md-sys-color-error);
+      }
+
       .detail-eta-sub {
         font-size: 13px;
         color: var(--md-sys-color-on-surface-variant);
         font-variant-numeric: tabular-nums;
+      }
+
+      .detail-status-line {
+        font-size: 12.5px;
+        font-weight: 600;
+        margin-top: 2px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .detail-status-line.on_time,
+      .detail-status-line.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .detail-status-line.delayed,
+      .detail-status-line.cancelled {
+        color: var(--md-sys-color-error);
+      }
+
+      .dep-no-live-banner {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .dep-no-live-banner ha-icon {
+        --mdc-icon-size: 22px;
+        flex-shrink: 0;
+      }
+
+      .dep-no-live-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .dep-no-live-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .dep-no-live-sub {
+        font-size: 12px;
+        line-height: 1.35;
       }
 
       .dep-stops-list {
@@ -4135,23 +4254,8 @@ export class M3eTransitCard extends LitElement {
         white-space: nowrap;
       }
 
-      .dep-stop-row.is-current .dep-stop-name,
-      .dep-stop-row.is-user-origin .dep-stop-name {
+      .dep-stop-row.is-current .dep-stop-name {
         font-weight: 700;
-      }
-
-      .dep-origin-tag {
-        font-size: 10.5px;
-        font-weight: 700;
-        padding: 2px 7px;
-        border-radius: 999px;
-        flex-shrink: 0;
-      }
-
-      .dep-here-tag {
-        font-size: 11px;
-        font-weight: 700;
-        flex-shrink: 0;
       }
 
       .dep-stop-time {
