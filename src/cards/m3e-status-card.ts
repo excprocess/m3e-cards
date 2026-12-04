@@ -2115,9 +2115,9 @@ export class M3EStatusCard extends LitElement {
               ? html`<span class="num-hero-unit">${unit}</span>`
               : nothing}
           </div>
-          <div class="num-hero-range">
-            ${min}${unit} – ${max}${unit} · step ${step}
-          </div>
+          ${step !== 1
+            ? html`<div class="num-hero-range">step ${step}</div>`
+            : nothing}
         </div>
 
         <div

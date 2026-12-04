@@ -13269,9 +13269,7 @@ let W = class extends U {
           <div class="num-hero-value">
             ${r ? "—" : l}${a && !r ? h`<span class="num-hero-unit">${a}</span>` : _}
           </div>
-          <div class="num-hero-range">
-            ${e}${a} – ${i}${a} · step ${s}
-          </div>
+          ${s !== 1 ? h`<div class="num-hero-range">step ${s}</div>` : _}
         </div>
 
         <div
