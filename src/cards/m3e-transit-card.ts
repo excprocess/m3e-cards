@@ -2221,20 +2221,59 @@ export class M3eTransitCard extends LitElement {
       }
     }
 
-    // 1. Match live GPS vehicle by tripId or vehicleLabel
+    // 1. Compute arrival-time-anchored position FIRST within the active phase
+    const searchStart = uOrigin > 0 && dep.minutes <= 0 ? uOrigin : 0;
+    const searchEnd = uOrigin > 0 && dep.minutes > 0 ? uOrigin : lastIdx;
+    const timed: { idx: number; ms: number }[] = [];
+    for (let i = searchStart; i <= searchEnd; i++) {
+      const st = dep.stops[i];
+      if (!st?.time) continue;
+      const tMs = parseTimestampMs(st.time, this._nowMs);
+      if (tMs !== null) timed.push({ idx: i, ms: tMs });
+    }
+
+    const nowMs = Date.now();
+    let timePos: number | null = null;
+    if (timed.length >= 2) {
+      if (nowMs <= timed[0].ms) {
+        timePos = timed[0].idx;
+      } else if (nowMs >= timed[timed.length - 1].ms) {
+        timePos = timed[timed.length - 1].idx;
+      } else {
+        for (let k = 0; k < timed.length - 1; k++) {
+          const a = timed[k];
+          const b = timed[k + 1];
+          if (nowMs >= a.ms && nowMs <= b.ms) {
+            const span = b.ms - a.ms;
+            const t = span > 0 ? Math.max(0, Math.min(1, (nowMs - a.ms) / span)) : 0;
+            timePos = a.idx + t * (b.idx - a.idx);
+            break;
+          }
+        }
+      }
+    } else if (timed.length === 1) {
+      timePos = timed[0].idx;
+    }
+
+    // 2. Refine with live GPS vehicle strictly within the arrival-time window
     const veh = this._liveVehicles.find(
       (v) =>
         (dep.tripId && v.tripId === dep.tripId) ||
         (dep.vehicleLabel && v.label && v.label === dep.vehicleLabel),
     );
     if (veh && lastIdx > 0) {
+      const gpsMinSeg =
+        timePos !== null ? Math.max(minSeg, Math.floor(timePos) - 2) : minSeg;
+      const gpsMaxSeg =
+        timePos !== null ? Math.min(maxSeg, Math.ceil(timePos) + 2) : maxSeg;
+
       const cosLat = Math.cos((veh.lat * Math.PI) / 180);
       let bestSeg = -1;
       let bestT = 0;
       let bestScore = Infinity;
       let bestRawDist = Infinity;
 
-      for (let i = minSeg; i <= maxSeg; i++) {
+      for (let i = gpsMinSeg; i <= gpsMaxSeg; i++) {
         const sA = dep.stops[i];
         const sB = dep.stops[i + 1];
         if (
@@ -2257,24 +2296,26 @@ export class M3eTransitCard extends LitElement {
         const py = ay + t * dy;
         const dist = Math.hypot(px, py);
 
-        // Bearing alignment penalty prevents matching same-named stops in the opposite direction
         let penalty = 0;
+
+        // Schedule-time consistency: hard-reject segments >4 min off expected arrival time
+        const tA = sA.time ? parseTimestampMs(sA.time, this._nowMs) : null;
+        const tB = sB.time ? parseTimestampMs(sB.time, this._nowMs) : null;
+        if (tA !== null && tB !== null) {
+          const segMidMs = tA + t * (tB - tA);
+          const timeDiffMin = Math.abs(nowMs - segMidMs) / 60000;
+          if (timePos !== null && timeDiffMin > 4) {
+            continue;
+          }
+          penalty += timeDiffMin * 120;
+        }
+
+        // Bearing alignment penalty prevents matching same-named stops in the opposite direction
         if (veh.bearing !== undefined && lenSq > 25) {
           const segBearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
           const angDiff = Math.abs(((veh.bearing - segBearing + 540) % 360) - 180);
           if (angDiff > 105) {
             penalty += 1500;
-          }
-        }
-
-        // Schedule-time consistency penalty: segments far off in schedule (>5 min) are penalized
-        const tA = sA.time ? parseTimestampMs(sA.time, this._nowMs) : null;
-        const tB = sB.time ? parseTimestampMs(sB.time, this._nowMs) : null;
-        if (tA !== null && tB !== null) {
-          const segMidMs = tA + t * (tB - tA);
-          const timeDiffMin = Math.abs(Date.now() - segMidMs) / 60000;
-          if (timeDiffMin > 5) {
-            penalty += (timeDiffMin - 5) * 140;
           }
         }
 
@@ -2287,10 +2328,10 @@ export class M3eTransitCard extends LitElement {
         }
       }
 
-      if (bestSeg >= 0 && bestRawDist <= 2500) {
+      const maxAcceptDist = timePos !== null ? 650 : 2500;
+      if (bestSeg >= 0 && bestRawDist <= maxAcceptDist) {
         const key = dep.tripId || dep.vehicleLabel || dep.id;
-        const rawPos = Math.max(minSeg, Math.min(maxSeg + 1, bestSeg + bestT));
-        const now = Date.now();
+        const rawPos = Math.max(gpsMinSeg, Math.min(gpsMaxSeg + 1, bestSeg + bestT));
         const prev = this._gpsAnchorMap.get(key);
         const sameGps =
           prev &&
@@ -2307,9 +2348,9 @@ export class M3eTransitCard extends LitElement {
             tA !== null && tB !== null && tB > tA
               ? Math.max(35000, Math.min(180000, tB - tA))
               : 75000;
-          const elapsedMs = Math.max(0, now - prev.atMs);
+          const elapsedMs = Math.max(0, nowMs - prev.atMs);
           const creep = Math.min(0.85, (elapsedMs / segDurMs) * 0.82);
-          pos = Math.min(maxSeg + 1, prev.pos + creep);
+          pos = Math.min(gpsMaxSeg + 1, prev.pos + creep);
         } else {
           // Guard against minor backward GPS jitter on opposite lanes
           if (prev && rawPos < prev.pos && prev.pos - rawPos < 2.5) {
@@ -2318,7 +2359,7 @@ export class M3eTransitCard extends LitElement {
           this._gpsAnchorMap.set(key, {
             lat: veh.lat,
             lon: veh.lon,
-            atMs: now,
+            atMs: nowMs,
             pos,
           });
         }
@@ -2330,38 +2371,24 @@ export class M3eTransitCard extends LitElement {
         }
         return { stopIdx, frac, isLiveGps: true };
       }
+
+      // GPS snap rejected (noisy or opposite lane): trust arrival-time anchor while live vehicle reports
+      if (timePos !== null) {
+        const clamped = Math.max(minSeg, Math.min(maxSeg + 1, timePos));
+        const stopIdx = Math.min(lastIdx, Math.floor(clamped));
+        const frac = stopIdx < lastIdx ? clamped - stopIdx : 0;
+        if (frac > 0.92 && stopIdx < lastIdx) {
+          return { stopIdx: stopIdx + 1, frac: 0, isLiveGps: true };
+        }
+        return { stopIdx, frac, isLiveGps: true };
+      }
     }
 
-    // 2. Fallback: interpolate from stop clock times within the active phase
-    const searchStart = uOrigin > 0 && dep.minutes <= 0 ? uOrigin : 0;
-    const searchEnd = uOrigin > 0 && dep.minutes > 0 ? uOrigin : lastIdx;
-    const timed: { idx: number; ms: number }[] = [];
-    for (let i = searchStart; i <= searchEnd; i++) {
-      const st = dep.stops[i];
-      if (!st?.time) continue;
-      const tMs = parseTimestampMs(st.time, this._nowMs);
-      if (tMs !== null) timed.push({ idx: i, ms: tMs });
-    }
-    if (timed.length >= 2) {
-      if (this._nowMs >= timed[0].ms) {
-        for (let k = 0; k < timed.length - 1; k++) {
-          const a = timed[k];
-          const b = timed[k + 1];
-          if (this._nowMs >= a.ms && this._nowMs <= b.ms) {
-            const span = b.ms - a.ms;
-            const t = span > 0 ? Math.max(0, Math.min(1, (this._nowMs - a.ms) / span)) : 0;
-            const totalStopSpan = b.idx - a.idx;
-            const pos = a.idx + t * totalStopSpan;
-            const stopIdx = Math.min(lastIdx, Math.floor(pos));
-            const frac = stopIdx < lastIdx ? pos - stopIdx : 0;
-            return { stopIdx, frac, isLiveGps: false };
-          }
-        }
-        const lastTimed = timed[timed.length - 1];
-        if (this._nowMs > lastTimed.ms) {
-          return { stopIdx: lastTimed.idx, frac: 0, isLiveGps: false };
-        }
-      }
+    // 3. Fallback when no live GPS vehicle is reporting
+    if (timePos !== null) {
+      const stopIdx = Math.min(lastIdx, Math.floor(timePos));
+      const frac = stopIdx < lastIdx ? timePos - stopIdx : 0;
+      return { stopIdx, frac, isLiveGps: false };
     }
 
     if (dep.minutes <= 0) {
@@ -2800,58 +2827,41 @@ export class M3eTransitCard extends LitElement {
                               ? dep.lineBg
                               : 'var(--md-sys-color-primary)';
                           const busTopPx = busPos
-                            ? 4 + (busPos.stopIdx + busPos.frac) * 40 + 20 - 12
+                            ? 4 + (busPos.stopIdx + busPos.frac) * 48 + 24 - 14
                             : null;
+                          const railPassedColor = `color-mix(in srgb, ${dotColor} 40%, var(--md-sys-color-surface-container-highest))`;
                           return html`
                             <div class="dep-stops-list">
                               ${dep.stops.map((st, sIdx) => {
+                                const isFirst = sIdx === 0;
                                 const isEnd = sIdx === dep.stops.length - 1;
+                                const isMajor = isFirst || isEnd || Boolean(st.isUserOrigin);
                                 const isPassed =
                                   busPos !== null &&
                                   (sIdx < busPos.stopIdx ||
                                     (sIdx === busPos.stopIdx && busPos.frac > 0.08));
                                 const isCurrent =
                                   busPos !== null && sIdx === busPos.stopIdx && busPos.frac < 0.15;
-                                const topSegColor =
-                                  busPos === null || sIdx <= busPos.stopIdx
-                                    ? dotColor
-                                    : 'var(--md-sys-color-outline-variant)';
-                                const bottomSegColor =
-                                  busPos === null ||
-                                  sIdx < busPos.stopIdx ||
-                                  (sIdx === busPos.stopIdx && busPos.frac > 0)
-                                    ? dotColor
-                                    : 'var(--md-sys-color-outline-variant)';
+                                const barColor = isPassed ? railPassedColor : dotColor;
                                 return html`
                                   <div
                                     class=${classMap({
                                       'dep-stop-row': true,
+                                      'is-first': isFirst,
+                                      'is-last': isEnd,
+                                      'is-major': isMajor,
                                       'is-passed': isPassed,
                                       'is-current': isCurrent,
                                       'is-user-origin': Boolean(st.isUserOrigin),
                                     })}
                                   >
                                     <div class="dep-stop-rail">
-                                      ${sIdx > 0
-                                        ? html`<span
-                                            class="dep-rail-seg"
-                                            style=${styleMap({ backgroundColor: topSegColor })}
-                                          ></span>`
-                                        : html`<span class="dep-rail-seg is-spacer"></span>`}
                                       <span
-                                        class="dep-rail-dot ${isEnd || (busPos !== null && !isPassed) ? 'is-hollow' : ''}"
-                                        style=${styleMap(
-                                          isEnd || (busPos !== null && !isPassed)
-                                            ? { borderColor: dotColor }
-                                            : { backgroundColor: dotColor },
-                                        )}
+                                        class="dep-rail-bar"
+                                        style=${styleMap({ backgroundColor: barColor })}
+                                        aria-hidden="true"
                                       ></span>
-                                      ${!isEnd
-                                        ? html`<span
-                                            class="dep-rail-seg"
-                                            style=${styleMap({ backgroundColor: bottomSegColor })}
-                                          ></span>`
-                                        : html`<span class="dep-rail-seg is-spacer"></span>`}
+                                      <span class="dep-rail-dot" aria-hidden="true"></span>
                                     </div>
                                     <div class="dep-stop-info">
                                       <span class="dep-stop-name">${st.name}</span>
@@ -2866,8 +2876,8 @@ export class M3eTransitCard extends LitElement {
                                       class="dep-bus-marker"
                                       style=${styleMap({
                                         top: `${busTopPx}px`,
-                                        backgroundColor: dotColor,
-                                        color: dep.lineFg,
+                                        borderColor: dotColor,
+                                        color: dotColor,
                                       })}
                                       title=${it ? 'Posizione attuale' : 'Current position'}
                                     >
@@ -4058,15 +4068,15 @@ export class M3eTransitCard extends LitElement {
         color: var(--md-sys-color-on-surface-variant);
       }
 
-      /* Stepper & Departure Detail */
+      /* Stepper & Departure Detail (no sub-card wrapper per M3E timeline rule) */
       .stepper-card,
       .dep-detail-card {
         display: flex;
         flex-direction: column;
         gap: 14px;
-        padding: 16px;
-        border-radius: 20px;
-        background-color: var(--md-sys-color-surface-container-high);
+        padding: 4px 0 0;
+        background: transparent;
+        border-radius: 0;
       }
 
       .stepper-leg {
@@ -4297,7 +4307,7 @@ export class M3eTransitCard extends LitElement {
         display: flex;
         flex-direction: column;
         padding-top: 4px;
-        max-height: min(420px, 56dvh);
+        max-height: min(460px, 60dvh);
         overflow-y: auto;
         scroll-behavior: smooth;
       }
@@ -4305,13 +4315,11 @@ export class M3eTransitCard extends LitElement {
       .dep-stop-row {
         display: flex;
         align-items: center;
-        gap: 10px;
-        height: 40px;
-        min-height: 40px;
+        gap: 14px;
+        height: 48px;
+        min-height: 48px;
         box-sizing: border-box;
-        padding: 0 8px;
-        border-radius: 12px;
-        transition: background-color 200ms ease;
+        padding: 0 4px;
       }
 
       .dep-stop-row.is-passed {
@@ -4319,52 +4327,77 @@ export class M3eTransitCard extends LitElement {
       }
 
       .dep-stop-rail {
+        position: relative;
         display: flex;
-        flex-direction: column;
         align-items: center;
+        justify-content: center;
         align-self: stretch;
-        width: 24px;
+        width: 32px;
         flex-shrink: 0;
       }
 
-      .dep-rail-seg {
-        width: 2.5px;
-        flex: 1;
+      .dep-rail-bar {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        top: 0;
+        bottom: 0;
+        width: 14px;
       }
 
-      .dep-rail-seg.is-spacer {
-        background: transparent !important;
+      .dep-stop-row.is-first .dep-rail-bar {
+        top: 50%;
+        border-radius: 7px 7px 0 0;
+      }
+
+      .dep-stop-row.is-last .dep-rail-bar {
+        bottom: 50%;
+        border-radius: 0 0 7px 7px;
+      }
+
+      .dep-stop-row.is-first.is-last .dep-rail-bar {
+        display: none;
       }
 
       .dep-rail-dot {
-        width: 10px;
-        height: 10px;
+        position: relative;
+        z-index: 1;
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
+        background-color: color-mix(
+          in srgb,
+          var(--md-sys-color-surface, #ffffff) 72%,
+          transparent
+        );
         flex-shrink: 0;
       }
 
-      .dep-rail-dot.is-hollow {
-        background: var(--md-sys-color-surface-container-high);
-        border: 2px solid;
-        box-sizing: border-box;
+      .dep-stop-row.is-major .dep-rail-dot {
+        width: 10px;
+        height: 10px;
+        background-color: var(--md-sys-color-surface, #ffffff);
       }
 
       .dep-bus-marker {
         position: absolute;
-        left: 8px;
-        width: 24px;
-        height: 24px;
-        border-radius: 12px;
+        left: 6px;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        box-sizing: border-box;
+        background-color: var(--md-sys-color-surface, #ffffff);
+        border: 2.5px solid;
         display: grid;
         place-items: center;
         z-index: 2;
         pointer-events: none;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
         transition: top 1.4s cubic-bezier(0.2, 0, 0, 1);
       }
 
       .static-bus-icon {
-        --mdc-icon-size: 15px;
+        --mdc-icon-size: 16px;
       }
 
       .dep-stop-info {
@@ -4376,7 +4409,7 @@ export class M3eTransitCard extends LitElement {
       }
 
       .dep-stop-name {
-        font-size: 13.5px;
+        font-size: 15px;
         font-weight: 500;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -4384,12 +4417,12 @@ export class M3eTransitCard extends LitElement {
       }
 
       .dep-stop-row.is-current .dep-stop-name {
-        font-weight: 700;
+        font-weight: 600;
       }
 
       .dep-stop-time {
-        font-size: 12.5px;
-        font-weight: 600;
+        font-size: 15px;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
         color: var(--md-sys-color-on-surface-variant);
       }

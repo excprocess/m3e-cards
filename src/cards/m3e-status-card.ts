@@ -28,7 +28,6 @@ import {
 import {
   formatElapsedDuration,
   formatRelativeTimestamp,
-  formatTimestampStartLabel,
   isUptimeEntity,
   resolveEntityName,
   resolveStateContent,
@@ -131,6 +130,8 @@ function formatDisplayValue(rawVal: string, format: M3ESubtitleFormat): string {
 type ClimateSheetKind = 'mode' | 'preset' | 'fan' | 'swing' | null;
 
 const NUMERIC_HISTORY_CLASSES = new Set(['moisture', 'temperature', 'humidity', 'illuminance']);
+const HARDWARE_TEMP_RE =
+  /\b(cpu|gpu|soc|processor|core|board|motherboard|disk|ssd|nvme|hdd|chipset|internal|system|router|device|battery)\b|temp[_-]?cpu|cpu[_-]?temp/i;
 
 const DEFAULT_ACTIVE_STATES = new Set([
   'on',
@@ -236,6 +237,8 @@ export class M3EStatusCard extends LitElement {
   @state() private _dtMode: ClockDialMode = 'h';
   @state() private _dtSaving = false;
   @state() private _updateBackup = false;
+  @state() private _updateReleaseNotes: string | null = null;
+  @state() private _updateNotesLoading = false;
   @state() private _popupOpen = false;
 
   // Climate dial interaction state
@@ -594,19 +597,28 @@ export class M3EStatusCard extends LitElement {
       'pm25',
       'battery',
     ];
-    const siblings = this._getSiblingEntityIds()
-      .map((id) => this.hass!.states[id])
-      .filter((e): e is HassEntity => Boolean(e) && !seen.has(e.entity_id));
+    const skipAutoSiblings = this._shouldUseCompactSensorHero(this._entity);
+    if (!skipAutoSiblings) {
+      const siblings = this._getSiblingEntityIds()
+        .map((id) => this.hass!.states[id])
+        .filter((e): e is HassEntity => Boolean(e) && !seen.has(e.entity_id));
 
-    siblings.sort((a, b) => {
-      const ia = preferredClasses.indexOf(String(a.attributes.device_class ?? ''));
-      const ib = preferredClasses.indexOf(String(b.attributes.device_class ?? ''));
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    });
+      siblings.sort((a, b) => {
+        const ia = preferredClasses.indexOf(String(a.attributes.device_class ?? ''));
+        const ib = preferredClasses.indexOf(String(b.attributes.device_class ?? ''));
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
 
-    for (const sib of siblings) {
-      const dc = String(sib.attributes.device_class ?? '');
-      if (preferredClasses.includes(dc)) {
+      for (const sib of siblings) {
+        const dc = String(sib.attributes.device_class ?? '');
+        if (!preferredClasses.includes(dc)) continue;
+        if (
+          dc === 'temperature' &&
+          (HARDWARE_TEMP_RE.test(sib.entity_id) ||
+            HARDWARE_TEMP_RE.test(String(sib.attributes.friendly_name ?? '')))
+        ) {
+          continue;
+        }
         results.push(sib);
         seen.add(sib.entity_id);
       }
@@ -1158,6 +1170,7 @@ export class M3EStatusCard extends LitElement {
   }
 
   private _resolveHistoryEntity(): HassEntity | undefined {
+    if (this._shouldUseCompactSensorHero(this._entity)) return undefined;
     if (this._isNumericHistoryEntity(this._entity)) return this._entity;
     const siblings = this._getSiblingSensors();
     for (const kind of ['moisture', 'temperature', 'humidity', 'illuminance'] as const) {
@@ -1243,9 +1256,13 @@ export class M3EStatusCard extends LitElement {
     this._activeSheet = null;
     this._remoteSelectorSheet = null;
     this._updateBackup = false;
+    this._updateReleaseNotes = null;
+    this._updateNotesLoading = false;
     this._clearContainerTimers();
     if (this._resolvedPopupType === 'input_datetime') {
       this._syncDatetimeFromEntity();
+    } else if (this._resolvedPopupType === 'update') {
+      void this._loadUpdateReleaseNotes();
     }
     this._popupOpen = true;
     await this.updateComplete;
@@ -2273,34 +2290,134 @@ export class M3EStatusCard extends LitElement {
     );
   }
 
+  private _renderTimestampCalendar(date: Date, isUptime: boolean) {
+    const isIt = getLocale(this.hass) === 'it';
+    const year = date.getFullYear();
+    const month = date.getMonth();
+    const targetDay = date.getDate();
+    const now = new Date();
+    const nowYear = now.getFullYear();
+    const nowMonth = now.getMonth();
+    const nowDay = now.getDate();
+
+    const weekStartMonday = isIt;
+    const weekdays = isIt
+      ? ['L', 'M', 'M', 'G', 'V', 'S', 'D']
+      : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+    const firstOfMonth = new Date(year, month, 1);
+    const firstDow = firstOfMonth.getDay(); // 0=Sun..6=Sat
+    const leadingCount = weekStartMonday ? (firstDow + 6) % 7 : firstDow;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysInPrevMonth = new Date(year, month, 0).getDate();
+    const totalCells = Math.ceil((leadingCount + daysInMonth) / 7) * 7;
+
+    interface CalCell {
+      day: number;
+      isOutside: boolean;
+      isSelected: boolean;
+      isToday: boolean;
+    }
+
+    const cells: CalCell[] = [];
+    for (let i = 0; i < totalCells; i++) {
+      let cellYear = year;
+      let cellMonth = month;
+      let day: number;
+      let isOutside = false;
+
+      if (i < leadingCount) {
+        day = daysInPrevMonth - leadingCount + 1 + i;
+        isOutside = true;
+        cellMonth = month - 1;
+        if (cellMonth < 0) {
+          cellMonth = 11;
+          cellYear -= 1;
+        }
+      } else if (i >= leadingCount + daysInMonth) {
+        day = i - leadingCount - daysInMonth + 1;
+        isOutside = true;
+        cellMonth = month + 1;
+        if (cellMonth > 11) {
+          cellMonth = 0;
+          cellYear += 1;
+        }
+      } else {
+        day = i - leadingCount + 1;
+      }
+
+      const isSelected = !isOutside && day === targetDay;
+      const isToday = cellYear === nowYear && cellMonth === nowMonth && day === nowDay;
+      cells.push({ day, isOutside, isSelected, isToday });
+    }
+
+    const rawMonthLabel = date.toLocaleDateString(isIt ? 'it-IT' : 'en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+    const monthLabel = rawMonthLabel.charAt(0).toUpperCase() + rawMonthLabel.slice(1);
+    const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const rawDayCaption = date.toLocaleDateString(isIt ? 'it-IT' : 'en-US', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    });
+    const dayCaption = rawDayCaption.charAt(0).toUpperCase() + rawDayCaption.slice(1);
+    const elapsed = isUptime ? formatElapsedDuration(date.toISOString(), this.hass) : null;
+    const caption = elapsed ? `${dayCaption} · ${elapsed}` : dayCaption;
+
+    return html`
+      <div class="ts-cal-wrap">
+        <div class="ts-cal-header">${monthLabel}</div>
+        <div class="ts-cal-weekdays">
+          ${weekdays.map((wd) => html`<span class="ts-cal-wd">${wd}</span>`)}
+        </div>
+        <div class="ts-cal-days">
+          ${cells.map(
+            (c) => html`
+              <span
+                class="ts-cal-cell ${c.isOutside ? 'is-outside' : ''} ${c.isToday && !c.isSelected ? 'is-today' : ''} ${c.isSelected ? 'is-selected' : ''}"
+              >
+                ${c.day}
+              </span>
+            `,
+          )}
+        </div>
+        <div class="ts-cal-time-block">
+          <span class="ts-cal-time">${timeStr}</span>
+          <span class="ts-cal-caption">${caption}</span>
+        </div>
+      </div>
+    `;
+  }
+
   private _renderSensorPopup(icon?: string) {
     const siblings = this._getSiblingSensors();
     const hideRing = Boolean(this._toggleablePowerEntity);
     const useCompactHero = !hideRing && this._shouldUseCompactSensorHero(this._entity);
     const rawState = String(this._entity?.state ?? '').trim();
-    const compactSubLabel = ISO_TIMESTAMP_RE.test(rawState)
-      ? formatTimestampStartLabel(rawState, this.hass, isUptimeEntity(this._entity)) ??
-        (this._entity?.attributes.device_class
-          ? String(this._entity.attributes.device_class).replace(/^./, (c) => c.toUpperCase())
-          : 'Status')
-      : this._entity?.attributes.device_class
-        ? String(this._entity.attributes.device_class).replace(/^./, (c) => c.toUpperCase())
-        : 'Status';
+    const parsedTs = ISO_TIMESTAMP_RE.test(rawState) ? new Date(rawState) : null;
+    const hasValidTs = Boolean(parsedTs && !Number.isNaN(parsedTs.getTime()));
+    const compactSubLabel = this._entity?.attributes.device_class
+      ? String(this._entity.attributes.device_class).replace(/^./, (c) => c.toUpperCase())
+      : 'Status';
 
     return html`
       ${hideRing
         ? nothing
-        : useCompactHero
-          ? html`
-              <div class="sensor-stat-card ${this._isActive ? 'is-active' : ''}">
-                <div class="sensor-stat-icon">${this._renderEntityIcon(icon)}</div>
-                <div class="sensor-stat-body">
-                  <span class="sensor-stat-value">${this._defaultRingStateLabel}</span>
-                  <span class="sensor-stat-sub">${compactSubLabel}</span>
+        : useCompactHero && hasValidTs && parsedTs
+          ? this._renderTimestampCalendar(parsedTs, isUptimeEntity(this._entity))
+          : useCompactHero
+            ? html`
+                <div class="sensor-stat-card ${this._isActive ? 'is-active' : ''}">
+                  <div class="sensor-stat-icon">${this._renderEntityIcon(icon)}</div>
+                  <div class="sensor-stat-body">
+                    <span class="sensor-stat-value">${this._defaultRingStateLabel}</span>
+                    <span class="sensor-stat-sub">${compactSubLabel}</span>
+                  </div>
                 </div>
-              </div>
-            `
-          : html`
+              `
+            : html`
               <div class="sensor-hero">
                 <div class="sensor-ring ${this._isActive ? 'is-active' : ''}">
                   <span class="sensor-ring-icon">${this._renderEntityIcon(icon)}</span>
@@ -2367,7 +2484,85 @@ export class M3EStatusCard extends LitElement {
     `;
   }
 
-  private _renderUpdatePopup(icon?: string) {
+  private async _loadUpdateReleaseNotes(): Promise<void> {
+    const entity = this._entity;
+    this._updateReleaseNotes = null;
+    this._updateNotesLoading = false;
+    if (!entity || !this.hass?.callWS) return;
+
+    const raw = String(entity.state ?? 'off').toLowerCase();
+    const skipped = Boolean(entity.attributes.skipped_version);
+    const sf = entity.attributes.supported_features;
+    const supportsReleaseNotes = typeof sf === 'number' && (sf & 16) !== 0;
+    if ((raw !== 'on' && !skipped) || !supportsReleaseNotes) return;
+
+    this._updateNotesLoading = true;
+    try {
+      const notes = await this.hass.callWS<string | null>({
+        type: 'update/release_notes',
+        entity_id: entity.entity_id,
+      });
+      if (this._entity?.entity_id === entity.entity_id && typeof notes === 'string') {
+        const trimmed = notes.trim();
+        if (trimmed) this._updateReleaseNotes = trimmed;
+      }
+    } catch {
+      // Ignore release notes fetch errors silently
+    } finally {
+      if (this._entity?.entity_id === entity.entity_id) {
+        this._updateNotesLoading = false;
+      }
+    }
+  }
+
+  private _cleanMarkdownLine(text: string): string {
+    return text
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .trim();
+  }
+
+  private _renderUpdateChangelog(markdown: string) {
+    const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+    const blocks: unknown[] = [];
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+
+      const headingMatch = /^#{1,4}\s+(.+)$/.exec(trimmed);
+      if (headingMatch) {
+        const clean = this._cleanMarkdownLine(headingMatch[1]);
+        if (clean) blocks.push(html`<h4 class="update-cl-heading">${clean}</h4>`);
+        continue;
+      }
+
+      const bulletMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
+      if (bulletMatch) {
+        const clean = this._cleanMarkdownLine(bulletMatch[1]);
+        if (clean) {
+          blocks.push(
+            html`<div class="update-cl-item">
+              <span class="update-cl-bullet" aria-hidden="true">•</span>
+              <span>${clean}</span>
+            </div>`,
+          );
+        }
+        continue;
+      }
+
+      const clean = this._cleanMarkdownLine(trimmed);
+      if (clean) {
+        blocks.push(html`<p class="update-cl-para">${clean}</p>`);
+      }
+    }
+
+    return blocks;
+  }
+
+  private _renderUpdatePopup(_icon?: string) {
     const entity = this._entity;
     const isIt = getLocale(this.hass) === 'it';
     const raw = String(entity?.state ?? 'off').toLowerCase();
@@ -2385,49 +2580,20 @@ export class M3EStatusCard extends LitElement {
           : null;
     const progressPct = rawPct !== null ? Math.round(Math.max(0, Math.min(100, rawPct))) : null;
 
-    const titleAttr = String(attrs.title ?? '').trim();
     const releaseSummary = String(attrs.release_summary ?? '').trim();
     const releaseUrl = String(attrs.release_url ?? '').trim();
-    const entityPicture = String(attrs.entity_picture ?? '').trim();
     const supportedFeatures =
       typeof attrs.supported_features === 'number' ? attrs.supported_features : undefined;
 
     const isInProgress = Boolean(inProgress);
     const isAvailable = raw === 'on';
     const isSkipped = !isAvailable && Boolean(skippedVersion);
+    const isUpToDate = !isAvailable && !isInProgress && !isSkipped;
 
     const canInstall =
       supportedFeatures === undefined || supportedFeatures === 0 || (supportedFeatures & 1) !== 0;
     const supportsBackup =
       typeof supportedFeatures === 'number' && (supportedFeatures & 8) !== 0;
-
-    const statusTitle = isInProgress
-      ? isIt
-        ? 'Aggiornamento in corso'
-        : 'Updating'
-      : isAvailable
-        ? isIt
-          ? 'Aggiornamento disponibile'
-          : 'Update available'
-        : isSkipped
-          ? isIt
-            ? 'Aggiornamento posticipato'
-            : 'Update skipped'
-          : isIt
-            ? 'Nessun aggiornamento'
-            : 'Up to date';
-
-    const statusSub = isInProgress
-      ? progressPct !== null
-        ? `${progressPct}%`
-        : isIt
-          ? 'Installazione in corso…'
-          : 'Installing…'
-      : titleAttr && titleAttr !== String(attrs.friendly_name ?? '').trim()
-        ? titleAttr
-        : isSkipped && skippedVersion
-          ? `${isIt ? 'Saltata' : 'Skipped'}: ${skippedVersion}`
-          : '';
 
     const handleLater = () => {
       if (this.hass && entity && isAvailable && !isInProgress) {
@@ -2451,94 +2617,133 @@ export class M3EStatusCard extends LitElement {
     };
 
     const installDisabled = isInProgress || (!isAvailable && !isSkipped) || !canInstall;
+    const changelogText = this._updateReleaseNotes || releaseSummary;
+    const deltaLabel =
+      installedVersion && latestVersion && installedVersion !== latestVersion
+        ? `${installedVersion} → ${latestVersion}`
+        : latestVersion || installedVersion;
+
+    const statusLabel = isInProgress
+      ? isIt
+        ? 'Aggiornamento in corso'
+        : 'Updating'
+      : isSkipped
+        ? isIt
+          ? 'Aggiornamento posticipato'
+          : 'Update skipped'
+        : isIt
+          ? 'Aggiornamento disponibile'
+          : 'Update available';
 
     return html`
-      <div class="update-hero ${isAvailable || isInProgress ? 'is-active' : ''}">
-        <div class="update-header-row">
-          <div class="update-icon">
-            ${entityPicture
-              ? html`<img src=${entityPicture} alt="" />`
-              : this._renderEntityIcon(icon)}
-          </div>
-          <div class="update-title-col">
-            <span class="update-status-title">${statusTitle}</span>
-            ${statusSub ? html`<span class="update-status-sub">${statusSub}</span>` : nothing}
-          </div>
-        </div>
-
-        ${isInProgress
-          ? html`
-              <div class="update-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${progressPct ?? 0}>
-                <div
-                  class="update-progress-fill ${progressPct === null ? 'is-indeterminate' : ''}"
-                  style=${progressPct !== null ? `width:${progressPct}%` : ''}
-                ></div>
-              </div>
-            `
-          : nothing}
-
-        ${installedVersion || latestVersion
-          ? html`
-              <div class="update-versions">
-                <div class="update-ver-box">
-                  <span class="update-ver-label">${isIt ? 'Installata' : 'Installed'}</span>
-                  <span class="update-ver-val">${installedVersion || '—'}</span>
-                </div>
-                <span class="update-ver-arrow" aria-hidden="true">→</span>
-                <div class="update-ver-box ${isAvailable ? 'is-highlight' : ''}">
-                  <span class="update-ver-label">${isIt ? 'Disponibile' : 'Latest'}</span>
-                  <span class="update-ver-val">${latestVersion || installedVersion || '—'}</span>
-                </div>
-              </div>
-            `
-          : nothing}
-      </div>
-
-      ${releaseSummary || releaseUrl
+      ${isUpToDate
         ? html`
-            <div class="update-notes">
-              ${releaseSummary ? html`<p class="update-notes-text">${releaseSummary}</p>` : nothing}
-              ${releaseUrl
-                ? html`
-                    <a
-                      class="update-notes-link"
-                      href=${releaseUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      ${isIt ? 'Note di rilascio ↗' : 'Release notes ↗'}
-                    </a>
-                  `
+            <div class="update-clean-state">
+              <div class="update-tick-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    fill="currentColor"
+                    d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm-1.41 14.59-3.89-3.88 1.41-1.41 2.48 2.47 5.88-5.88 1.41 1.41-7.29 7.29Z"
+                  />
+                </svg>
+              </div>
+              <span class="update-clean-title">
+                ${isIt ? 'Già aggiornato' : 'Already updated'}
+              </span>
+              ${installedVersion
+                ? html`<span class="update-clean-version">
+                    ${isIt ? 'Versione' : 'Version'} ${installedVersion}
+                  </span>`
                 : nothing}
             </div>
           `
-        : nothing}
+        : html`
+            <div class="update-avail-block">
+              <div class="update-delta-row">
+                <span class="update-avail-title">${statusLabel}</span>
+                ${deltaLabel
+                  ? html`<span class="update-version-chip">${deltaLabel}</span>`
+                  : nothing}
+              </div>
 
-      ${isAvailable && supportsBackup && !isInProgress
-        ? html`
-            <div class="info-pill">
-              <span class="info-pill-left">
-                <span class="info-pill-label">
-                  ${isIt ? 'Crea backup prima di aggiornare' : 'Create backup before updating'}
-                </span>
-              </span>
-              <span class="info-pill-right">
-                <button
-                  type="button"
-                  class="m3-header-switch ${this._updateBackup ? 'is-on' : ''}"
-                  role="switch"
-                  aria-checked=${String(this._updateBackup)}
-                  aria-label=${isIt ? 'Backup' : 'Backup'}
-                  @click=${() => {
-                    this._updateBackup = !this._updateBackup;
-                  }}
-                >
-                  <span class="m3-header-switch-thumb" aria-hidden="true"></span>
-                </button>
-              </span>
+              ${isInProgress
+                ? html`
+                    <div class="update-progress-wrap">
+                      <div
+                        class="update-progress-track"
+                        role="progressbar"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow=${progressPct ?? 0}
+                      >
+                        <div
+                          class="update-progress-fill ${progressPct === null ? 'is-indeterminate' : ''}"
+                          style=${progressPct !== null ? `width:${progressPct}%` : ''}
+                        ></div>
+                      </div>
+                      ${progressPct !== null
+                        ? html`<span class="update-progress-pct">${progressPct}%</span>`
+                        : nothing}
+                    </div>
+                  `
+                : nothing}
+
+              ${this._updateNotesLoading || changelogText || releaseUrl
+                ? html`
+                    <div class="update-changelog">
+                      ${this._updateNotesLoading
+                        ? html`<span class="update-cl-loading">
+                            ${isIt ? 'Caricamento changelog…' : 'Loading changelog…'}
+                          </span>`
+                        : changelogText
+                          ? html`
+                              <div class="update-cl-label">
+                                ${isIt ? 'Novità' : "What's new"}
+                              </div>
+                              <div class="update-cl-body">
+                                ${this._renderUpdateChangelog(changelogText)}
+                              </div>
+                            `
+                          : nothing}
+                      ${releaseUrl
+                        ? html`
+                            <a
+                              class="update-notes-link"
+                              href=${releaseUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              ${isIt ? 'Note di rilascio ↗' : 'Release notes ↗'}
+                            </a>
+                          `
+                        : nothing}
+                    </div>
+                  `
+                : nothing}
+
+              ${isAvailable && supportsBackup && !isInProgress
+                ? html`
+                    <div class="update-backup-row">
+                      <span class="update-backup-label">
+                        ${isIt ? 'Crea backup prima di aggiornare' : 'Create backup before updating'}
+                      </span>
+                      <button
+                        type="button"
+                        class="m3-header-switch ${this._updateBackup ? 'is-on' : ''}"
+                        role="switch"
+                        aria-checked=${String(this._updateBackup)}
+                        aria-label=${isIt ? 'Backup' : 'Backup'}
+                        @click=${() => {
+                          this._updateBackup = !this._updateBackup;
+                        }}
+                      >
+                        <span class="m3-header-switch-thumb" aria-hidden="true"></span>
+                      </button>
+                    </div>
+                  `
+                : nothing}
             </div>
-          `
-        : nothing}
+          `}
 
       <div class="update-actions">
         <button
@@ -5504,16 +5709,102 @@ export class M3EStatusCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 16px;
-        padding: 18px 20px;
-        border-radius: 24px;
-        background: var(--md-sys-color-surface-container-high, #24252d);
+        padding: 8px 4px;
+        border-radius: 0;
+        background: transparent;
         color: var(--md-sys-color-on-surface, #e3e2e6);
-        transition: background-color var(--m3e-spring-effects-default);
       }
 
       .sensor-stat-card.is-active {
-        background: var(--md-sys-color-primary-container, #364067);
-        color: var(--md-sys-color-on-primary-container, #dbe1ff);
+        background: transparent;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .ts-cal-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 4px 0 8px;
+      }
+
+      .ts-cal-header {
+        font-size: 15px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        padding: 0 8px;
+      }
+
+      .ts-cal-weekdays,
+      .ts-cal-days {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        place-items: center;
+        row-gap: 4px;
+      }
+
+      .ts-cal-wd {
+        width: 38px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .ts-cal-cell {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        box-sizing: border-box;
+      }
+
+      .ts-cal-cell.is-outside {
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        opacity: 0.38;
+      }
+
+      .ts-cal-cell.is-today {
+        border: 1.5px solid var(--md-sys-color-primary, #b2c5ff);
+        color: var(--md-sys-color-primary, #b2c5ff);
+        font-weight: 600;
+        opacity: 1;
+      }
+
+      .ts-cal-cell.is-selected {
+        background: var(--md-sys-color-primary, #b2c5ff);
+        color: var(--md-sys-color-on-primary, #172b5e);
+        font-weight: 600;
+        border: 0;
+        opacity: 1;
+      }
+
+      .ts-cal-time-block {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding-top: 8px;
+      }
+
+      .ts-cal-time {
+        font-size: 32px;
+        font-weight: 500;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .ts-cal-caption {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .sensor-stat-icon {
@@ -5568,78 +5859,93 @@ export class M3EStatusCard extends LitElement {
       }
 
       /* =====================================================================
-         UPDATE ENTITY POPUP
+         UPDATE ENTITY POPUP (no sub-card wrapping)
          ===================================================================== */
-      .update-hero {
+      .update-clean-state {
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 20px;
-        border-radius: 28px;
-        background: var(--md-sys-color-surface-container-high, #24252d);
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 8px;
+        padding: 20px 8px 16px;
+      }
+
+      .update-tick-icon {
+        width: 44px;
+        height: 44px;
+        color: var(--md-sys-color-primary, #b2c5ff);
+        margin-bottom: 4px;
+      }
+
+      .update-tick-icon svg {
+        width: 100%;
+        height: 100%;
+      }
+
+      .update-clean-title {
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 1.25;
         color: var(--md-sys-color-on-surface, #e3e2e6);
       }
 
-      .update-header-row {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-      }
-
-      .update-icon {
-        width: 48px;
-        height: 48px;
-        flex: 0 0 48px;
-        border-radius: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-        background: var(--md-sys-color-surface-container-highest, #2f3038);
+      .update-clean-version {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
-      .update-hero.is-active .update-icon {
+      .update-avail-block {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 4px 0;
+      }
+
+      .update-delta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .update-avail-title {
+        font-size: 17px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .update-version-chip {
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dbe1ff);
       }
 
-      .update-icon img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-      }
-
-      .update-icon svg,
-      .update-icon ha-icon {
-        width: 24px;
-        height: 24px;
-      }
-
-      .update-title-col {
+      .update-progress-wrap {
         display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-      }
-
-      .update-status-title {
-        font-size: 18px;
-        font-weight: 500;
-        line-height: 1.25;
-      }
-
-      .update-status-sub {
-        font-size: 13px;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        align-items: center;
+        gap: 10px;
       }
 
       .update-progress-track {
-        width: 100%;
+        flex: 1;
         height: 8px;
         border-radius: 999px;
         overflow: hidden;
         background: var(--md-sys-color-surface-container-highest, #2f3038);
+      }
+
+      .update-progress-pct {
+        font-size: 13px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .update-progress-fill {
@@ -5663,69 +5969,60 @@ export class M3EStatusCard extends LitElement {
         }
       }
 
-      .update-versions {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .update-ver-box {
-        flex: 1 1 0;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        padding: 12px 14px;
-        border-radius: 18px;
-        background: var(--md-sys-color-surface-container, #1e1f26);
-      }
-
-      .update-ver-box.is-highlight {
-        background: var(--md-sys-color-primary-container, #364067);
-        color: var(--md-sys-color-on-primary-container, #dbe1ff);
-      }
-
-      .update-ver-label {
-        font-size: 11px;
-        font-weight: 500;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        opacity: 0.78;
-      }
-
-      .update-ver-val {
-        font-size: 14px;
-        font-weight: 500;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .update-ver-arrow {
-        flex: 0 0 auto;
-        font-size: 16px;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-      }
-
-      .update-notes {
+      .update-changelog {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        padding: 16px 18px;
-        border-radius: 22px;
-        background: var(--md-sys-color-surface-container-high, #24252d);
+        max-height: min(260px, 38dvh);
+        overflow-y: auto;
+        padding-right: 4px;
       }
 
-      .update-notes-text {
-        margin: 0;
+      .update-cl-label {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .update-cl-loading {
         font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .update-cl-body {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .update-cl-heading {
+        margin: 4px 0 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .update-cl-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        font-size: 13.5px;
         line-height: 1.45;
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-        display: -webkit-box;
-        -webkit-line-clamp: 4;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
+      }
+
+      .update-cl-bullet {
+        flex-shrink: 0;
+        color: var(--md-sys-color-primary, #b2c5ff);
+      }
+
+      .update-cl-para {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.45;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
       .update-notes-link {
@@ -5734,6 +6031,20 @@ export class M3EStatusCard extends LitElement {
         font-weight: 500;
         color: var(--md-sys-color-primary, #b2c5ff);
         text-decoration: none;
+        margin-top: 2px;
+      }
+
+      .update-backup-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 0;
+      }
+
+      .update-backup-label {
+        font-size: 14px;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
       }
 
       .update-actions {

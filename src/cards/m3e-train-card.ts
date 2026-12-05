@@ -1007,41 +1007,49 @@ export class M3eTrainCard extends LitElement {
                     </div>
                   `
                 : liveStops.map(
-                    (stop, idx) => html`
-                      <div class=${classMap({ 'stop-row': true, [stop.status]: true })}>
-                        <div class="stop-rail">
-                          ${idx > 0
-                            ? html`<span class="rail-seg top"></span>`
-                            : html`<span class="rail-seg spacer"></span>`}
-                          ${stop.status === 'current'
-                            ? html`<span class="stop-train-badge" aria-hidden="true">
-                                <ha-icon icon="mdi:train"></ha-icon>
-                              </span>`
-                            : html`<span class="stop-node"></span>`}
-                          ${idx < liveStops.length - 1
-                            ? html`<span class="rail-seg bottom"></span>`
-                            : html`<span class="rail-seg spacer"></span>`}
-                        </div>
+                    (stop, idx) => {
+                      const isFirst = idx === 0;
+                      const isLast = idx === liveStops.length - 1;
+                      const isMajor = isFirst || isLast || Boolean(stop.isStationStop);
+                      return html`
+                        <div
+                          class=${classMap({
+                            'stop-row': true,
+                            [stop.status]: true,
+                            'is-first': isFirst,
+                            'is-last': isLast,
+                            'is-major': isMajor,
+                          })}
+                        >
+                          <div class="stop-rail">
+                            <span class="rail-bar" aria-hidden="true"></span>
+                            ${stop.status === 'current'
+                              ? html`<span class="stop-train-badge" aria-hidden="true">
+                                  <ha-icon icon="mdi:train"></ha-icon>
+                                </span>`
+                              : html`<span class="stop-node" aria-hidden="true"></span>`}
+                          </div>
 
-                        <div class="stop-main">
-                          <span class="stop-name">${stop.name}</span>
-                          ${stop.isStationStop
-                            ? html`<span class="user-stop-tag">
-                                ${it ? 'Tua fermata' : 'Your stop'}
-                              </span>`
-                            : nothing}
-                        </div>
+                          <div class="stop-main">
+                            <span class="stop-name">${stop.name}</span>
+                            ${stop.isStationStop
+                              ? html`<span class="user-stop-tag">
+                                  ${it ? 'Tua fermata' : 'Your stop'}
+                                </span>`
+                              : nothing}
+                          </div>
 
-                        <div class="stop-trailing">
-                          ${stop.time ? html`<span class="stop-time">${stop.time}</span>` : nothing}
-                          ${stop.platform
-                            ? html`<span class="stop-bin">
-                                ${it ? 'bin' : 'pl'} ${stop.platform}
-                              </span>`
-                            : nothing}
+                          <div class="stop-trailing">
+                            ${stop.time ? html`<span class="stop-time">${stop.time}</span>` : nothing}
+                            ${stop.platform
+                              ? html`<span class="stop-bin">
+                                  ${it ? 'bin' : 'pl'} ${stop.platform}
+                                </span>`
+                              : nothing}
+                          </div>
                         </div>
-                      </div>
-                    `,
+                      `;
+                    },
                   )}
           </div>
         </div>
@@ -1980,9 +1988,9 @@ export class M3eTrainCard extends LitElement {
       .route-timeline {
         display: flex;
         flex-direction: column;
-        padding: 8px 14px;
-        border-radius: 20px;
-        background-color: var(--md-sys-color-surface-container-high);
+        padding: 4px 0 0;
+        background: transparent;
+        border-radius: 0;
       }
 
       .stops-loading,
@@ -1999,62 +2007,91 @@ export class M3eTrainCard extends LitElement {
       .stop-row {
         display: flex;
         align-items: center;
-        gap: 12px;
-        min-height: 44px;
+        gap: 14px;
+        min-height: 48px;
+        padding: 0 4px;
       }
 
       .stop-rail {
+        position: relative;
         display: flex;
-        flex-direction: column;
         align-items: center;
+        justify-content: center;
         align-self: stretch;
-        width: 24px;
+        width: 32px;
         flex-shrink: 0;
       }
 
-      .rail-seg {
-        width: 2px;
-        flex: 1;
-        background-color: var(--md-sys-color-outline-variant);
-      }
-
-      .rail-seg.spacer {
-        background: transparent;
-      }
-
-      .stop-row.passed .rail-seg,
-      .stop-row.current .rail-seg.top {
+      .rail-bar {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        top: 0;
+        bottom: 0;
+        width: 14px;
         background-color: var(--md-sys-color-primary);
+      }
+
+      .stop-row.is-first .rail-bar {
+        top: 50%;
+        border-radius: 7px 7px 0 0;
+      }
+
+      .stop-row.is-last .rail-bar {
+        bottom: 50%;
+        border-radius: 0 0 7px 7px;
+      }
+
+      .stop-row.is-first.is-last .rail-bar {
+        display: none;
+      }
+
+      .stop-row.passed .rail-bar {
+        background-color: color-mix(
+          in srgb,
+          var(--md-sys-color-primary) 40%,
+          var(--md-sys-color-surface-container-highest)
+        );
       }
 
       .stop-node {
-        width: 10px;
-        height: 10px;
+        position: relative;
+        z-index: 1;
+        width: 6px;
+        height: 6px;
         border-radius: 50%;
-        border: 2px solid var(--md-sys-color-outline);
-        background-color: var(--md-sys-color-surface-container-high);
-        box-sizing: border-box;
+        background-color: color-mix(
+          in srgb,
+          var(--md-sys-color-surface, #ffffff) 72%,
+          transparent
+        );
         flex-shrink: 0;
       }
 
-      .stop-row.passed .stop-node {
-        border-color: var(--md-sys-color-primary);
-        background-color: var(--md-sys-color-primary);
+      .stop-row.is-major .stop-node {
+        width: 10px;
+        height: 10px;
+        background-color: var(--md-sys-color-surface, #ffffff);
       }
 
       .stop-train-badge {
-        width: 24px;
-        height: 24px;
-        border-radius: 12px;
+        position: relative;
+        z-index: 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
         display: grid;
         place-items: center;
         flex-shrink: 0;
-        background-color: var(--md-sys-color-primary);
-        color: var(--md-sys-color-on-primary);
+        box-sizing: border-box;
+        background-color: var(--md-sys-color-surface, #ffffff);
+        border: 2.5px solid var(--md-sys-color-primary);
+        color: var(--md-sys-color-primary);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
       }
 
       .stop-train-badge ha-icon {
-        --mdc-icon-size: 15px;
+        --mdc-icon-size: 16px;
       }
 
       .stop-main {
@@ -2066,20 +2103,22 @@ export class M3eTrainCard extends LitElement {
       }
 
       .stop-name {
-        font-size: 13.5px;
+        font-size: 15px;
         font-weight: 500;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
-      .stop-row.passed .stop-name {
+      .stop-row.passed .stop-name,
+      .stop-row.passed .stop-trailing {
         color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.65;
       }
 
       .stop-row.current .stop-name {
-        font-weight: 700;
-        color: var(--md-sys-color-primary);
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
       }
 
       .user-stop-tag {
@@ -2101,8 +2140,8 @@ export class M3eTrainCard extends LitElement {
       }
 
       .stop-time {
-        font-size: 13px;
-        font-weight: 600;
+        font-size: 15px;
+        font-weight: 500;
       }
 
       .stop-bin {
