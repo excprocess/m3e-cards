@@ -115,6 +115,7 @@ export type M3EStatusPopupType =
   | 'climate'
   | 'remote'
   | 'media'
+  | 'plant'
   | 'custom'
   | 'none';
 
@@ -584,6 +585,16 @@ export interface M3EStatusCardConfig extends LovelaceCardConfig {
   timeline_track_height?: number;
   /** Show time axis labels under the Timeline Track in the sensor popup (default: true) */
   timeline_show_time_axis?: boolean;
+  /** Optional individual plant sensor overrides when popup_type is 'plant' */
+  moisture_entity?: string;
+  illuminance_entity?: string;
+  temperature_entity?: string;
+  humidity_entity?: string;
+  conductivity_entity?: string;
+  dli_entity?: string;
+  vpd_entity?: string;
+  battery_entity?: string;
+  show_history?: boolean;
 }
 
 export interface M3EHistoryCardConfig extends LovelaceCardConfig {

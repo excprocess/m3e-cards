@@ -1,0 +1,4040 @@
+  image?: HassEntity;
+  imageVersion?: HassEntity;
+  imageCreated?: HassEntity;
+  started?: HassEntity;
+  restartCount?: HassEntity;
+  cpuPct?: HassEntity;
+  memPct?: HassEntity;
+  memUsed?: HassEntity;
+  memLimit?: HassEntity;
+  oom?: HassEntity;
+  update?: HassEntity;
+  dockerEvent?: HassEntity;
+  btnRestart?: HassEntity;
+  btnPause?: HassEntity;
+  btnResume?: HassEntity;
+  btnRecreate?: HassEntity;
+  btnKill?: HassEntity;
+  allCpuPct?: HassEntity[];
+  allMemUsed?: HassEntity[];
+  allMemLimit?: HassEntity[];
+  allOom?: HassEntity[];
+  allUpdate?: HassEntity[];
+  allRestartCount?: HassEntity[];
+  allIds: string[];
+}
+
+const CHEVRON_DOWN_SVG = html`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"/></svg>`;
+const CHEVRON_UP_SVG = html`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 15.41a1 1 0 0 1 0-1.41l3.88-3.88a1 1 0 0 1 1.42 0L16.59 14a1 1 0 1 1-1.41 1.41L12 12.23l-3.18 3.18a1 1 0 0 1-1.41 0Z"/></svg>`;
+
+const DIAL_START_DEG = 135; // bottom-left
+const DIAL_SWEEP_DEG = 270; // 270 deg clockwise to bottom-right
+
+function degToRad(deg: number): number {
+  return (deg * Math.PI) / 180;
+}
+
+function polarToCartesian(cx: number, cy: number, r: number, deg: number) {
+  const rad = degToRad(deg);
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function describeArc(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
+  const start = polarToCartesian(cx, cy, r, startDeg);
+  const end = polarToCartesian(cx, cy, r, endDeg);
+  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+}
+
+function buildScallopedCookiePath(
+  cx: number,
+  cy: number,
+  baseR: number,
+  amp: number,
+  lobes = 12,
+  steps = 144,
+): string {
+  let d = '';
+  for (let i = 0; i < steps; i++) {
+    const theta = (i / steps) * Math.PI * 2;
+    const r = baseR + amp * Math.cos(lobes * theta);
+    const x = cx + r * Math.cos(theta);
+    const y = cy + r * Math.sin(theta);
+    d += `${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)} `;
+  }
+  return `${d}Z`;
+}
+
+const COOKIE_OUTER_PATH = buildScallopedCookiePath(68, 68, 60, 4.5, 12, 144);
+const COOKIE_INNER_PATH = buildScallopedCookiePath(34, 34, 30.5, 2.8, 12, 144);
+
+@customElement('m3e-status-card')
+export class M3EStatusCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ type: Boolean }) public popupOnly = false;
+  @state() private _config?: M3EStatusCardConfig;
+  @state() private _pressed = false;
+  @state() private _dtHour = 7;
+  @state() private _dtMinute = 30;
+  @state() private _dtDate = '';
+  @state() private _dtMode: ClockDialMode = 'h';
+  @state() private _dtSaving = false;
+  @state() private _popupOpen = false;
+
+  // Climate dial interaction state
+  @state() private _dialDragging = false;
+  @state() private _dialTemp: number | null = null;
+  @state() private _activeSheet: ClimateSheetKind = null;
+  @state() private _activeSheetClosing = false;
+  @state() private _pendingClimateOpt: string | null = null;
+  @state() private _pendingSelectorOpt: string | null = null;
+  @state() private _remoteSelectorSheet: RemoteSelectorRequest | null = null;
+  @state() private _remoteSheetClosing = false;
+  private _activeSheetCloseTimer: number | null = null;
+  private _remoteSheetCloseTimer: number | null = null;
+  private _pendingClimateTimer: number | null = null;
+  private _pendingSelectorTimer: number | null = null;
+  private _activeSheetToken: number | null = null;
+  private _remoteSheetToken: number | null = null;
+
+  // Media volume slider interaction state
+  @state() private _volDragging = false;
+  @state() private _volPct: number | null = null;
+  private _volPendingTimer: number | null = null;
+
+  // Input number native M3 slider interaction state
+  @state() private _numDragging = false;
+  @state() private _numVal: number | null = null;
+  private _numThrottleTimer: number | null = null;
+  private _lastAnimatedNumVal: string | null = null;
+  private _pendingNumAnimDir: 'up' | 'down' | 'reset' | null = null;
+
+  // Portainer Container action confirmation, busy feedback, and clipboard state
+  @state() private _armedContainerAction: 'recreate' | 'kill' | null = null;
+  @state() private _busyContainerAction: string | null = null;
+  @state() private _copiedImage = false;
+  private _armedContainerTimer: number | null = null;
+  private _busyContainerTimer: number | null = null;
+  private _copiedImageTimer: number | null = null;
+
+  @state() private _featuresLoaded = false;
+  @state() private _artPalette: ArtworkPalette | null = null;
+  private _lastArtUrl = '';
+
+  @query('dialog.status-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.status-tile') private _tileEl?: HTMLElement;
+  @query('m3e-media-popup') private _mediaPopupEl?: M3EMediaPopup;
+  @query('.dialog-surface') private _dialogSurfaceEl?: HTMLElement;
+
+  private _prevStates: Record<string, HassEntity | undefined> = {};
+  private readonly _pending = new PendingActionController(this);
+  private _longPressTimer: number | null = null;
+  private _longPressTriggered = false;
+  private _relativeTimer: number | null = null;
+  @state() private _relativeTick = 0;
+
+  // Google Home Remote Touchpad gesture state
+  @state() private _padOffsetX = 0;
+  @state() private _padOffsetY = 0;
+  @state() private _padActive = false;
+  @state() private _padTapPulse = false;
+  private _padPointerId: number | null = null;
+  private _padStartX = 0;
+  private _padStartY = 0;
+  private _padSwiped = false;
+  private _padDir: 'dpad_up' | 'dpad_down' | 'dpad_left' | 'dpad_right' | null = null;
+  private _padRepeatTimer: number | null = null;
+  private _padHoldTimer: number | null = null;
+  private _padPulseTimer: number | null = null;
+
+  public static getStubConfig(hass?: HomeAssistant): M3EStatusCardConfig {
+    const entity = hass
+      ? Object.keys(hass.states).find(
+          (id) =>
+            id.startsWith('binary_sensor.') ||
+            id.startsWith('climate.') ||
+            id.startsWith('media_player.') ||
+            id.startsWith('sensor.'),
+        )
+      : undefined;
+    return {
+      type: 'custom:m3e-status-card',
+      entity: entity ?? 'binary_sensor.motion',
+      popup_type: 'auto',
+      tap_action: 'popup',
+    };
+  }
+
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-status-card-editor');
+  }
+
+  public setConfig(config: M3EStatusCardConfig): void {
+    if (!config || !config.entity) {
+      throw new Error('m3e-status-card: you must define an entity');
+    }
+    this._config = {
+      popup_type: 'auto',
+      tap_action: 'popup',
+      hold_action: 'popup',
+      subtitle_format: 'auto',
+      ...config,
+    };
+    this._syncRelativeTimer();
+    this._ensureFeatures();
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this._syncRelativeTimer();
+    this._ensureFeatures();
+  }
+
+  private _ensureFeatures(): void {
+    if ((this._config?.features?.length ?? 0) > 0 && !this._featuresLoaded) {
+      void ensureCardFeaturesLoaded().then((ok) => {
+        if (ok) this._featuresLoaded = true;
+      });
+    }
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._clearSheetCloseTimers();
+    this._clearPendingOptionTimers();
+    this._activeSheetClosing = false;
+    this._remoteSheetClosing = false;
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._popupOpen = false;
+      this._activeSheet = null;
+      this._remoteSelectorSheet = null;
+    });
+    this._mediaPopupEl?.forceClose();
+    this._clearLongPress();
+    this._clearPadTimers();
+    this._clearContainerTimers();
+    if (this._relativeTimer !== null) {
+      window.clearInterval(this._relativeTimer);
+      this._relativeTimer = null;
+    }
+  }
+
+  private _clearContainerTimers(): void {
+    if (this._armedContainerTimer !== null) {
+      window.clearTimeout(this._armedContainerTimer);
+      this._armedContainerTimer = null;
+    }
+    if (this._busyContainerTimer !== null) {
+      window.clearTimeout(this._busyContainerTimer);
+      this._busyContainerTimer = null;
+    }
+    if (this._copiedImageTimer !== null) {
+      window.clearTimeout(this._copiedImageTimer);
+      this._copiedImageTimer = null;
+    }
+    this._armedContainerAction = null;
+    this._busyContainerAction = null;
+    this._copiedImage = false;
+  }
+
+  private _syncRelativeTimer(): void {
+    const wantsRelative = this._config?.subtitle_format === 'relative';
+    if (wantsRelative && this._relativeTimer === null) {
+      this._relativeTimer = window.setInterval(() => {
+        this._relativeTick++;
+      }, 30000);
+    } else if (!wantsRelative && this._relativeTimer !== null) {
+      window.clearInterval(this._relativeTimer);
+      this._relativeTimer = null;
+    }
+  }
+
+  private _clearLongPress(): void {
+    if (this._longPressTimer !== null) {
+      window.clearTimeout(this._longPressTimer);
+      this._longPressTimer = null;
+    }
+  }
+
+  public getCardSize(): number {
+    const featuresCount = this._config?.features?.length ?? 0;
+    const isInline = this._config?.features_position === 'inline';
+    return featuresCount > 0 && !isInline ? 2 + featuresCount : 2;
+  }
+
+  public getGridOptions() {
+    const featuresCount = this._config?.features?.length ?? 0;
+    const isInline = this._config?.features_position === 'inline';
+    if (featuresCount > 0) {
+      if (isInline) {
+        return { rows: 'auto' as const, min_rows: 1, columns: 12, min_columns: 6 };
+      }
+      return { rows: 'auto' as const, min_rows: 1 + featuresCount, columns: 6, min_columns: 3 };
+    }
+    return { rows: 'auto' as const, min_rows: 1, columns: 6, min_columns: 3 };
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (changedProps.has('hass') && this._config && this.hass) {
+      const primary = this.hass.states[this._config.entity];
+      this._pending.sync(`entity:${this._config.entity}`, String(primary?.state ?? ''));
+      this._pending.sync('counter:decrement', String(primary?.state ?? ''));
+      this._pending.sync('counter:reset', String(primary?.state ?? ''));
+      this._pending.sync('counter:increment', String(primary?.state ?? ''));
+      if (this._resolvedPopupType === 'power_strip') {
+        for (const out of this._getPowerStripEntities()) {
+          this._pending.sync(`entity:${out.entity_id}`, String(out.state ?? ''));
+        }
+      }
+    }
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_pressed') ||
+      changedProps.has('_popupOpen') ||
+      changedProps.has('_dialDragging') ||
+      changedProps.has('_dialTemp') ||
+      changedProps.has('_activeSheet') ||
+      changedProps.has('_activeSheetClosing') ||
+      changedProps.has('_pendingClimateOpt') ||
+      changedProps.has('_pendingSelectorOpt') ||
+      changedProps.has('_remoteSelectorSheet') ||
+      changedProps.has('_remoteSheetClosing') ||
+      changedProps.has('_volDragging') ||
+      changedProps.has('_volPct') ||
+      changedProps.has('_numDragging') ||
+      changedProps.has('_numVal') ||
+      changedProps.has('_armedContainerAction') ||
+      changedProps.has('_busyContainerAction') ||
+      changedProps.has('_copiedImage') ||
+      changedProps.has('_relativeTick') ||
+      changedProps.has('_featuresLoaded') ||
+      changedProps.has('_artPalette') ||
+      changedProps.has('_padOffsetX') ||
+      changedProps.has('_padOffsetY') ||
+      changedProps.has('_padActive') ||
+      changedProps.has('_padTapPulse') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
+
+    if (changedProps.has('hass') && this._config && this.hass) {
+      if ((this._config.features?.length ?? 0) > 0) {
+        return true;
+      }
+      const watched = [
+        this._config.entity,
+        this._config.status_entity,
+        this._config.subtitle_entity,
+        this._config.secondary_entity,
+        this._config.outdoor_entity,
+        ...(this._config.extra_entities ?? []).slice(0, 10),
+        ...this._getSiblingEntityIds(),
+        ...(this._resolvedPopupType === 'power_strip'
+          ? this._getPowerStripEntities().map((e) => e.entity_id)
+          : []),
+        ...(this._resolvedPopupType === 'container'
+          ? this._discoverContainerDevice().allIds
+          : []),
+      ].filter(Boolean) as string[];
+
+      let changed = false;
+      for (const id of watched) {
+        const next = this.hass.states[id];
+        if (next !== this._prevStates[id]) {
+          this._prevStates[id] = next;
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
+    return false;
+  }
+
+  private get _entity(): HassEntity | undefined {
+    if (!this.hass || !this._config) return undefined;
+    return this.hass.states[this._config.entity];
+  }
+
+  /** Entity used to compute active/inactive state & subtitle (defaults to primary entity). */
+  private get _statusEntity(): HassEntity | undefined {
+    if (!this.hass || !this._config) return undefined;
+    if (this._config.status_entity) {
+      return this.hass.states[this._config.status_entity] ?? this._entity;
+    }
+    return this._entity;
+  }
+
+  /**
+   * Resolves the media_player entity for Media popups (auto-discovers sibling media_player.*
+   * on the same device_id when the card is configured with an Android TV remote.* entity).
+   */
+  private get _mediaEntity(): HassEntity | undefined {
+    if (!this.hass || !this._config) return undefined;
+    if (this._config.entity.startsWith('media_player.')) return this._entity;
+    const deviceId = this.hass.entities?.[this._config.entity]?.device_id;
+    if (deviceId && this.hass.entities) {
+      for (const [id, entry] of Object.entries(this.hass.entities)) {
+        if (entry.device_id === deviceId && id.startsWith('media_player.')) {
+          const st = this.hass.states[id];
+          if (st) return st;
+        }
+      }
+    }
+    return this._entity;
+  }
+
+  /**
+   * Auto-discovers sibling sensor entities belonging to the exact same Home Assistant device_id
+   * (e.g. humidity on a thermometer device, or temperature/illuminance/battery on a motion sensor).
+   */
+  private _getSiblingEntityIds(): string[] {
+    if (!this.hass?.entities || !this._config) return [];
+    const primaryId = this._config.entity;
+    const deviceId = this.hass.entities[primaryId]?.device_id;
+    if (!deviceId) return [];
+
+    const siblings: string[] = [];
+    for (const [id, entry] of Object.entries(this.hass.entities)) {
+      if (
+        id !== primaryId &&
+        entry.device_id === deviceId &&
+        (id.startsWith('sensor.') || id.startsWith('media_player.'))
+      ) {
+        siblings.push(id);
+      }
+    }
+    return siblings;
+  }
+
+  private _getSiblingSensors(): HassEntity[] {
+    if (!this.hass) return [];
+    const results: HassEntity[] = [];
+    const seen = new Set<string>();
+
+    if (this._config?.secondary_entity) {
+      const manual = this.hass.states[this._config.secondary_entity];
+      if (manual) {
+        results.push(manual);
+        seen.add(manual.entity_id);
+      }
+    }
+
+    const preferredClasses = [
+      'power',
+      'energy',
+      'current',
+      'voltage',
+      'temperature',
+      'humidity',
+      'illuminance',
+      'pressure',
+      'atmospheric_pressure',
+      'co2',
+      'pm25',
+      'battery',
+    ];
+    const siblings = this._getSiblingEntityIds()
+      .map((id) => this.hass!.states[id])
+      .filter((e): e is HassEntity => Boolean(e) && !seen.has(e.entity_id));
+
+    siblings.sort((a, b) => {
+      const ia = preferredClasses.indexOf(String(a.attributes.device_class ?? ''));
+      const ib = preferredClasses.indexOf(String(b.attributes.device_class ?? ''));
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+
+    for (const sib of siblings) {
+      const dc = String(sib.attributes.device_class ?? '');
+      if (preferredClasses.includes(dc)) {
+        results.push(sib);
+        seen.add(sib.entity_id);
+      }
+    }
+
+    if (Array.isArray(this._config?.extra_entities)) {
+      for (const extraId of this._config.extra_entities.slice(0, 10)) {
+        if (!extraId || seen.has(extraId)) continue;
+        const extra = this.hass.states[extraId];
+        if (extra) {
+          results.push(extra);
+          seen.add(extra.entity_id);
+        }
+      }
+    }
+
+    return results;
+  }
+
+  private get _secondaryEntity(): HassEntity | undefined {
+    return this._getSiblingSensors()[0];
+  }
+
+  private get _outdoorEntity(): HassEntity | undefined {
+    if (!this.hass || !this._config?.outdoor_entity) return undefined;
+    return this.hass.states[this._config.outdoor_entity];
+  }
+
+  private _discoverContainerDevice(): ContainerDeviceEntities {
+    const out: ContainerDeviceEntities = { allIds: [] };
+    if (!this.hass || !this._config) return out;
+
+    const seen = new Set<string>();
+    const candidates: HassEntity[] = [];
+    const pushId = (id?: string) => {
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const st = this.hass?.states[id];
+      if (st) {
+        candidates.push(st);
+        out.allIds.push(id);
+      }
+    };
+
+    pushId(this._config.entity);
+    pushId(this._config.status_entity);
+    for (const extra of (this._config.extra_entities ?? []).slice(0, 20)) {
+      pushId(extra);
+    }
+
+    const deviceId = this.hass.entities?.[this._config.entity]?.device_id;
+    if (deviceId && this.hass.entities) {
+      for (const [eid, entry] of Object.entries(this.hass.entities)) {
+        if (entry.device_id === deviceId) {
+          pushId(eid);
+        }
+      }
+
+      // Portainer Stack -> child Container devices linked via `via_device_id`
+      if (
+        this.hass.devices &&
+        this.hass.devices[deviceId]?.model?.toLowerCase() !== 'endpoint'
+      ) {
+        const stackDev = this.hass.devices[deviceId];
+        const stackName = String(stackDev?.name_by_user ?? stackDev?.name ?? '')
+          .trim()
+          .toLowerCase();
+        const childDevices = Object.values(this.hass.devices).filter(
+          (dev) => dev.via_device_id === deviceId,
+        );
+        childDevices.sort((a, b) => {
+          const an = String(a.name_by_user ?? a.name ?? '').toLowerCase();
+          const bn = String(b.name_by_user ?? b.name ?? '').toLowerCase();
+          const aExact = stackName && an === stackName ? 0 : stackName && an.startsWith(stackName) ? 1 : 2;
+          const bExact = stackName && bn === stackName ? 0 : stackName && bn.startsWith(stackName) ? 1 : 2;
+          return aExact !== bExact ? aExact - bExact : an.localeCompare(bn);
+        });
+        for (const child of childDevices) {
+          for (const [eid, entry] of Object.entries(this.hass.entities)) {
+            if (entry.device_id === child.id) {
+              pushId(eid);
+            }
+          }
+        }
+      }
+    }
+
+    // Prefix fallback if connected via `switch.*_stack` without linked child device registry metadata
+    const hasContainerCandidate = candidates.some((ent) => {
+      const low = `${ent.entity_id} ${ent.attributes.friendly_name ?? ''}`.toLowerCase();
+      return (
+        low.includes('cpu') ||
+        low.includes('memory_usage') ||
+        low.includes('utilizzo_della_memoria') ||
+        low.includes('recreate') ||
+        low.includes('kill') ||
+        low.includes('restart') ||
+        low.includes('riavvia') ||
+        low.includes('image_version')
+      );
+    });
+    const isStackEntity =
+      /_stack$/i.test(this._config.entity) ||
+      candidates.some((ent) => {
+        const eid = ent.entity_id.toLowerCase();
+        return eid.endsWith('_containers') || eid.endsWith('_update_stack');
+      });
+    if (!hasContainerCandidate && isStackEntity) {
+      const base = this._config.entity
+        .replace(/^[^.]+\./, '')
+        .replace(/_stack$/i, '')
+        .toLowerCase();
+      const allowedDomains = new Set([
+        'sensor',
+        'binary_sensor',
+        'button',
+        'update',
+        'event',
+        'switch',
+      ]);
+      for (const eid of Object.keys(this.hass.states)) {
+        const dot = eid.indexOf('.');
+        if (dot <= 0) continue;
+        const dom = eid.slice(0, dot);
+        const obj = eid.slice(dot + 1).toLowerCase();
+        if (allowedDomains.has(dom) && obj.startsWith(`${base}_`)) {
+          pushId(eid);
+        }
+      }
+    }
+
+    const pickBetterStatus = (cur: HassEntity | undefined, next: HassEntity): HassEntity => {
+      if (!cur) return next;
+      const curLow = String(cur.state ?? '').toLowerCase();
+      const nextLow = String(next.state ?? '').toLowerCase();
+      if ((curLow === 'unknown' || curLow === 'unavailable') && nextLow !== 'unknown' && nextLow !== 'unavailable') {
+        return next;
+      }
+      return cur;
+    };
+
+    for (const ent of candidates) {
+      const eid = ent.entity_id.toLowerCase();
+      const domain = eid.split('.')[0];
+      const fn = String(ent.attributes.friendly_name ?? '').toLowerCase();
+      const hay = `${eid} ${fn}`;
+
+      if (domain === 'switch') {
+        if (ent.entity_id === this._config.entity) {
+          out.powerSwitch = ent;
+        } else if (
+          !out.powerSwitch ||
+          (out.powerSwitch.entity_id !== this._config.entity &&
+            (hay.includes('container') || hay.includes('contenitore')))
+        ) {
+          out.powerSwitch = ent;
+        }
+      } else if (domain === 'update') {
+        out.update ??= ent;
+        (out.allUpdate ??= []).push(ent);
+      } else if (domain === 'event') {
+        if (hay.includes('docker')) {
+          out.dockerEvent ??= ent;
+        }
+      } else if (domain === 'binary_sensor') {
+        if (
+          hay.includes('out_of_memory') ||
+          hay.includes('out of memory') ||
+          hay.includes('oom')
+        ) {
+          out.oom ??= ent;
+          (out.allOom ??= []).push(ent);
+        }
+      } else if (domain === 'button') {
+        if (hay.includes('recreate') || hay.includes('ricrea')) {
+          out.btnRecreate ??= ent;
+        } else if (hay.includes('kill') || hay.includes('termina')) {
+          out.btnKill ??= ent;
+        } else if (hay.includes('resume') || hay.includes('riprendi')) {
+          out.btnResume ??= ent;
+        } else if (hay.includes('pause') || hay.includes('pausa')) {
+          out.btnPause ??= ent;
+        } else if (hay.includes('restart') || hay.includes('riavvia')) {
+          out.btnRestart ??= ent;
+        }
+      } else if (domain === 'sensor') {
+        const uom = String(ent.attributes.unit_of_measurement ?? '').trim().toLowerCase();
+        if (
+          hay.includes('image_version') ||
+          hay.includes('image version') ||
+          hay.includes('versione')
+        ) {
+          out.imageVersion ??= ent;
+        } else if (hay.includes('image_created') || hay.includes('image created')) {
+          out.imageCreated ??= ent;
+        } else if (
+          (hay.includes('image') || hay.includes('immagine')) &&
+          !hay.includes('version') &&
+          !hay.includes('created') &&
+          !hay.includes('update')
+        ) {
+          out.image ??= ent;
+        } else if (
+          hay.includes('restart_count') ||
+          hay.includes('restart count') ||
+          hay.includes('riavvii')
+        ) {
+          out.restartCount ??= ent;
+          (out.allRestartCount ??= []).push(ent);
+        } else if (hay.includes('started') || hay.includes('avviato')) {
+          out.started ??= ent;
+        } else if (hay.includes('cpu')) {
+          out.cpuPct ??= ent;
+          (out.allCpuPct ??= []).push(ent);
+        } else if (
+          hay.includes('memory_limit') ||
+          hay.includes('memory limit') ||
+          hay.includes('limite_di_memoria') ||
+          hay.includes('limite di memoria')
+        ) {
+          out.memLimit ??= ent;
+          (out.allMemLimit ??= []).push(ent);
+        } else if (
+          hay.includes('memory_percentage') ||
+          hay.includes('percentuale di utilizzo della memoria') ||
+          hay.includes('percentuale_di_utilizzo_della_memoria') ||
+          (uom === '%' && (hay.includes('mem') || hay.includes('ram')))
+        ) {
+          out.memPct ??= ent;
+        } else if (
+          (hay.includes('memory_usage') ||
+            hay.includes('memory usage') ||
+            hay.includes('utilizzo_della_memoria') ||
+            hay.includes('utilizzo della memoria')) &&
+          uom !== '%'
+        ) {
+          out.memUsed ??= ent;
+          (out.allMemUsed ??= []).push(ent);
+        } else if (hay.includes('status') || hay.includes('stato')) {
+          out.status = pickBetterStatus(out.status, ent);
+        }
+      }
+    }
+
+    return out;
+  }
+
+  private get _resolvedPopupType(): Exclude<M3EStatusPopupType, 'auto'> {
+    const cfg = this._config?.popup_type ?? 'auto';
+    if (cfg !== 'auto') return cfg;
+    const id = this._config?.entity ?? '';
+    if (id.startsWith('input_select.') || id.startsWith('select.')) return 'selector';
+    if (id.startsWith('counter.')) return 'counter';
+    if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
+    if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
+    if (id.startsWith('climate.')) return 'climate';
+    if (id.startsWith('media_player.')) return 'media';
+    if (id.startsWith('remote.')) {
+      // If the same device has a media_player (e.g. Android TV / Chromecast), prefer the Media popup
+      const media = this._mediaEntity;
+      if (media && media.entity_id.startsWith('media_player.')) return 'media';
+      return 'remote';
+    }
+    const container = this._discoverContainerDevice();
+    if (
+      container.btnRecreate ||
+      container.btnKill ||
+      container.imageVersion ||
+      container.dockerEvent ||
+      (container.cpuPct && container.memUsed && container.btnRestart)
+    ) {
+      return 'container';
+    }
+    return 'sensor';
+  }
+
+  /**
+   * Resolves all toggleable outlets for the Power Strip popup:
+   * - If `extra_entities` are explicitly configured, uses those (up to 10).
+   * - Otherwise auto-discovers all switch.* / light.* / input_boolean.* entities on the same device_id.
+   */
+  private _getPowerStripEntities(): HassEntity[] {
+    if (!this.hass || !this._config) return [];
+    const results: HassEntity[] = [];
+    const seen = new Set<string>();
+
+    if (Array.isArray(this._config.extra_entities) && this._config.extra_entities.length > 0) {
+      for (const id of this._config.extra_entities.slice(0, 10)) {
+        if (!id || seen.has(id)) continue;
+        const st = this.hass.states[id];
+        if (st) {
+          results.push(st);
+          seen.add(id);
+        }
+      }
+      return results;
+    }
+
+    const primaryId = this._config.entity;
+    const primary = this.hass.states[primaryId];
+    const isToggleDomain = (id: string) =>
+      id.startsWith('switch.') || id.startsWith('light.') || id.startsWith('input_boolean.');
+
+    if (primary && isToggleDomain(primaryId)) {
+      results.push(primary);
+      seen.add(primaryId);
+    }
+
+    const deviceId = this.hass.entities?.[primaryId]?.device_id;
+    if (deviceId && this.hass.entities) {
+      const siblings: HassEntity[] = [];
+      for (const [id, entry] of Object.entries(this.hass.entities)) {
+        if (entry.device_id === deviceId && !seen.has(id) && isToggleDomain(id)) {
+          const st = this.hass.states[id];
+          if (st) {
+            siblings.push(st);
+            seen.add(id);
+          }
+        }
+      }
+      siblings.sort((a, b) =>
+        this._cleanSiblingLabel(a).localeCompare(this._cleanSiblingLabel(b), undefined, {
+          numeric: true,
+        }),
+      );
+      results.push(...siblings);
+    }
+
+    return results;
+  }
+
+  private get _isActive(): boolean {
+    if (this._resolvedPopupType === 'power_strip') {
+      const outlets = this._getPowerStripEntities();
+      if (outlets.length > 0) {
+        return outlets.some((o) => o.state === 'on');
+      }
+    }
+
+    if (this._resolvedPopupType === 'container' && !this._config?.active_state?.trim()) {
+      const container = this._discoverContainerDevice();
+      const stLow = String(container.status?.state ?? '').toLowerCase();
+      if (stLow && stLow !== 'unavailable' && stLow !== 'unknown') {
+        return stLow === 'running';
+      }
+      if (container.powerSwitch) {
+        return container.powerSwitch.state === 'on';
+      }
+    }
+
+    const entity = this._statusEntity;
+    const stateStr = String(entity?.state ?? '').toLowerCase();
+    if (!stateStr || stateStr === 'unavailable' || stateStr === 'unknown') return false;
+
+    if (this._config?.active_state?.trim()) {
+      const allowed = this._config.active_state
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      return allowed.includes(stateStr);
+    }
+
+    // Passive numeric sensors (temperature, humidity, illuminance, etc.) stay neutral per M3Y rules
+    if (entity?.entity_id.startsWith('sensor.') && !Number.isNaN(Number(stateStr))) {
+      return false;
+    }
+
+    return DEFAULT_ACTIVE_STATES.has(stateStr);
+  }
+
+  private get _isUnavailable(): boolean {
+    const s = this._statusEntity?.state;
+    return !s || s === 'unavailable' || s === 'unknown';
+  }
+
+  private get _stateLabel(): string {
+    if (this._resolvedPopupType === 'power_strip') {
+      const outlets = this._getPowerStripEntities();
+      if (outlets.length > 0) {
+        const allOffline = outlets.every(
+          (o) => o.state === 'unavailable' || o.state === 'unknown',
+        );
+        if (allOffline) return 'Offline';
+        const onCount = outlets.filter((o) => o.state === 'on').length;
+        if (onCount > 0) {
+          return this._config?.label_active || `${onCount} on`;
+        }
+        return this._config?.label_inactive || 'Off';
+      }
+    }
+
+    const entity = this._statusEntity;
+    if (!entity) return 'Offline';
+    const raw = entity.state;
+    if (raw === 'unavailable' || raw === 'unknown') return 'Offline';
+
+    const fmt: M3ESubtitleFormat = this._config?.subtitle_format ?? 'auto';
+
+    // Custom subtitle from another entity and/or specific attribute
+    const hasCustomSource = Boolean(
+      this._config?.subtitle_entity?.trim() || this._config?.subtitle_attribute?.trim(),
+    );
+    const vis =
+      this._config?.subtitle_visibility ??
+      (this._config?.subtitle_only_when_active ? 'on' : 'both');
+    const shouldShowCustom =
+      vis === 'both' || (vis === 'on' && this._isActive) || (vis === 'off' && !this._isActive);
+
+    if (hasCustomSource && shouldShowCustom) {
+      const source = this._config?.subtitle_entity?.trim()
+        ? this.hass?.states[this._config.subtitle_entity.trim()]
+        : entity;
+      if (source) {
+        const attrName = this._config?.subtitle_attribute?.trim();
+        let val: unknown;
+        if (attrName) {
+          val = source.attributes[attrName];
+        } else {
+          const s = source.state;
+          if (s !== 'unavailable' && s !== 'unknown') {
+            const unit = source.attributes.unit_of_measurement;
+            val = unit ? `${s}${unit}` : s;
+          }
+        }
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          const formatted = formatDisplayValue(String(val), fmt);
+          const prefix = this._config?.subtitle_prefix ?? '';
+          const suffix = this._config?.subtitle_suffix ?? '';
+          return `${prefix}${formatted}${suffix}`;
+        }
+      }
+    }
+
+    if (this._isActive && this._config?.label_active) return this._config.label_active;
+    if (!this._isActive && this._config?.label_inactive) return this._config.label_inactive;
+
+    const domain = entity.entity_id.split('.')[0];
+    if (domain === 'climate') {
+      const mode = raw.charAt(0).toUpperCase() + raw.slice(1);
+      const t = entity.attributes.temperature;
+      return raw !== 'off' && typeof t === 'number' ? `${mode} ${t}` : mode;
+    }
+
+    if (domain === 'sensor') {
+      if (ISO_TIMESTAMP_RE.test(raw.trim())) {
+        return formatDisplayValue(raw, fmt);
+      }
+      const unit = entity.attributes.unit_of_measurement;
+      const primaryText = unit ? `${raw}${unit}` : raw;
+      const isTemp =
+        entity.attributes.device_class === 'temperature' ||
+        unit === '°C' ||
+        unit === '°F';
+      if (isTemp) {
+        const hum = this._getSiblingSensors().find(
+          (s) => s.attributes.device_class === 'humidity' || s.attributes.unit_of_measurement === '%',
+        );
+        if (hum && hum.state !== 'unavailable' && hum.state !== 'unknown') {
+          return `${primaryText} • ${hum.state}${hum.attributes.unit_of_measurement ?? '%'}`;
+        }
+      }
+      return primaryText;
+    }
+
+    if (domain === 'media_player') {
+      return raw.charAt(0).toUpperCase() + raw.slice(1);
+    }
+
+    if (ISO_TIMESTAMP_RE.test(raw.trim())) {
+      return formatDisplayValue(raw, fmt);
+    }
+
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
+  }
+
+  private _inferMetricKind(entity?: HassEntity): HistoryMetricKind | null {
+    if (!entity || !entity.entity_id.startsWith('sensor.')) return null;
+    const dc = String(entity.attributes.device_class ?? '').toLowerCase();
+    const uom = String(entity.attributes.unit_of_measurement ?? '').trim().toLowerCase();
+    const lowId = entity.entity_id.toLowerCase();
+    const lowName = String(entity.attributes.friendly_name ?? '').toLowerCase();
+
+    if (
+      dc === 'moisture' ||
+      ((lowId.includes('moisture') ||
+        lowName.includes('moisture') ||
+        lowName.includes('umidità terreno')) &&
+        uom === '%')
+    ) {
+      return 'moisture';
+    }
+    if (dc === 'temperature' || uom === '°c' || uom === '°f') {
+      return 'temperature';
+    }
+    if (dc === 'humidity') {
+      return 'humidity';
+    }
+    if (dc === 'illuminance' || uom === 'lx' || uom === 'lux') {
+      return 'illuminance';
+    }
+    return NUMERIC_HISTORY_CLASSES.has(dc) ? (dc as HistoryMetricKind) : null;
+  }
+
+  private _isNumericHistoryEntity(entity?: HassEntity): boolean {
+    return this._inferMetricKind(entity) !== null;
+  }
+
+  private _resolveHistoryEntity(): HassEntity | undefined {
+    if (this._isNumericHistoryEntity(this._entity)) return this._entity;
+    const siblings = this._getSiblingSensors();
+    for (const kind of ['moisture', 'temperature', 'humidity', 'illuminance'] as const) {
+      const found = siblings.find((s) => this._inferMetricKind(s) === kind);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  private _resolveHistoryTarget(): {
+    entityIds: string[];
+    metricKind: HistoryMetricKind;
+    unit: string;
+  } | null {
+    if (!this.hass) return null;
+    const target = this._resolveHistoryEntity();
+    if (!target) return null;
+    const metricKind = this._inferMetricKind(target);
+    if (!metricKind) return null;
+
+    const unit = String(target.attributes.unit_of_measurement ?? '').trim();
+    const rawGroupMembers = target.attributes.entity_id;
+    if (Array.isArray(rawGroupMembers)) {
+      const validMembers = rawGroupMembers.filter(
+        (id): id is string =>
+          typeof id === 'string' && id.startsWith('sensor.') && Boolean(this.hass?.states[id]),
+      );
+      if (validMembers.length >= 2) {
+        const firstUnit = String(
+          this.hass.states[validMembers[0]]?.attributes.unit_of_measurement ?? '',
+        ).trim();
+        return {
+          entityIds: validMembers,
+          metricKind,
+          unit: unit || firstUnit,
+        };
+      }
+    }
+
+    const entityIds = [target.entity_id];
+    for (const extraId of this._config?.extra_entities ?? []) {
+      if (!extraId || entityIds.includes(extraId)) continue;
+      const extraEnt = this.hass.states[extraId];
+      if (this._inferMetricKind(extraEnt) === metricKind) {
+        entityIds.push(extraId);
+      }
+    }
+
+    return { entityIds, metricKind, unit };
+  }
+
+  /* =========================================================================
+     POPUP OPEN / CLOSE (Material You Container Transform / Bottom Sheet)
+     ========================================================================= */
+  public async openPopup(originRect?: DOMRect): Promise<void> {
+    if (this._resolvedPopupType === 'none') return;
+    if (this._popupOpen && this._dialogEl?.open) {
+      let isModal = true;
+      try {
+        isModal = this._dialogEl.matches(':modal');
+      } catch {
+        // ignore
+      }
+      if (isModal) return;
+      this._popupOpen = false;
+    }
+    window.getSelection()?.removeAllRanges();
+    const tileRect = originRect ?? this._tileEl?.getBoundingClientRect();
+    this._clearSheetCloseTimers();
+    this._clearPendingOptionTimers();
+    this._activeSheetClosing = false;
+    this._remoteSheetClosing = false;
+    this._activeSheet = null;
+    this._remoteSelectorSheet = null;
+    this._clearContainerTimers();
+    if (this._resolvedPopupType === 'input_datetime') {
+      this._syncDatetimeFromEntity();
+    }
+    this._popupOpen = true;
+    await this.updateComplete;
+
+    const dialog = this._dialogEl;
+    const surface = this._dialogSurfaceEl;
+    if (!dialog) {
+      this._popupOpen = false;
+      return;
+    }
+    openModalDialog(dialog, surface, {
+      originRect: tileRect,
+      onRequestClose: () => this.closePopup(),
+      onForceReset: () => {
+        this._clearSheetCloseTimers();
+        this._clearPendingOptionTimers();
+        this._activeSheetClosing = false;
+        this._remoteSheetClosing = false;
+        this._popupOpen = false;
+        this._activeSheet = null;
+        this._remoteSelectorSheet = null;
+        this._clearContainerTimers();
+      },
+    });
+  }
+
+  public closePopup(): void {
+    this._clearSheetCloseTimers();
+    this._clearPendingOptionTimers();
+    this._activeSheetClosing = false;
+    this._remoteSheetClosing = false;
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._popupOpen = false;
+      this._activeSheet = null;
+      this._remoteSelectorSheet = null;
+      this._clearContainerTimers();
+    });
+  }
+
+  private _handleHoldAction(): void {
+    if (!this._config) return;
+    const action = this._config.hold_action ?? 'popup';
+    if (action === 'none') return;
+    window.getSelection()?.removeAllRanges();
+    if (action === 'navigate') {
+      executeNavigationTarget(this, this.hass, this._config.navigation_path);
+      return;
+    }
+    if (action === 'more-info') {
+      this._openMoreInfo(this._config.entity);
+      return;
+    }
+    this.openPopup();
+  }
+
+  private _onTilePointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    this._pressed = true;
+    this._longPressTriggered = false;
+    this._clearLongPress();
+    this._longPressTimer = window.setTimeout(() => {
+      this._longPressTriggered = true;
+      this._pressed = false;
+      this._handleHoldAction();
+    }, 420);
+  };
+
+  private _onTilePointerUp = (): void => {
+    this._clearLongPress();
+    this._pressed = false;
+  };
+
+  private _onTilePointerCancel = (): void => {
+    this._clearLongPress();
+    this._pressed = false;
+  };
+
+  private _onTileClick = (): void => {
+    if (this._longPressTriggered) {
+      this._longPressTriggered = false;
+      return;
+    }
+    const action = this._config?.tap_action ?? 'popup';
+    if (action === 'none') return;
+    if (action === 'navigate') {
+      executeNavigationTarget(this, this.hass, this._config?.navigation_path);
+      return;
+    }
+    if (action === 'more-info' && this._config) {
+      this._openMoreInfo(this._config.entity);
+      return;
+    }
+    if (action === 'toggle' && this.hass && this._config) {
+      const domain = this._config.entity.split('.')[0];
+      this.hass.callService(domain, 'toggle', { entity_id: this._config.entity });
+      return;
+    }
+    this.openPopup();
+  };
+
+  /* =========================================================================
+     CLIMATE DIAL INTERACTION (Arc Drag with Morphing Radial Thumb)
+     ========================================================================= */
+  private get _climateMin(): number {
+    return Number(this._entity?.attributes.min_temp ?? 7);
+  }
+
+  private get _climateMax(): number {
+    return Number(this._entity?.attributes.max_temp ?? 30);
+  }
+
+  private get _climateTarget(): number {
+    if (this._dialDragging && this._dialTemp !== null) return this._dialTemp;
+    return Number(this._entity?.attributes.temperature ?? 20);
+  }
+
+  private get _climateCurrent(): number | null {
+    const cur = this._entity?.attributes.current_temperature;
+    if (typeof cur === 'number') return cur;
+    const sec = this._secondaryEntity?.state;
+    if (sec && !Number.isNaN(Number(sec))) return Number(sec);
+    return null;
+  }
+
+  private _tempToDeg(temp: number): number {
+    const ratio = Math.max(
+      0,
+      Math.min(1, (temp - this._climateMin) / (this._climateMax - this._climateMin)),
+    );
+    return DIAL_START_DEG + ratio * DIAL_SWEEP_DEG;
+  }
+
+  private _pointerToTemp(e: PointerEvent, svg: Element): number {
+    const rect = svg.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let angle = (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+    if (angle < 0) angle += 360;
+
+    // Normalize relative to DIAL_START_DEG (135 deg)
+    let rel = (angle - DIAL_START_DEG + 360) % 360;
+    if (rel > DIAL_SWEEP_DEG) {
+      // Snap to nearest end in the dead bottom zone
+      rel = rel > DIAL_SWEEP_DEG + (360 - DIAL_SWEEP_DEG) / 2 ? 0 : DIAL_SWEEP_DEG;
+    }
+
+    const ratio = rel / DIAL_SWEEP_DEG;
+    const rawTemp = this._climateMin + ratio * (this._climateMax - this._climateMin);
+    return Math.round(rawTemp * 2) / 2; // 0.5° steps
+  }
+
+  private _setClimateTemp(temp: number): void {
+    if (!this.hass || !this._config) return;
+    const clamped = Math.max(this._climateMin, Math.min(this._climateMax, Math.round(temp * 2) / 2));
+    this.hass.callService('climate', 'set_temperature', {
+      entity_id: this._config.entity,
+      temperature: clamped,
+    });
+  }
+
+  private _clearSheetCloseTimers(): void {
+    if (this._activeSheetCloseTimer !== null) {
+      window.clearTimeout(this._activeSheetCloseTimer);
+      this._activeSheetCloseTimer = null;
+    }
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+      this._remoteSheetCloseTimer = null;
+    }
+    clearSubSheet(this._activeSheetToken);
+    this._activeSheetToken = null;
+    clearSubSheet(this._remoteSheetToken);
+    this._remoteSheetToken = null;
+  }
+
+  private _openActiveSheet(kind: Exclude<ClimateSheetKind, null>): void {
+    if (this._activeSheetCloseTimer !== null) {
+      window.clearTimeout(this._activeSheetCloseTimer);
+      this._activeSheetCloseTimer = null;
+    }
+    this._activeSheetClosing = false;
+    if (!this._activeSheet) {
+      clearSubSheet(this._activeSheetToken);
+      this._activeSheetToken = pushSubSheet(() => this._closeActiveSheet(true));
+    }
+    this._activeSheet = kind;
+  }
+
+  private _closeActiveSheet(fromBack = false): void {
+    if (!this._activeSheet || this._activeSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._activeSheetToken);
+    }
+    this._activeSheetToken = null;
+    this._activeSheetClosing = true;
+    if (this._activeSheetCloseTimer !== null) {
+      window.clearTimeout(this._activeSheetCloseTimer);
+    }
+    this._activeSheetCloseTimer = window.setTimeout(() => {
+      this._activeSheetCloseTimer = null;
+      this._activeSheetClosing = false;
+      this._activeSheet = null;
+      this._clearPendingClimateOpt();
+    }, 320);
+  }
+
+  private _clearPendingClimateOpt(): void {
+    if (this._pendingClimateTimer !== null) {
+      window.clearTimeout(this._pendingClimateTimer);
+      this._pendingClimateTimer = null;
+    }
+    this._pendingClimateOpt = null;
+  }
+
+  private _clearPendingOptionTimers(): void {
+    this._clearPendingClimateOpt();
+    if (this._pendingSelectorTimer !== null) {
+      window.clearTimeout(this._pendingSelectorTimer);
+      this._pendingSelectorTimer = null;
+    }
+    this._pendingSelectorOpt = null;
+  }
+
+  private _startPendingClimateOpt(val: string, current: string): boolean {
+    if (val.toLowerCase() === current.toLowerCase()) {
+      this._closeActiveSheet();
+      return false;
+    }
+    this._clearPendingClimateOpt();
+    this._pendingClimateOpt = val;
+    this._pendingClimateTimer = window.setTimeout(() => {
+      this._pendingClimateTimer = null;
+      this._pendingClimateOpt = null;
+    }, 6000);
+    return true;
+  }
+
+  private _openRemoteSelectorSheet(req: RemoteSelectorRequest): void {
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+      this._remoteSheetCloseTimer = null;
+    }
+    this._remoteSheetClosing = false;
+    if (!this._remoteSelectorSheet) {
+      clearSubSheet(this._remoteSheetToken);
+      this._remoteSheetToken = pushSubSheet(() => this._closeRemoteSelectorSheet(true));
+    }
+    this._remoteSelectorSheet = req;
+  }
+
+  private _closeRemoteSelectorSheet(fromBack = false): void {
+    if (!this._remoteSelectorSheet || this._remoteSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._remoteSheetToken);
+    }
+    this._remoteSheetToken = null;
+    this._remoteSheetClosing = true;
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+    }
+    this._remoteSheetCloseTimer = window.setTimeout(() => {
+      this._remoteSheetCloseTimer = null;
+      this._remoteSheetClosing = false;
+      this._remoteSelectorSheet = null;
+    }, 320);
+  }
+
+  private _setClimateMode(mode: string): void {
+    if (!this.hass || !this._config) return;
+    const current = String(this._entity?.state ?? '');
+    if (!this._startPendingClimateOpt(mode, current)) return;
+    this.hass.callService('climate', 'set_hvac_mode', {
+      entity_id: this._config.entity,
+      hvac_mode: mode,
+    });
+  }
+
+  private _setClimatePreset(preset: string): void {
+    if (!this.hass || !this._config) return;
+    const current = String(this._entity?.attributes.preset_mode ?? '');
+    if (!this._startPendingClimateOpt(preset, current)) return;
+    this.hass.callService('climate', 'set_preset_mode', {
+      entity_id: this._config.entity,
+      preset_mode: preset,
+    });
+  }
+
+  private _setClimateFan(fan: string): void {
+    if (!this.hass || !this._config) return;
+    const current = String(this._entity?.attributes.fan_mode ?? '');
+    if (!this._startPendingClimateOpt(fan, current)) return;
+    this.hass.callService('climate', 'set_fan_mode', {
+      entity_id: this._config.entity,
+      fan_mode: fan,
+    });
+  }
+
+  private _setClimateSwing(swing: string): void {
+    if (!this.hass || !this._config) return;
+    const current = String(this._entity?.attributes.swing_mode ?? '');
+    if (!this._startPendingClimateOpt(swing, current)) return;
+    this.hass.callService('climate', 'set_swing_mode', {
+      entity_id: this._config.entity,
+      swing_mode: swing,
+    });
+  }
+
+  private _onDialPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._dialDragging = true;
+    const next = this._pointerToTemp(e, el);
+    this._dialTemp = next;
+  };
+
+  private _onDialPointerMove = (e: PointerEvent): void => {
+    if (!this._dialDragging) return;
+    const next = this._pointerToTemp(e, e.currentTarget as HTMLElement);
+    if (next !== this._dialTemp) {
+      this._dialTemp = next;
+    }
+  };
+
+  private _onDialPointerUp = (e: PointerEvent): void => {
+    if (!this._dialDragging) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    if (this._dialTemp !== null) {
+      this._setClimateTemp(this._dialTemp);
+    }
+    this._dialDragging = false;
+    this._dialTemp = null;
+  };
+
+  /* =========================================================================
+     MEDIA VOLUME PILL INTERACTION
+     ========================================================================= */
+  private get _mediaVolumePct(): number {
+    if (this._volPct !== null) return this._volPct;
+    const v = this._mediaEntity?.attributes.volume_level;
+    return typeof v === 'number' ? Math.round(v * 100) : 0;
+  }
+
+  private _onVolPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    if (this._volPendingTimer !== null) {
+      window.clearTimeout(this._volPendingTimer);
+      this._volPendingTimer = null;
+    }
+    this._volDragging = true;
+    this._updateVolFromPointer(e.clientX, el, false);
+  };
+
+  private _onVolPointerMove = (e: PointerEvent): void => {
+    if (!this._volDragging) return;
+    this._updateVolFromPointer(e.clientX, e.currentTarget as HTMLElement, false);
+  };
+
+  private _onVolPointerUp = (e: PointerEvent): void => {
+    if (!this._volDragging) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    this._updateVolFromPointer(e.clientX, el, true);
+    this._volDragging = false;
+    // Keep optimistic percentage briefly until HA pushes updated volume_level
+    this._volPendingTimer = window.setTimeout(() => {
+      this._volPct = null;
+      this._volPendingTimer = null;
+    }, 900);
+  };
+
+  private _updateVolFromPointer(clientX: number, el: HTMLElement, commit: boolean): void {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.round(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * 100);
+    this._volPct = pct;
+    const media = this._mediaEntity;
+    if (commit && this.hass && media) {
+      this.hass.callService('media_player', 'volume_set', {
+        entity_id: media.entity_id,
+        volume_level: Number((pct / 100).toFixed(2)),
+      });
+    }
+  }
+
+  private _callMediaService(service: string, extra: Record<string, unknown> = {}): void {
+    const media = this._mediaEntity;
+    if (!this.hass || !media) return;
+    this.hass.callService('media_player', service, {
+      entity_id: media.entity_id,
+      ...extra,
+    });
+  }
+
+  private _openMoreInfo(entityId: string, view?: 'info' | 'history' | 'settings'): void {
+    this.closePopup();
+    this.dispatchEvent(
+      new CustomEvent('hass-more-info', {
+        bubbles: true,
+        composed: true,
+        detail: view ? { entityId, view } : { entityId },
+      }),
+    );
+  }
+
+  /* =========================================================================
+     ICONS (Native <ha-icon> in HA + clean SVG fallbacks in standalone preview)
+     ========================================================================= */
+  private _renderEntityIcon(iconName?: string) {
+    if (iconName && typeof customElements !== 'undefined' && customElements.get('ha-icon')) {
+      return html`<ha-icon .icon=${iconName}></ha-icon>`;
+    }
+    const targetEnt = this._statusEntity ?? this._entity;
+    if (this._config?.use_entity_icon && targetEnt && typeof customElements !== 'undefined') {
+      if (customElements.get('ha-state-icon')) {
+        return html`<ha-state-icon .hass=${this.hass} .stateObj=${targetEnt}></ha-state-icon>`;
+      }
+      const attrIcon = targetEnt.attributes.icon;
+      if (attrIcon && customElements.get('ha-icon')) {
+        return html`<ha-icon .icon=${attrIcon}></ha-icon>`;
+      }
+    }
+    return renderM3EntityIcon(targetEnt, this._isActive, this._resolvedPopupType);
+  }
+
+  /* =========================================================================
+     POPUP VARIANT RENDERERS (Hero Top + Modular Trait Stack Bottom)
+     ========================================================================= */
+  private _cleanSiblingLabel(sec: HassEntity): string {
+    const dc = String(sec.attributes.device_class ?? '');
+    const rawName = (sec.attributes.friendly_name || '').trim();
+    if (!rawName) {
+      return dc ? dc.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Sensor';
+    }
+
+    const stripPrefix = (text: string, prefix: string): string | null => {
+      const p = prefix.trim();
+      if (!p || text.length <= p.length) return null;
+      if (text.toLowerCase().startsWith(p.toLowerCase())) {
+        const rest = text.slice(p.length).replace(/^[\s\-–—:]+/, '').trim();
+        if (rest) return rest.charAt(0).toUpperCase() + rest.slice(1);
+      }
+      return null;
+    };
+
+    // 1. Try exact HA Device Registry name (name_by_user or name)
+    const deviceId = this.hass?.entities?.[sec.entity_id]?.device_id;
+    const dev = deviceId ? this.hass?.devices?.[deviceId] : undefined;
+    for (const candidate of [
+      dev?.name_by_user,
+      dev?.name,
+      typeof this._config?.name === 'string' ? this._config.name : undefined,
+      this._entity?.attributes.friendly_name,
+    ]) {
+      if (candidate) {
+        const cleaned = stripPrefix(rawName, candidate);
+        if (cleaned) return cleaned;
+      }
+    }
+
+    // 2. Fallback: strip longest common word prefix with primary entity friendly_name
+    const primaryName = (this._entity?.attributes.friendly_name || '').trim();
+    if (primaryName) {
+      const aWords = primaryName.split(/\s+/);
+      const bWords = rawName.split(/\s+/);
+      let i = 0;
+      while (
+        i < aWords.length &&
+        i < bWords.length - 1 &&
+        aWords[i].toLowerCase() === bWords[i].toLowerCase()
+      ) {
+        i++;
+      }
+      if (i > 0) {
+        const rest = bWords.slice(i).join(' ').replace(/^[\s\-–—:]+/, '').trim();
+        if (rest) return rest.charAt(0).toUpperCase() + rest.slice(1);
+      }
+    }
+
+    return rawName;
+  }
+
+  private _renderSiblingIcon(sec: HassEntity) {
+    if (typeof customElements !== 'undefined' && customElements.get('ha-state-icon')) {
+      return html`<ha-state-icon class="mini-ha-icon" .hass=${this.hass} .stateObj=${sec}></ha-state-icon>`;
+    }
+    const dc = String(sec.attributes.device_class ?? '');
+    if (dc === 'humidity') {
+      return html`<svg viewBox="0 0 24 24" class="mini-svg"><path fill="currentColor" d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0L12 2.69Z"/></svg>`;
+    }
+    if (dc === 'illuminance') {
+      return html`<svg viewBox="0 0 24 24" class="mini-svg"><path fill="currentColor" d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm-1-5h2v3h-2V2Zm0 17h2v3h-2v-3ZM2 11h3v2H2v-2Zm17 0h3v2h-3v-2ZM4.93 6.34l1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12Zm10.61 10.61 1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12ZM17.66 4.93l1.41 1.41-2.12 2.12-1.41-1.41 2.12-2.12ZM6.34 19.07l-1.41-1.41 2.12-2.12 1.41 1.41-2.12 2.12Z"/></svg>`;
+    }
+    if (dc === 'battery') {
+      return html`<svg viewBox="0 0 24 24" class="mini-svg"><path fill="currentColor" d="M15.67 4H14V2h-4v2H8.33A1.33 1.33 0 0 0 7 5.33v15.33A1.34 1.34 0 0 0 8.33 22h7.33A1.34 1.34 0 0 0 17 20.67V5.33A1.33 1.33 0 0 0 15.67 4Z"/></svg>`;
+    }
+    return html`<svg viewBox="0 0 24 24" class="mini-svg"><path fill="currentColor" d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0Zm-3-9a1 1 0 0 1 1 1v4h-2V5a1 1 0 0 1 1-1Z"/></svg>`;
+  }
+
+  private _syncDatetimeFromEntity(): void {
+    const entity = this._entity;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    let h = now.getHours();
+    let m = now.getMinutes();
+    let dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    if (entity) {
+      const attrs = entity.attributes;
+      if (typeof attrs.hour === 'number' && Number.isFinite(attrs.hour)) {
+        h = attrs.hour;
+      }
+      if (typeof attrs.minute === 'number' && Number.isFinite(attrs.minute)) {
+        m = attrs.minute;
+      }
+      if (
+        typeof attrs.year === 'number' &&
+        typeof attrs.month === 'number' &&
+        typeof attrs.day === 'number'
+      ) {
+        dateStr = `${attrs.year}-${pad(attrs.month)}-${pad(attrs.day)}`;
+      }
+
+      const raw = String(entity.state ?? '').trim();
+      const timeMatch = raw.match(/(\d{1,2}):(\d{2})/);
+      if (timeMatch && typeof attrs.hour !== 'number') {
+        h = Math.min(23, Math.max(0, Number(timeMatch[1])));
+        m = Math.min(59, Math.max(0, Number(timeMatch[2])));
+      }
+      const dateMatch = raw.match(/(\d{4}-\d{2}-\d{2})/);
+      if (dateMatch && typeof attrs.year !== 'number') {
+        dateStr = dateMatch[1];
+      }
+    }
+
+    this._dtHour = ((Math.floor(h) % 24) + 24) % 24;
+    this._dtMinute = ((Math.floor(m) % 60) + 60) % 60;
+    this._dtDate = dateStr;
+    this._dtMode = 'h';
+    this._dtSaving = false;
+  }
+
+  private async _saveInputDatetime(): Promise<void> {
+    const entity = this._entity;
+    if (!this.hass || !entity || this._dtSaving) return;
+    const domain = entity.entity_id.split('.')[0];
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timeVal = `${pad(this._dtHour)}:${pad(this._dtMinute)}:00`;
+    const hasTime = domain === 'time' || entity.attributes.has_time !== false;
+    const hasDate = domain === 'input_datetime' && entity.attributes.has_date === true;
+
+    this._dtSaving = true;
+    try {
+      navigator.vibrate?.(6);
+      if (domain === 'time') {
+        await this.hass.callService('time', 'set_value', {
+          entity_id: entity.entity_id,
+          time: timeVal,
+        });
+      } else {
+        const data: Record<string, unknown> = { entity_id: entity.entity_id };
+        if (hasDate && this._dtDate) data.date = this._dtDate;
+        if (hasTime) data.time = timeVal;
+        await this.hass.callService('input_datetime', 'set_datetime', data);
+      }
+      this.closePopup();
+    } finally {
+      this._dtSaving = false;
+    }
+  }
+
+  private _renderInputDatetimePopup() {
+    const entity = this._entity;
+    const domain = entity?.entity_id.split('.')[0] ?? 'input_datetime';
+    const hasTime = domain === 'time' || entity?.attributes.has_time !== false;
+    const hasDate = domain === 'input_datetime' && entity?.attributes.has_date === true;
+    const isIt = (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+
+    return html`
+      <div class="dt-popup-body">
+        ${hasDate
+          ? html`
+              <label class="dt-date-group">
+                <span class="dt-date-label">${isIt ? 'Data' : 'Date'}</span>
+                <input
+                  type="date"
+                  class="dt-date-input"
+                  .value=${this._dtDate}
+                  @input=${(e: Event) => {
+                    this._dtDate = (e.target as HTMLInputElement).value;
+                  }}
+                />
+              </label>
+            `
+          : nothing}
+        ${hasTime
+          ? html`
+              <m3e-clock-picker
+                .hour=${this._dtHour}
+                .minute=${this._dtMinute}
+                .mode=${this._dtMode}
+                @time-changed=${(e: CustomEvent<ClockPickerChangeDetail>) => {
+                  this._dtHour = e.detail.hour;
+                  this._dtMinute = e.detail.minute;
+                }}
+                @mode-changed=${(e: CustomEvent<{ mode: ClockDialMode }>) => {
+                  this._dtMode = e.detail.mode;
+                }}
+              ></m3e-clock-picker>
+            `
+          : nothing}
+
+        <button
+          type="button"
+          class="dt-save-btn"
+          ?disabled=${this._dtSaving}
+          @click=${() => void this._saveInputDatetime()}
+        >
+          <svg viewBox="0 0 24 24" class="dt-save-icon" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+            />
+          </svg>
+          <span>${isIt ? 'Salva' : 'Save'}</span>
+        </button>
+      </div>
+    `;
+  }
+
+  private _renderHistoryChart() {
+    if (!this._popupOpen) return nothing;
+    const entity = this._entity;
+    const isBinaryLike = Boolean(
+      entity &&
+        (entity.entity_id.startsWith('binary_sensor.') ||
+          entity.entity_id.startsWith('lock.') ||
+          entity.entity_id.startsWith('cover.')),
+    );
+
+    if (!isBinaryLike) {
+      const resolved = this._resolveHistoryTarget();
+      if (resolved) {
+        return html`
+          <m3e-history-chart
+            .hass=${this.hass}
+            .entityIds=${resolved.entityIds}
+            .metricKind=${resolved.metricKind}
+            .unit=${resolved.unit}
+          ></m3e-history-chart>
+        `;
+      }
+    }
+
+    if (!entity) return nothing;
+
+    const parsedActiveStates = this._config?.active_state
+      ? this._config.active_state
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+
+    return html`
+      <div class="timeline-popup-wrap">
+        <m3e-timeline-track
+          .hass=${this.hass}
+          .entityId=${entity.entity_id}
+          .hoursToShow=${Number(this._config?.timeline_hours) || 24}
+          .trackHeight=${Number(this._config?.timeline_track_height) || 14}
+          .showTimeAxis=${this._config?.timeline_show_time_axis !== false}
+          .navigable=${true}
+          .activeStates=${parsedActiveStates && parsedActiveStates.length > 0
+            ? parsedActiveStates
+            : undefined}
+        ></m3e-timeline-track>
+      </div>
+    `;
+  }
+
+  private get _toggleablePowerEntity(): HassEntity | undefined {
+    const candidates = [this._entity, this._statusEntity].filter(Boolean) as HassEntity[];
+    for (const ent of candidates) {
+      const domain = ent.entity_id.split('.')[0];
+      if (domain === 'light' || domain === 'switch' || domain === 'input_boolean') {
+        return ent;
+      }
+    }
+    return undefined;
+  }
+
+  private get _defaultRingStateLabel(): string {
+    const entity = this._entity ?? this._statusEntity;
+    if (!entity) return 'Offline';
+    const raw = String(entity.state ?? '').trim();
+    const low = raw.toLowerCase();
+    if (!raw || low === 'unavailable' || low === 'unknown') return 'Offline';
+
+    const domain = entity.entity_id.split('.')[0];
+    const dc = String(entity.attributes.device_class ?? '').toLowerCase();
+
+    if (domain === 'sensor') {
+      if (ISO_TIMESTAMP_RE.test(raw)) {
+        return formatDisplayValue(raw, 'auto');
+      }
+      const unit = entity.attributes.unit_of_measurement;
+      return unit ? `${raw}${unit}` : raw;
+    }
+
+    if (domain === 'binary_sensor') {
+      const isOn = low === 'on';
+      if (dc === 'door' || dc === 'window' || dc === 'opening' || dc === 'garage_door') {
+        return isOn ? 'Open' : 'Closed';
+      }
+      if (dc === 'motion' || dc === 'occupancy' || dc === 'presence') {
+        return isOn ? 'Detected' : 'Clear';
+      }
+      if (dc === 'lock') {
+        return isOn ? 'Unlocked' : 'Locked';
+      }
+      if (dc === 'connectivity' || dc === 'plug') {
+        return isOn ? 'Connected' : 'Disconnected';
+      }
+      if (dc === 'moisture' || dc === 'smoke' || dc === 'gas') {
+        return isOn ? 'Detected' : 'Clear';
+      }
+      return isOn ? 'On' : 'Off';
+    }
+
+    if (low === 'home') return 'Home';
+    if (low === 'not_home') return 'Away';
+    if (low === 'on') return 'On';
+    if (low === 'off') return 'Off';
+    return raw.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  }
+
+  private _togglePowerEntity(ent: HassEntity): void {
+    if (!this.hass) return;
+    const domain = ent.entity_id.split('.')[0];
+    const isOn = ent.state === 'on';
+    this._pending.start(`entity:${ent.entity_id}`, String(ent.state ?? ''));
+    this.hass.callService(domain, isOn ? 'turn_off' : 'turn_on', {
+      entity_id: ent.entity_id,
+    });
+  }
+
+  private _openEntityMoreInfo(entityId: string): void {
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._popupOpen = false;
+      this._activeSheet = null;
+      this._remoteSelectorSheet = null;
+    });
+    this.dispatchEvent(
+      new CustomEvent('hass-more-info', {
+        detail: { entityId },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _callCounterService(service: 'increment' | 'decrement' | 'reset'): void {
+    if (!this.hass || !this._config) return;
+    this._pendingNumAnimDir =
+      service === 'increment' ? 'up' : service === 'decrement' ? 'down' : 'reset';
+    this._pending.start(`counter:${service}`, String(this._entity?.state ?? ''));
+    void this.hass.callService('counter', service, {
+      entity_id: this._config.entity,
+    });
+  }
+
+  private _renderCounterPopup() {
+    const ent = this._entity;
+    const isIt = String(this.hass?.language ?? '').toLowerCase().startsWith('it');
+    const rawVal = Number(ent?.state ?? 0);
+    const valText = Number.isFinite(rawVal) ? String(rawVal) : String(ent?.state ?? '0');
+    const step = Number(ent?.attributes.step ?? 1);
+    const min = ent?.attributes.minimum as number | undefined;
+    const max = ent?.attributes.maximum as number | undefined;
+    const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
+    const atMin = typeof min === 'number' && Number.isFinite(rawVal) && rawVal <= min;
+    const atMax = typeof max === 'number' && Number.isFinite(rawVal) && rawVal >= max;
+
+    const rangeParts: string[] = [];
+    if (typeof min === 'number') rangeParts.push(`Min ${min}`);
+    if (typeof max === 'number') rangeParts.push(`Max ${max}`);
+    if (Number.isFinite(step) && step !== 1) rangeParts.push(`${isIt ? 'Passo' : 'Step'} ${step}`);
+
+    return html`
+      <div class="counter-popup-body">
+        <div class="counter-hero">
+          <div class="counter-hero-value">
+            ${isUnavailable ? '—' : valText}
+          </div>
+          ${rangeParts.length > 0
+            ? html`<div class="counter-hero-meta">${rangeParts.join(' · ')}</div>`
+            : nothing}
+        </div>
+
+        <div class="counter-btn-group" role="group" aria-label=${isIt ? 'Controlli contatore' : 'Counter controls'}>
+          <button
+            type="button"
+            class="counter-seg-btn is-secondary"
+            ?disabled=${isUnavailable || atMin}
+            @click=${() => this._callCounterService('decrement')}
+          >
+            ${this._pending.isPending('counter:decrement')
+              ? html`<m3e-loading-indicator size="18"></m3e-loading-indicator>`
+              : html`
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M19 13H5v-2h14v2Z" />
+                  </svg>
+                `}
+            <span>${isIt ? 'Decrementa' : 'Decrement'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="counter-seg-btn is-neutral"
+            ?disabled=${isUnavailable}
+            @click=${() => this._callCounterService('reset')}
+          >
+            ${this._pending.isPending('counter:reset')
+              ? html`<m3e-loading-indicator size="18"></m3e-loading-indicator>`
+              : html`
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="currentColor"
+                      d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z"
+                    />
+                  </svg>
+                `}
+            <span>${isIt ? 'Azzera' : 'Reset'}</span>
+          </button>
+
+          <button
+            type="button"
+            class="counter-seg-btn is-primary"
+            ?disabled=${isUnavailable || atMax}
+            @click=${() => this._callCounterService('increment')}
+          >
+            ${this._pending.isPending('counter:increment')
+              ? html`<m3e-loading-indicator size="18"></m3e-loading-indicator>`
+              : html`
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z" />
+                  </svg>
+                `}
+            <span>${isIt ? 'Incrementa' : 'Increment'}</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  private _snapInputNumber(raw: number, min: number, max: number, step: number): number {
+    const clamped = Math.max(min, Math.min(max, raw));
+    if (!Number.isFinite(step) || step <= 0) return clamped;
+    const steps = Math.round((clamped - min) / step);
+    const snapped = min + steps * step;
+    const decimals = (String(step).split('.')[1] ?? '').length;
+    return Number(Math.max(min, Math.min(max, snapped)).toFixed(decimals));
+  }
+
+  private _commitInputNumber(val: number, immediate = false): void {
+    if (!this.hass || !this._config) return;
+    const domain = this._config.entity.startsWith('number.') ? 'number' : 'input_number';
+    const send = () => {
+      if (!this.hass || !this._config) return;
+      void this.hass.callService(domain, 'set_value', {
+        entity_id: this._config.entity,
+        value: val,
+      });
+    };
+    if (immediate) {
+      if (this._numThrottleTimer !== null) {
+        window.clearTimeout(this._numThrottleTimer);
+        this._numThrottleTimer = null;
+      }
+      send();
+      return;
+    }
+    if (this._numThrottleTimer === null) {
+      this._numThrottleTimer = window.setTimeout(() => {
+        this._numThrottleTimer = null;
+        if (this._numVal !== null) {
+          this._commitInputNumber(this._numVal, true);
+        }
+      }, 100);
+    }
+  }
+
+  private _updateInputNumberFromPointer(
+    ev: PointerEvent,
+    track: HTMLElement,
+    min: number,
+    max: number,
+    step: number,
+  ): number {
+    const rect = track.getBoundingClientRect();
+    const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)) : 0;
+    const next = this._snapInputNumber(min + ratio * (max - min), min, max, step);
+    this._numVal = next;
+    return next;
+  }
+
+  private _renderInputNumberPopup() {
+    const ent = this._entity;
+    const min = Number(ent?.attributes.min ?? 0);
+    const max = Number(ent?.attributes.max ?? 100);
+    const step = Number(ent?.attributes.step ?? 1);
+    const unit = String(ent?.attributes.unit_of_measurement ?? '').trim();
+    const isUnavailable = !ent || ent.state === 'unavailable' || ent.state === 'unknown';
+
+    const entityVal = Number(ent?.state ?? min);
+    const currentVal =
+      this._numDragging && this._numVal !== null
+        ? this._numVal
+        : Number.isFinite(entityVal)
+          ? entityVal
+          : min;
+    const span = max > min ? max - min : 1;
+    const pct = Math.max(0, Math.min(100, ((currentVal - min) / span) * 100));
+
+    return html`
+      <div class="num-popup-body">
+        <div class="num-hero">
+          <div class="num-hero-value">
+            ${isUnavailable ? '—' : currentVal}${unit && !isUnavailable
+              ? html`<span class="num-hero-unit">${unit}</span>`
+              : nothing}
+          </div>
+          ${step !== 1
+            ? html`<div class="num-hero-range">step ${step}</div>`
+            : nothing}
+        </div>
+
+        <div
+          class="m3e-num-slider ${this._numDragging ? 'is-dragging' : ''} ${isUnavailable ? 'is-disabled' : ''}"
+          role="slider"
+          tabindex=${isUnavailable ? -1 : 0}
+          aria-valuemin=${min}
+          aria-valuemax=${max}
+          aria-valuenow=${currentVal}
+          @pointerdown=${(e: PointerEvent) => {
+            if (isUnavailable || e.button !== 0) return;
+            const target = e.currentTarget as HTMLElement;
+            target.setPointerCapture(e.pointerId);
+            this._numDragging = true;
+            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
+            this._commitInputNumber(next, false);
+          }}
+          @pointermove=${(e: PointerEvent) => {
+            if (!this._numDragging) return;
+            const target = e.currentTarget as HTMLElement;
+            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
+            this._commitInputNumber(next, false);
+          }}
+          @pointerup=${(e: PointerEvent) => {
+            if (!this._numDragging) return;
+            const target = e.currentTarget as HTMLElement;
+            try {
+              target.releasePointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
+            this._numDragging = false;
+            this._numVal = null;
+            this._commitInputNumber(next, true);
+          }}
+          @pointercancel=${() => {
+            this._numDragging = false;
+            this._numVal = null;
+          }}
+          @keydown=${(e: KeyboardEvent) => {
+            if (isUnavailable) return;
+            let next: number | null = null;
+            if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = currentVal + step;
+            else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = currentVal - step;
+            else if (e.key === 'Home') next = min;
+            else if (e.key === 'End') next = max;
+            if (next !== null) {
+              e.preventDefault();
+              this._commitInputNumber(this._snapInputNumber(next, min, max, step), true);
+            }
+          }}
+        >
+          <div class="m3e-num-track-active" style="width: ${pct.toFixed(2)}%;"></div>
+          <div class="m3e-num-handle" aria-hidden="true"></div>
+          <div class="m3e-num-track-inactive">
+            <span class="m3e-num-stop" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <div class="num-bounds">
+          <span>${min}${unit}</span>
+          <span>${max}${unit}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  private _renderSensorPopup(icon?: string) {
+    const siblings = this._getSiblingSensors();
+    const hideRing = Boolean(this._toggleablePowerEntity);
+
+    return html`
+      ${hideRing
+        ? nothing
+        : html`
+            <div class="sensor-hero">
+              <div class="sensor-ring ${this._isActive ? 'is-active' : ''}">
+                <span class="sensor-ring-icon">${this._renderEntityIcon(icon)}</span>
+                <span class="sensor-ring-state">${this._defaultRingStateLabel}</span>
+                <span class="sensor-ring-sub">
+                  ${this._entity?.attributes.device_class
+                    ? String(this._entity.attributes.device_class).replace(/^./, (c) =>
+                        c.toUpperCase(),
+                      )
+                    : 'Status'}
+                </span>
+              </div>
+            </div>
+          `}
+
+      ${siblings.length > 0
+        ? html`
+            <div class="modular-stack">
+              ${siblings.map((sec) => {
+                const label = this._cleanSiblingLabel(sec);
+                const rawSt = String(sec.state ?? '');
+                const val =
+                  rawSt === 'unavailable' || rawSt === 'unknown'
+                    ? 'Offline'
+                    : ISO_TIMESTAMP_RE.test(rawSt.trim()) || TIME_ONLY_RE.test(rawSt.trim())
+                      ? formatDisplayValue(rawSt, 'auto')
+                      : `${rawSt}${sec.attributes.unit_of_measurement ?? ''}`;
+                return html`
+                  <button
+                    type="button"
+                    class="info-pill is-clickable"
+                    @click=${() => this._openEntityMoreInfo(sec.entity_id)}
+                  >
+                    <span class="info-pill-left">
+                      ${this._renderSiblingIcon(sec)}
+                      <span class="info-pill-label">${label}</span>
+                    </span>
+                    <span class="info-pill-right">
+                      <span class="info-pill-val">${val}</span>
+                      <svg viewBox="0 0 24 24" class="info-pill-chevron" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M9.29 6.71a1 1 0 0 0 0 1.41L13.17 12l-3.88 3.88a1 1 0 1 0 1.41 1.41l4.59-4.59a1 1 0 0 0 0-1.41L10.7 6.7a1 1 0 0 0-1.41.01Z"
+                        />
+                      </svg>
+                    </span>
+                  </button>
+                `;
+              })}
+            </div>
+          `
+        : nothing}
+
+      ${this._renderHistoryChart()}
+    `;
+  }
+
+  private _renderClimatePopup() {
+    const entity = this._entity;
+    const mode = String(entity?.state ?? 'off').toLowerCase();
+    const isOff = mode === 'off';
+    const target = this._climateTarget;
+    const current = this._climateCurrent;
+    const outdoor = this._outdoorEntity;
+
+    const whole = Math.floor(target);
+    const hasHalf = Math.abs(target - whole - 0.5) < 0.05;
+
+    const targetDeg = this._tempToDeg(target);
+    const currentDeg = current !== null ? this._tempToDeg(current) : null;
+    const cx = 140;
+    const cy = 140;
+    const r = 114;
+
+    const trackPath = describeArc(cx, cy, r, DIAL_START_DEG, DIAL_START_DEG + DIAL_SWEEP_DEG);
+    const thumbPt = polarToCartesian(cx, cy, r, targetDeg);
+    const currentPt = currentDeg !== null ? polarToCartesian(cx, cy, r, currentDeg) : null;
+    const currentLabelPt = currentDeg !== null ? polarToCartesian(cx, cy, r - 22, currentDeg) : null;
+
+    const presetModes = Array.isArray(entity?.attributes.preset_modes)
+      ? (entity.attributes.preset_modes as string[])
+      : [];
+    const fanModes = Array.isArray(entity?.attributes.fan_modes)
+      ? (entity.attributes.fan_modes as string[])
+      : [];
+    const swingModes = Array.isArray(entity?.attributes.swing_modes)
+      ? (entity.attributes.swing_modes as string[])
+      : [];
+
+    const currentPreset = String(entity?.attributes.preset_mode ?? 'none');
+    const currentFan = String(entity?.attributes.fan_mode ?? 'auto');
+    const currentSwing = String(entity?.attributes.swing_mode ?? 'off');
+    const currentHumidity =
+      typeof entity?.attributes.current_humidity === 'number'
+        ? `${entity.attributes.current_humidity}%`
+        : this._getSiblingSensors().find((s) => s.attributes.device_class === 'humidity')
+          ? `${this._getSiblingSensors().find((s) => s.attributes.device_class === 'humidity')!.state}%`
+          : null;
+
+    const hasPreset = presetModes.length > 0;
+    const hasFan = fanModes.length > 0;
+    const hasSwing = swingModes.length > 0;
+
+    const modeTone =
+      mode === 'heat' || mode === 'heating'
+        ? 'mode-heat'
+        : mode === 'cool' || mode === 'cooling'
+          ? 'mode-cool'
+          : 'mode-off';
+
+    const formatCap = (s: string) =>
+      s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+    return html`
+      <div class="climate-hero ${modeTone} ${this._dialDragging ? 'is-dragging' : ''}">
+        <div
+          class="dial-container"
+          @pointerdown=${this._onDialPointerDown}
+          @pointermove=${this._onDialPointerMove}
+          @pointerup=${this._onDialPointerUp}
+          @pointercancel=${this._onDialPointerUp}
+        >
+          <svg class="dial-svg" viewBox="0 0 280 280" aria-hidden="true">
+            <circle cx=${cx} cy=${cy} r="132" class="dial-bg-circle" />
+            <path d=${trackPath} class="dial-arc-track" />
+
+            ${currentPt && currentLabelPt
+              ? svg`
+                  <circle cx=${currentPt.x} cy=${currentPt.y} r="3.5" class="dial-ambient-dot" />
+                  <text
+                    x=${currentLabelPt.x}
+                    y=${currentLabelPt.y + 4}
+                    text-anchor="middle"
+                    class="dial-ambient-label"
+                  >
+                    ${Math.round(current!)}
+                  </text>
+                `
+              : nothing}
+
+            <!-- Interactive Target Thumb: morphs from dot -> elongated radial pill on drag -->
+            <g transform="translate(${thumbPt.x.toFixed(2)}, ${thumbPt.y.toFixed(2)}) rotate(${targetDeg.toFixed(1)})">
+              <rect
+                class="dial-thumb-pill"
+                x=${this._dialDragging ? -14 : -5}
+                y=${this._dialDragging ? -3.5 : -5}
+                width=${this._dialDragging ? 28 : 10}
+                height=${this._dialDragging ? 7 : 10}
+                rx="5"
+              />
+            </g>
+          </svg>
+
+          <div class="dial-center">
+            ${isOff && !this._dialDragging
+              ? html`<span class="dial-readout-off">Off</span>`
+              : html`
+                  <span class="dial-readout-num">
+                    ${whole}${hasHalf ? html`<sup>5</sup>` : nothing}
+                  </span>
+                `}
+
+            <div class="dial-steppers" @pointerdown=${(e: Event) => e.stopPropagation()}>
+              <button
+                type="button"
+                class="dial-step-btn"
+                aria-label="Decrease temperature"
+                @click=${() => this._setClimateTemp(target - 0.5)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                class="dial-step-btn"
+                aria-label="Increase temperature"
+                @click=${() => this._setClimateTemp(target + 0.5)}
+              >
+                +
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modular-stack">
+        <!-- Adaptive Row 1: Mode (full pill if alone, or 2-col with Preset like Daikin) -->
+        <div class="${hasPreset ? 'climate-grid-2' : ''}">
+          <button
+            type="button"
+            class="mode-pill ${hasPreset ? 'compact-trait' : ''} ${modeTone}"
+            @click=${() => this._openActiveSheet('mode')}
+          >
+            <span class="mode-pill-icon">
+              ${mode === 'heat'
+                ? html`<svg viewBox="0 0 24 24"><path d="M7 19c1.5-2 1.5-4 0-6s-1.5-4 0-6M12 19c1.5-2 1.5-4 0-6s-1.5-4 0-6M17 19c1.5-2 1.5-4 0-6s-1.5-4 0-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>`
+                : mode === 'cool'
+                  ? html`<svg viewBox="0 0 24 24"><path fill="currentColor" d="M11 2h2v4.17l2.59-2.58L17 5l-4 4v2h2l4-4 1.41 1.41L17.83 11H22v2h-4.17l2.58 2.59L19 17l-4-4h-2v2l4 4-1.41 1.41L13 17.83V22h-2v-4.17l-2.59 2.58L7 19l4-4v-2H9l-4 4-1.41-1.41L6.17 13H2v-2h4.17L3.59 8.41 5 7l4 4h2V9L7 5l1.41-1.41L11 6.17V2Z"/></svg>`
+                  : html`<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"/></svg>`}
+            </span>
+            <span class="mode-pill-text">
+              <span class="mode-pill-title">Mode</span>
+              <span class="mode-pill-val">${formatCap(mode)}</span>
+            </span>
+          </button>
+
+          ${hasPreset
+            ? html`
+                <button
+                  type="button"
+                  class="trait-card"
+                  @click=${() => this._openActiveSheet('preset')}
+                >
+                  <span class="mode-pill-text">
+                    <span class="mode-pill-title">Preset</span>
+                    <span class="mode-pill-val">${formatCap(currentPreset)}</span>
+                  </span>
+                  <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+                </button>
+              `
+            : nothing}
+        </div>
+
+        <!-- Adaptive Row 2: Fan speed & Swing (only rendered if entity exposes them) -->
+        ${hasFan || hasSwing
+          ? html`
+              <div class="${hasFan && hasSwing ? 'climate-grid-2' : ''}">
+                ${hasFan
+                  ? html`
+                      <button
+                        type="button"
+                        class="trait-card"
+                        @click=${() => this._openActiveSheet('fan')}
+                      >
+                        <span class="trait-left">
+                          <svg viewBox="0 0 24 24" class="mini-svg">
+                            <path
+                              fill="currentColor"
+                              d="M12 11a1 1 0 1 0 1 1 1 1 0 0 0-1-1Zm.5-9C17 2 17.1 5.57 14.73 6.75a3.36 3.36 0 0 0-1.62 2.47 3.17 3.17 0 0 1 1.23.91C18 8.13 22 8.92 22 12.5c0 4.5-3.58 4.6-4.75 2.23a3.44 3.44 0 0 0-2.5-1.62 3.24 3.24 0 0 1-.91 1.23c2 3.69 1.2 7.66-2.38 7.66C7 22 6.89 18.42 9.26 17.24a3.46 3.46 0 0 0 1.62-2.45 3.17 3.17 0 0 1-1.25-.92C5.94 15.85 2 15.07 2 11.5 2 7 5.54 6.89 6.72 9.26a3.39 3.39 0 0 0 2.48 1.61 3.24 3.24 0 0 1 .92-1.22C8.16 5.95 8.92 2 12.5 2Z"
+                            />
+                          </svg>
+                          <span class="mode-pill-text">
+                            <span class="mode-pill-title">Fan speed</span>
+                            <span class="mode-pill-val">${formatCap(currentFan)}</span>
+                          </span>
+                        </span>
+                        <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${hasSwing
+                  ? html`
+                      <button
+                        type="button"
+                        class="trait-card"
+                        @click=${() => this._openActiveSheet('swing')}
+                      >
+                        <span class="mode-pill-text">
+                          <span class="mode-pill-title">Swing</span>
+                          <span class="mode-pill-val">${formatCap(currentSwing)}</span>
+                        </span>
+                        <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+                      </button>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+
+        ${current !== null || outdoor || currentHumidity
+          ? html`
+              <div class="telemetry-card">
+                ${current !== null
+                  ? html`
+                      <div class="telemetry-row">
+                        <span>Indoor temperature</span>
+                        <strong>${current}°</strong>
+                      </div>
+                    `
+                  : nothing}
+                ${currentHumidity
+                  ? html`
+                      <div class="telemetry-row">
+                        <span>Humidity</span>
+                        <strong>${currentHumidity}</strong>
+                      </div>
+                    `
+                  : nothing}
+                ${outdoor
+                  ? html`
+                      <div class="telemetry-row">
+                        <span>${t(this.hass, 'outdoor_temperature')}</span>
+                        <strong>${outdoor.state}${outdoor.attributes.unit_of_measurement ?? '°'}</strong>
+                      </div>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+      </div>
+    `;
+  }
+
+  private _renderClimateSheetOverlay() {
+    if (!this._activeSheet) return nothing;
+    const ent = this._entity;
+    if (!ent) return nothing;
+    const mode = ent.state || 'off';
+    const hvacModes = Array.isArray(ent.attributes.hvac_modes)
+      ? (ent.attributes.hvac_modes as string[])
+      : ['heat', 'cool', 'off'];
+    const presetModes = Array.isArray(ent.attributes.preset_modes)
+      ? (ent.attributes.preset_modes as string[])
+      : [];
+    const currentPreset = String(ent.attributes.preset_mode ?? '');
+    const fanModes = Array.isArray(ent.attributes.fan_modes)
+      ? (ent.attributes.fan_modes as string[])
+      : [];
+    const currentFan = String(ent.attributes.fan_mode ?? '');
+    const swingModes = Array.isArray(ent.attributes.swing_modes)
+      ? (ent.attributes.swing_modes as string[])
+      : [];
+    const currentSwing = String(ent.attributes.swing_mode ?? '');
+    const formatCap = (s: string) =>
+      s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+    const sheetConfig =
+      this._activeSheet === 'mode'
+        ? { title: 'Select a mode', options: hvacModes, current: mode, onSelect: (v: string) => this._setClimateMode(v) }
+        : this._activeSheet === 'preset'
+          ? { title: 'Select preset', options: presetModes, current: currentPreset, onSelect: (v: string) => this._setClimatePreset(v) }
+          : this._activeSheet === 'fan'
+            ? { title: 'Fan speed', options: fanModes, current: currentFan, onSelect: (v: string) => this._setClimateFan(v) }
+            : this._activeSheet === 'swing'
+              ? { title: 'Swing mode', options: swingModes, current: currentSwing, onSelect: (v: string) => this._setClimateSwing(v) }
+              : null;
+
+    if (!sheetConfig) return nothing;
+    return html`
+      <div
+        class="mode-sheet-backdrop ${this._activeSheetClosing ? 'is-closing' : ''}"
+        @click=${() => this._closeActiveSheet()}
+      >
+        <div
+          class="mode-sheet ${this._activeSheetClosing ? 'is-closing' : ''}"
+          @click=${(e: Event) => e.stopPropagation()}
+        >
+          <m3e-option-selector
+            variant=${this._activeSheet === 'mode' ? 'climate' : 'standard'}
+            .sheetTitle=${sheetConfig.title}
+            .options=${sheetConfig.options.map((opt) => ({
+              value: opt,
+              label: formatCap(opt),
+              hvacMode: opt,
+            }))}
+            .selectedValue=${sheetConfig.current}
+            .pendingValue=${this._pendingClimateOpt ?? ''}
+            @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+              sheetConfig.onSelect(e.detail.value)}
+            @m3e-close=${() => this._closeActiveSheet()}
+          ></m3e-option-selector>
+        </div>
+      </div>
+    `;
+  }
+
+  private _clearPadTimers(): void {
+    if (this._padHoldTimer !== null) {
+      window.clearTimeout(this._padHoldTimer);
+      this._padHoldTimer = null;
+    }
+    if (this._padRepeatTimer !== null) {
+      window.clearInterval(this._padRepeatTimer);
+      this._padRepeatTimer = null;
+    }
+    if (this._padPulseTimer !== null) {
+      window.clearTimeout(this._padPulseTimer);
+      this._padPulseTimer = null;
+    }
+  }
+
+  private _startPadRepeat(dir: 'dpad_up' | 'dpad_down' | 'dpad_left' | 'dpad_right'): void {
+    if (this._padHoldTimer !== null) window.clearTimeout(this._padHoldTimer);
+    if (this._padRepeatTimer !== null) window.clearInterval(this._padRepeatTimer);
+    this._padHoldTimer = window.setTimeout(() => {
+      this._padHoldTimer = null;
+      this._padRepeatTimer = window.setInterval(() => {
+        if (this._padDir === dir) {
+          this._triggerRemoteKey(dir);
+          navigator.vibrate?.(8);
+        }
+      }, 220);
+    }, 420);
+  }
+
+  private _onPadPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._padPointerId = e.pointerId;
+    this._padStartX = e.clientX;
+    this._padStartY = e.clientY;
+    this._padSwiped = false;
+    this._padDir = null;
+    this._padActive = true;
+    this._padOffsetX = 0;
+    this._padOffsetY = 0;
+  };
+
+  private _onPadPointerMove = (e: PointerEvent): void => {
+    if (this._padPointerId !== e.pointerId) return;
+    const el = e.currentTarget as HTMLElement;
+    const rect = el.getBoundingClientRect();
+    const dx = e.clientX - this._padStartX;
+    const dy = e.clientY - this._padStartY;
+
+    const maxX = Math.max(24, rect.width / 2 - 28);
+    const maxY = Math.max(20, rect.height / 2 - 28);
+    this._padOffsetX = Math.max(-maxX, Math.min(maxX, dx * 0.85));
+    this._padOffsetY = Math.max(-maxY, Math.min(maxY, dy * 0.85));
+
+    const dist = Math.hypot(dx, dy);
+    if (dist >= 24) {
+      const dir: 'dpad_up' | 'dpad_down' | 'dpad_left' | 'dpad_right' =
+        Math.abs(dx) >= Math.abs(dy)
+          ? dx > 0
+            ? 'dpad_right'
+            : 'dpad_left'
+          : dy > 0
+            ? 'dpad_down'
+            : 'dpad_up';
+
+      if (!this._padSwiped || this._padDir !== dir) {
+        this._padSwiped = true;
+        this._padDir = dir;
+        this._triggerRemoteKey(dir);
+        navigator.vibrate?.(12);
+        this._startPadRepeat(dir);
+      }
+    }
+  };
+
+  private _onPadPointerUp = (e: PointerEvent): void => {
+    if (this._padPointerId !== e.pointerId) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+    const wasSwiped = this._padSwiped;
+    this._padPointerId = null;
+    this._padActive = false;
+    this._padDir = null;
+    this._padOffsetX = 0;
+    this._padOffsetY = 0;
+    if (this._padHoldTimer !== null) {
+      window.clearTimeout(this._padHoldTimer);
+      this._padHoldTimer = null;
+    }
+    if (this._padRepeatTimer !== null) {
+      window.clearInterval(this._padRepeatTimer);
+      this._padRepeatTimer = null;
+    }
+
+    if (!wasSwiped && e.type === 'pointerup') {
+      this._triggerRemoteKey('dpad_center');
+      navigator.vibrate?.(10);
+      this._padTapPulse = true;
+      if (this._padPulseTimer !== null) window.clearTimeout(this._padPulseTimer);
+      this._padPulseTimer = window.setTimeout(() => {
+        this._padTapPulse = false;
+        this._padPulseTimer = null;
+      }, 180);
+    }
+  };
+
+  private _triggerRemoteKey(key: RemoteActionKey): void {
+    if (!this.hass || !this._config) return;
+    executeRemoteCommand(
+      this.hass,
+      this._config.entity,
+      key,
+      this._config.remote_buttons,
+      this._config.remote_device,
+      this._config.remote_entity,
+    );
+  }
+
+  private _renderRemotePopup() {
+    const media = this._mediaEntity;
+    const targetEnt = media ?? this._entity;
+    const statusEnt = this._statusEntity ?? targetEnt;
+    const rawState = String(statusEnt?.state ?? '').toLowerCase();
+    const hasPowerState =
+      Boolean(rawState) && rawState !== 'unavailable' && rawState !== 'unknown';
+    const isPowerOn = hasPowerState && rawState !== 'off' && rawState !== 'standby';
+
+    const rawMuted = targetEnt?.attributes.is_volume_muted;
+    const hasMuteState = typeof rawMuted === 'boolean';
+    const isMuted = rawMuted === true;
+
+    const mediaState = String(media?.state ?? '').toLowerCase();
+    const isPlaying = mediaState === 'playing';
+    const isPaused = mediaState === 'paused';
+
+    const currentSource = String(targetEnt?.attributes.source ?? '').trim();
+    const sourceList = Array.isArray(targetEnt?.attributes.source_list)
+      ? Array.from(
+          new Set(
+            (targetEnt!.attributes.source_list as unknown[])
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean),
+          ),
+        )
+      : [];
+    const sourceLabel = currentSource || t(this.hass, 'sources');
+
+    const currentSoundMode = String(targetEnt?.attributes.sound_mode ?? '').trim();
+    const soundModeList = Array.isArray(targetEnt?.attributes.sound_mode_list)
+      ? Array.from(
+          new Set(
+            (targetEnt!.attributes.sound_mode_list as unknown[])
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean),
+          ),
+        )
+      : [];
+
+    const showNav = this._config?.remote_show_nav ?? Boolean(media);
+
+    return html`
+      ${showNav
+        ? html`
+            <!-- Compact Google Home Gesture Touchpad -->
+            <div
+              class="remote-touchpad ${this._padActive ? 'is-dragging' : ''}"
+              role="application"
+              aria-label="Navigation touchpad"
+              @pointerdown=${this._onPadPointerDown}
+              @pointermove=${this._onPadPointerMove}
+              @pointerup=${this._onPadPointerUp}
+              @pointercancel=${this._onPadPointerUp}
+            >
+              <span
+                class="touchpad-dot ${this._padActive ? 'is-dragging' : ''} ${this._padTapPulse ? 'is-pulsing' : ''}"
+                style="transform: translate3d(${this._padOffsetX}px, ${this._padOffsetY}px, 0)"
+                aria-hidden="true"
+              ></span>
+            </div>
+
+            <!-- 3 Essential Navigation Buttons: Back | Home | Assist -->
+            <div class="remote-essential-row">
+              <button
+                type="button"
+                class="essential-btn"
+                aria-label="Back"
+                @click=${() => this._triggerRemoteKey('back')}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z" />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                class="essential-btn is-home"
+                aria-label="Home"
+                @click=${() => this._triggerRemoteKey('home')}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M12 5.69 17 10.19V18h-2v-6H9v6H7v-7.81l5-4.5M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z"
+                  />
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                class="essential-btn is-assist"
+                aria-label="Assistant"
+                @click=${() => this._triggerRemoteKey('assist')}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="9.2" cy="10.2" r="3.4" fill="currentColor" />
+                  <circle cx="16.4" cy="8.4" r="1.7" fill="currentColor" />
+                  <circle cx="15.4" cy="13.4" r="2.1" fill="currentColor" />
+                  <circle cx="19.5" cy="11.2" r="1" fill="currentColor" />
+                </svg>
+              </button>
+            </div>
+          `
+        : nothing}
+
+      <div class="remote-hero">
+        <div class="rocker-pill">
+          <button
+            type="button"
+            class="rocker-half"
+            aria-label="Volume up"
+            @click=${() => this._triggerRemoteKey('volume_up')}
+          >
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"/></svg>
+          </button>
+          <span class="rocker-divider"></span>
+          <button
+            type="button"
+            class="rocker-half"
+            aria-label="Volume down"
+            @click=${() => this._triggerRemoteKey('volume_down')}
+          >
+            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM5 9v6h4l5 5V4L9 9H5Z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="modular-stack">
+        <!-- Segmented M3 Pill: Unmute | Mute (highlights active state when reported) -->
+        <div class="split-pill ${hasMuteState ? 'has-state' : ''}" role="group" aria-label="Audio">
+          ${hasMuteState
+            ? html`<span class="split-indicator ${isMuted ? 'is-right' : 'is-left'}" aria-hidden="true"></span>`
+            : nothing}
+          <button
+            type="button"
+            class="split-half ${hasMuteState && !isMuted ? 'is-selected' : ''}"
+            aria-pressed=${hasMuteState ? String(!isMuted) : 'false'}
+            @click=${() => this._triggerRemoteKey('unmute')}
+          >
+            ${t(this.hass, 'unmute')}
+          </button>
+          ${!hasMuteState ? html`<span class="split-vdivider"></span>` : nothing}
+          <button
+            type="button"
+            class="split-half ${hasMuteState && isMuted ? 'is-selected' : ''}"
+            aria-pressed=${hasMuteState ? String(isMuted) : 'false'}
+            @click=${() => this._triggerRemoteKey('mute')}
+          >
+            ${t(this.hass, 'mute')}
+          </button>
+        </div>
+
+        <!-- Segmented M3 Pill: On | Off (highlights active entity state like Light Control) -->
+        <div class="split-pill ${hasPowerState ? 'has-state' : ''}" role="group" aria-label="Power">
+          ${hasPowerState
+            ? html`<span class="split-indicator ${isPowerOn ? 'is-left' : 'is-right'}" aria-hidden="true"></span>`
+            : nothing}
+          <button
+            type="button"
+            class="split-half ${hasPowerState && isPowerOn ? 'is-selected' : ''}"
+            aria-pressed=${hasPowerState ? String(isPowerOn) : 'false'}
+            @click=${() => this._triggerRemoteKey('power_on')}
+          >
+            ${t(this.hass, 'on')}
+          </button>
+          ${!hasPowerState ? html`<span class="split-vdivider"></span>` : nothing}
+          <button
+            type="button"
+            class="split-half ${hasPowerState && !isPowerOn ? 'is-selected' : ''}"
+            aria-pressed=${hasPowerState ? String(!isPowerOn) : 'false'}
+            @click=${() => this._triggerRemoteKey('power_off')}
+          >
+            ${t(this.hass, 'off')}
+          </button>
+        </div>
+
+        <!-- M3 Expressive Transport Row (Crisp SVGs + Shape Morphing Play/Pause) -->
+        <div class="transport-row">
+          <button
+            type="button"
+            class="transport-icon is-prev"
+            aria-label=${t(this.hass, 'previous')}
+            @click=${() => this._triggerRemoteKey('prev')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="transport-circle ${isPlaying ? 'is-active' : ''}"
+            aria-label=${t(this.hass, 'play')}
+            aria-pressed=${String(isPlaying)}
+            @click=${() => this._triggerRemoteKey('play')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="transport-circle ${isPaused ? 'is-active' : ''}"
+            aria-label=${t(this.hass, 'pause')}
+            aria-pressed=${String(isPaused)}
+            @click=${() => this._triggerRemoteKey('pause')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+              <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="transport-icon is-next"
+            aria-label=${t(this.hass, 'next')}
+            @click=${() => this._triggerRemoteKey('next')}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="channel-pill">
+          <button
+            type="button"
+            class="channel-btn"
+            aria-label="Channel down"
+            @click=${() => this._triggerRemoteKey('ch_down')}
+          >
+            ${CHEVRON_DOWN_SVG}
+          </button>
+          <span class="channel-label">CH</span>
+          <button
+            type="button"
+            class="channel-btn"
+            aria-label="Channel up"
+            @click=${() => this._triggerRemoteKey('ch_up')}
+          >
+            ${CHEVRON_UP_SVG}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="secondary-action-card"
+          @click=${() => {
+            if (sourceList.length > 0 && media) {
+              this._openRemoteSelectorSheet({
+                title: t(this.hass, 'sources'),
+                options: sourceList,
+                current: currentSource,
+                onSelect: (src: string) => {
+                  this.hass?.callService('media_player', 'select_source', {
+                    entity_id: media.entity_id,
+                    source: src,
+                  });
+                },
+              });
+            } else if (targetEnt) {
+              this._openMoreInfo(targetEnt.entity_id);
+            }
+          }}
+        >
+          <span>${sourceLabel}</span>
+          <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+        </button>
+
+        ${soundModeList.length > 0 && media
+          ? html`
+              <button
+                type="button"
+                class="secondary-action-card"
+                @click=${() => {
+                  this._openRemoteSelectorSheet({
+                    title: 'Sound mode',
+                    options: soundModeList,
+                    current: currentSoundMode,
+                    onSelect: (mode: string) => {
+                      this.hass?.callService('media_player', 'select_sound_mode', {
+                        entity_id: media.entity_id,
+                        sound_mode: mode,
+                      });
+                    },
+                  });
+                }}
+              >
+                <span>${currentSoundMode || 'Sound mode'}</span>
+                <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+              </button>
+            `
+          : nothing}
+
+        ${renderRemoteCustomControls(
+          this.hass,
+          this._config!.entity,
+          this._config?.remote_custom_controls,
+          this._config?.remote_buttons,
+          this._config?.remote_device,
+          (req) => {
+            this._openRemoteSelectorSheet(req);
+          },
+          (eid) => this._openMoreInfo(eid),
+          this._config?.remote_entity,
+        )}
+      </div>
+    `;
+  }
+
+  private _renderRemoteSheetOverlay() {
+    if (!this._remoteSelectorSheet) return nothing;
+    return html`
+      <div
+        class="mode-sheet-backdrop ${this._remoteSheetClosing ? 'is-closing' : ''}"
+        @click=${() => this._closeRemoteSelectorSheet()}
+      >
+        <div
+          class="mode-sheet ${this._remoteSheetClosing ? 'is-closing' : ''}"
+          @click=${(e: Event) => e.stopPropagation()}
+        >
+          <m3e-option-selector
+            variant="standard"
+            .sheetTitle=${this._remoteSelectorSheet.title}
+            .options=${this._remoteSelectorSheet.options.map((opt) => ({
+              value: opt,
+              label: opt,
+            }))}
+            .selectedValue=${this._remoteSelectorSheet.current}
+            @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+              this._remoteSelectorSheet?.onSelect(e.detail.value);
+              this._closeRemoteSelectorSheet();
+            }}
+            @m3e-close=${() => this._closeRemoteSelectorSheet()}
+          ></m3e-option-selector>
+        </div>
+      </div>
+    `;
+  }
+
+  private _openMediaControls(entityId: string): void {
+    if (this._config?.media_controls_action === 'more-info') {
+      this._openMoreInfo(entityId);
+      return;
+    }
+    this.closePopup();
+    window.setTimeout(() => {
+      void this._mediaPopupEl?.open(undefined, false);
+    }, 220);
+  }
+
+  private _renderMediaPopup() {
+    const entity = this._mediaEntity;
+    const isIdle = !entity || entity.state === 'idle' || entity.state === 'off';
+    const vol = this._mediaVolumePct;
+
+    return html`
+      ${entity
+        ? html`
+            <m3e-media-player-card
+              class="embedded-media-player"
+              .hass=${this.hass}
+              .config=${{
+                type: 'custom:m3e-media-player-card',
+                entity: entity.entity_id,
+                dynamic_color: true,
+                show_device_chip: false,
+                tap_action: 'none',
+              }}
+              @click=${() => this._openMediaControls(entity.entity_id)}
+            ></m3e-media-player-card>
+          `
+        : nothing}
+
+      <div class="modular-stack">
+        <!-- Shape Coding: Full Pill (9999px) for Active Primary Volume Slider -->
+        <div
+          class="volume-pill ${this._volDragging ? 'is-dragging' : ''}"
+          style="--vol-pct: ${vol}%;"
+          role="slider"
+          tabindex="0"
+          aria-label="Volume"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow=${vol}
+          @pointerdown=${this._onVolPointerDown}
+          @pointermove=${this._onVolPointerMove}
+          @pointerup=${this._onVolPointerUp}
+          @pointercancel=${this._onVolPointerUp}
+        >
+          <div class="volume-pill-fill"></div>
+          <div class="volume-pill-content">
+            <svg viewBox="0 0 24 24" class="mini-svg">
+              <path
+                fill="currentColor"
+                d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z"
+              />
+            </svg>
+            <span>${vol}%</span>
+          </div>
+        </div>
+
+        <!-- Primary action pill (Stop when active, Turn on when off) -->
+        ${!isIdle
+          ? html`
+              <button
+                type="button"
+                class="primary-action-pill"
+                @click=${() => this._callMediaService('media_stop')}
+              >
+                ${t(this.hass, 'stop_casting')}
+              </button>
+            `
+          : entity?.state === 'off'
+            ? html`
+                <button
+                  type="button"
+                  class="primary-action-pill"
+                  @click=${() => this._callMediaService('turn_on')}
+                >
+                  ${t(this.hass, 'turn_on')}
+                </button>
+              `
+            : nothing}
+
+        <!-- Secondary action: opens M3E Now Playing popup by default (or native HA More Info if configured) -->
+        ${entity
+          ? html`
+              <button
+                type="button"
+                class="secondary-action-card"
+                @click=${() => this._openMediaControls(entity.entity_id)}
+              >
+                <span>${t(this.hass, 'media_controls')}</span>
+                <span>↗</span>
+              </button>
+            `
+          : nothing}
+      </div>
+    `;
+  }
+
+  private _selectOption(option: string): void {
+    if (!this.hass || !this._config?.entity) return;
+    const current = String(this._entity?.state ?? '');
+    if (option === current) {
+      this.closePopup();
+      return;
+    }
+    if (this._pendingSelectorTimer !== null) {
+      window.clearTimeout(this._pendingSelectorTimer);
+    }
+    this._pendingSelectorOpt = option;
+    this._pendingSelectorTimer = window.setTimeout(() => {
+      this._pendingSelectorTimer = null;
+      this._pendingSelectorOpt = null;
+    }, 6000);
+    const domain = this._config.entity.split('.')[0];
+    this.hass.callService(domain, 'select_option', {
+      entity_id: this._config.entity,
+      option,
+    });
+  }
+
+  private _togglePowerStripAll(turnOn: boolean): void {
+    if (!this.hass) return;
+    const outlets = this._getPowerStripEntities();
+    for (const ent of outlets) {
+      if (ent.state === 'unavailable' || ent.state === 'unknown') continue;
+      if ((ent.state === 'on') === turnOn) continue;
+      const domain = ent.entity_id.split('.')[0];
+      this.hass.callService(domain, turnOn ? 'turn_on' : 'turn_off', {
+        entity_id: ent.entity_id,
+      });
+    }
+  }
+
+  private _renderPowerStripPopup() {
+    const outlets = this._getPowerStripEntities();
+    const outletIds = new Set(outlets.map((o) => o.entity_id));
+    const telemetry = this._getSiblingSensors().filter((s) => !outletIds.has(s.entity_id));
+
+    return html`
+      ${outlets.length === 0
+        ? html`
+            <div class="selector-empty">
+              Nessuna presa rilevata. Seleziona le entità della multipresa nelle impostazioni della
+              card.
+            </div>
+          `
+        : html`
+            <div class="power-strip-grid">
+              ${outlets.map((ent) => {
+                const isUnavailable = ent.state === 'unavailable' || ent.state === 'unknown';
+                const isOn = ent.state === 'on';
+                const label = this._cleanSiblingLabel(ent);
+                const sub = isUnavailable ? 'Offline' : isOn ? 'On' : 'Off';
+
+                return html`
+                  <button
+                    type="button"
+                    class="ps-tile ${isOn ? 'is-on' : 'is-off'} ${isUnavailable ? 'is-unavailable' : ''}"
+                    role="switch"
+                    aria-checked=${String(isOn)}
+                    ?disabled=${isUnavailable}
+                    @click=${() => this._togglePowerEntity(ent)}
+                    @contextmenu=${(e: MouseEvent) => {
+                      e.preventDefault();
+                      this._openEntityMoreInfo(ent.entity_id);
+                    }}
+                  >
+                    <span class="ps-tile-icon" aria-hidden="true">
+                      ${this._pending.isPending(`entity:${ent.entity_id}`)
+                        ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+                        : renderM3EntityIcon(ent, isOn)}
+                    </span>
+                    <span class="ps-tile-meta">
+                      <span class="ps-tile-title">${label}</span>
+                      <span class="ps-tile-sub">${sub}</span>
+                    </span>
+                  </button>
+                `;
+              })}
+            </div>
+          `}
+      ${telemetry.length > 0
+        ? html`
+            <div class="modular-stack">
+              ${telemetry.map((sec) => {
+                const label = this._cleanSiblingLabel(sec);
+                const val = `${sec.state}${sec.attributes.unit_of_measurement ?? ''}`;
+                return html`
+                  <button
+                    type="button"
+                    class="info-pill is-clickable"
+                    @click=${() => this._openEntityMoreInfo(sec.entity_id)}
+                  >
+                    <span class="info-pill-left">
+                      ${this._renderSiblingIcon(sec)}
+                      <span class="info-pill-label">${label}</span>
+                    </span>
+                    <span class="info-pill-right">
+                      <span class="info-pill-val">${val}</span>
+                      <svg viewBox="0 0 24 24" class="info-pill-chevron" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M9.29 6.71a1 1 0 0 0 0 1.41L13.17 12l-3.88 3.88a1 1 0 1 0 1.41 1.41l4.59-4.59a1 1 0 0 0 0-1.41L10.7 6.7a1 1 0 0 0-1.41.01Z"
+                        />
+                      </svg>
+                    </span>
+                  </button>
+                `;
+              })}
+            </div>
+          `
+        : nothing}
+    `;
+  }
+
+  private _pressContainerButton(
+    ent: HassEntity | undefined,
+    actionKey: string,
+    requiresArm?: 'recreate' | 'kill',
+  ): void {
+    if (!this.hass || !ent) return;
+    const raw = String(ent.state ?? '').toLowerCase();
+    const isButton = ent.entity_id.startsWith('button.');
+    if (raw === 'unavailable' || (!isButton && raw === 'unknown')) return;
+
+    if (requiresArm) {
+      if (this._armedContainerAction !== requiresArm) {
+        navigator.vibrate?.(10);
+        this._armedContainerAction = requiresArm;
+        if (this._armedContainerTimer !== null) {
+          window.clearTimeout(this._armedContainerTimer);
+        }
+        this._armedContainerTimer = window.setTimeout(() => {
+          this._armedContainerAction = null;
+          this._armedContainerTimer = null;
+        }, 3500);
+        return;
+      }
+      if (this._armedContainerTimer !== null) {
+        window.clearTimeout(this._armedContainerTimer);
+        this._armedContainerTimer = null;
+      }
+      this._armedContainerAction = null;
+    }
+
+    navigator.vibrate?.(8);
+    this._busyContainerAction = actionKey;
+    if (this._busyContainerTimer !== null) {
+      window.clearTimeout(this._busyContainerTimer);
+    }
+    this._busyContainerTimer = window.setTimeout(() => {
+      this._busyContainerAction = null;
+      this._busyContainerTimer = null;
+    }, 900);
+
+    const domain = ent.entity_id.split('.')[0] || 'button';
+    if (domain === 'switch') {
+      this.hass.callService('switch', 'turn_off', { entity_id: ent.entity_id });
+    } else {
+      this.hass.callService(domain, 'press', { entity_id: ent.entity_id });
+    }
+  }
+
+  private _copyContainerImage(text: string): void {
+    if (!text) return;
+    const finishCopy = () => {
+      navigator.vibrate?.(6);
+      this._copiedImage = true;
+      if (this._copiedImageTimer !== null) {
+        window.clearTimeout(this._copiedImageTimer);
+      }
+      this._copiedImageTimer = window.setTimeout(() => {
+        this._copiedImage = false;
+        this._copiedImageTimer = null;
+      }, 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(finishCopy).catch(() => {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {
+          // ignore fallback error
+        }
+        finishCopy();
+      });
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        // ignore fallback error
+      }
+      finishCopy();
+    }
+  }
+
+  private _renderContainerHeroIcon(iconName?: string) {
+    const resolved =
+      iconName ||
+      this._config?.icon_active ||
+      this._config?.icon ||
+      String(this._entity?.attributes.icon ?? '');
+    if (resolved && typeof customElements !== 'undefined' && customElements.get('ha-icon')) {
+      return html`<ha-icon .icon=${resolved}></ha-icon>`;
+    }
+    if (
+      this._config?.use_entity_icon &&
+      this._entity &&
+      typeof customElements !== 'undefined' &&
+      customElements.get('ha-state-icon')
+    ) {
+      return html`<ha-state-icon .hass=${this.hass} .stateObj=${this._entity}></ha-state-icon>`;
+    }
+    const hint = `${resolved} ${this._entity?.entity_id ?? ''}`.toLowerCase();
+    if (hint.includes('home-assistant') || hint.includes('home_assistant') || hint.includes('hass')) {
+      return html`
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 2.4 2.6 11.4a.8.8 0 0 0 .55 1.38H5v7.42c0 .66.54 1.2 1.2 1.2h4.2v-5.3l-2.3-2.3a1.55 1.55 0 1 1 1.06-1.06L11.2 14.8v-4.95a1.55 1.55 0 1 1 1.6 0v3.5l2.15-2.15a1.55 1.55 0 1 1 1.06 1.06L12.8 15.5v5.9h5a1.2 1.2 0 0 0 1.2-1.2v-7.42h1.85a.8.8 0 0 0 .55-1.38L12 2.4Z"
+          />
+        </svg>
+      `;
+    }
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M21.81 10.25c-.06-.04-.56-.43-1.64-.43-.28 0-.56.03-.84.08-.21-1.4-1.38-2.11-1.43-2.14l-.28-.17-.18.27c-.24.36-.41.77-.51 1.2-.22.92-.09 1.79.35 2.53-.51.29-1.33.36-1.5.37H2.27l-.07.38c-.17.99-.12 2 .27 2.95.67 1.63 1.7 2.86 3.07 3.66 1.37.8 3.04 1.15 4.86 1.04 2.18-.13 4.2-.88 5.83-2.17 1.22-.97 2.2-2.25 2.84-3.71h.25c1.56 0 2.52-.62 3.06-1.15.35-.35.62-.76.8-1.22l.11-.29-.38-.2Zm-16.25.57h1.95V8.93H5.56v1.89Zm2.52 0h1.95V8.93H8.08v1.89Zm2.53 0h1.95V8.93h-1.95v1.89Zm2.53 0h1.95V8.93h-1.95v1.89Zm-2.53-2.46h1.95V6.47h-1.95v1.89ZM8.08 8.36h1.95V6.47H8.08v1.89Zm5.06 0h1.95V6.47h-1.95v1.89ZM10.61 5.9h1.95V4h-1.95v1.9Zm-5.05 9.1c-.45 0-.81.36-.81.81 0 .44.36.8.81.8s.8-.36.8-.8c0-.45-.36-.81-.8-.81Z"
+        />
+      </svg>
+    `;
+  }
+
+  private _formatContainerTimestamp(ent: HassEntity | undefined): string {
+    if (!ent) return '—';
+    const raw = String(ent.state ?? '').trim();
+    const low = raw.toLowerCase();
+    if (!raw || low === 'unavailable' || low === 'unknown') return 'Offline';
+    const rel = formatRelativeTimestamp(raw, this.hass);
+    return rel ?? raw;
+  }
+
+  private _formatContainerNumber(raw: string | undefined, decimals = 1): number | null {
+    if (!raw) return null;
+    const cleaned = raw.replace(/,/g, '').trim();
+    const n = Number(cleaned);
+    if (!Number.isFinite(n)) return null;
+    return Number(n.toFixed(decimals));
+  }
+
+  private _renderContainerPopup(icon?: string) {
+    const c = this._discoverContainerDevice();
+    const isIt = String(this.hass?.language ?? '').toLowerCase().startsWith('it');
+    const containerName = resolveEntityName(
+      this.hass,
+      this._entity,
+      this._config?.name,
+      this._config?.entity,
+    );
+
+    const rawStatus = String(
+      c.status?.state ?? (c.powerSwitch?.state === 'on' ? 'running' : 'stopped'),
+    ).trim();
+    const statusLow = rawStatus.toLowerCase();
+    const isRunning = statusLow === 'running';
+    const isPaused = statusLow === 'paused';
+    const isError =
+      statusLow === 'dead' || statusLow === 'error' || statusLow === 'restarting';
+    const isUnavailable = statusLow === 'unavailable' || statusLow === 'unknown' || !rawStatus;
+
+    const statusTone = isUnavailable
+      ? 'stopped'
+      : isError
+        ? 'error'
+        : isPaused
+          ? 'paused'
+          : isRunning
+            ? 'running'
+            : 'stopped';
+
+    const statusText = isUnavailable
+      ? 'Offline'
+      : isRunning
+        ? isIt
+          ? 'In esecuzione'
+          : 'Running'
+        : isPaused
+          ? isIt
+            ? 'In pausa'
+            : 'Paused'
+          : statusLow === 'exited' || statusLow === 'stopped' || statusLow === 'off'
+            ? isIt
+              ? 'Fermo'
+              : 'Stopped'
+            : rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
+
+    const startedRel = c.started ? this._formatContainerTimestamp(c.started) : '';
+    const startedValid = Boolean(startedRel && startedRel !== '—' && startedRel !== 'Offline');
+    const stoppedRelRaw =
+      !isRunning && !isPaused && !isUnavailable && c.status?.last_changed
+        ? formatRelativeTimestamp(c.status.last_changed, this.hass)
+        : null;
+    const syntheticStatusLine = isRunning
+      ? startedValid
+        ? `${statusText} · ${isIt ? 'Avviato' : 'Started'} ${startedRel}`
+        : statusText
+      : !isPaused && !isUnavailable && stoppedRelRaw
+        ? isIt
+          ? `${statusText} · Arrestato ${stoppedRelRaw}`
+          : `${statusText} · ${stoppedRelRaw}`
+        : statusText;
+
+    const updateOn = Boolean(
+      c.allUpdate?.some((e) => e.state === 'on') || c.update?.state === 'on',
+    );
+    const versionStr = String(
+      c.update?.attributes.installed_version ?? c.imageVersion?.state ?? '',
+    ).trim();
+    const latestStr = String(c.update?.attributes.latest_version ?? '').trim();
+    const versionValid =
+      Boolean(versionStr) &&
+      versionStr.toLowerCase() !== 'unknown' &&
+      versionStr.toLowerCase() !== 'unavailable';
+
+    const oomOn = Boolean(c.allOom?.some((e) => e.state === 'on') || c.oom?.state === 'on');
+
+    const sumMetric = (
+      list: HassEntity[] | undefined,
+      single: HassEntity | undefined,
+      decimals = 1,
+    ): number | null => {
+      if ((list?.length ?? 0) > 1) {
+        let total = 0;
+        let count = 0;
+        for (const item of list!) {
+          const val = this._formatContainerNumber(item.state, 3);
+          if (val !== null) {
+            total += val;
+            count++;
+          }
+        }
+        return count > 0 ? Number(total.toFixed(decimals)) : null;
+      }
+      return this._formatContainerNumber(single?.state, decimals);
+    };
+
+    // CPU & RAM percentages + GB/MB subtext (supports single container and multi-container stacks)
+    const rawCpuNum = sumMetric(c.allCpuPct, c.cpuPct, 1);
+    const cpuNum =
+      rawCpuNum !== null ? Number(Math.max(0, Math.min(100, rawCpuNum)).toFixed(1)) : null;
+    const cpuPctClamped = cpuNum !== null ? cpuNum : 0;
+
+    const memUsedNum = sumMetric(c.allMemUsed, c.memUsed, 1);
+    let memLimitNum = this._formatContainerNumber(c.memLimit?.state, 1);
+    if ((c.allMemLimit?.length ?? 0) > 1) {
+      let maxLim = -Infinity;
+      for (const item of c.allMemLimit!) {
+        const val = this._formatContainerNumber(item.state, 1);
+        if (val !== null && val > maxLim) maxLim = val;
+      }
+      if (Number.isFinite(maxLim) && maxLim > -Infinity) memLimitNum = maxLim;
+    }
+
+    let memPctNum =
+      (c.allMemUsed?.length ?? 0) > 1 &&
+      memUsedNum !== null &&
+      memLimitNum !== null &&
+      memLimitNum > 0
+        ? Number(((memUsedNum / memLimitNum) * 100).toFixed(1))
+        : this._formatContainerNumber(c.memPct?.state, 1);
+    if (memPctNum === null && memUsedNum !== null && memLimitNum !== null && memLimitNum > 0) {
+      memPctNum = Number(((memUsedNum / memLimitNum) * 100).toFixed(1));
+    }
+    const memPctClamped = memPctNum !== null ? Math.max(0, Math.min(100, memPctNum)) : 0;
+
+    const rawMemUnit = String(
+      c.memUsed?.attributes.unit_of_measurement ??
+        c.memLimit?.attributes.unit_of_measurement ??
+        'MB',
+    ).trim();
+    const useGb =
+      (rawMemUnit.toUpperCase() === 'MB' || rawMemUnit.toUpperCase() === 'MIB') &&
+      ((memLimitNum ?? 0) >= 1024 || (memUsedNum ?? 0) >= 1024);
+    const fmtMemVal = (n: number) => (useGb ? (n / 1024).toFixed(1) : n.toFixed(n >= 100 ? 0 : 1));
+    const displayMemUnit = useGb ? 'GB' : rawMemUnit;
+    const memSubtext =
+      memUsedNum !== null && memLimitNum !== null
+        ? `${fmtMemVal(memUsedNum)} / ${fmtMemVal(memLimitNum)} ${displayMemUnit}`
+        : memUsedNum !== null
+          ? `${fmtMemVal(memUsedNum)} ${displayMemUnit}`
+          : '';
+
+    const getRingTone = (pct: number, hasVal: boolean, forceError = false) => {
+      if (isUnavailable || !hasVal || (!isRunning && !isPaused && pct === 0)) return 'muted';
+      if (forceError || pct >= 85) return 'error';
+      if (pct >= 60) return 'warn';
+      return 'normal';
+    };
+    const cpuTone = getRingTone(cpuPctClamped, cpuNum !== null);
+    const memTone = getRingTone(memPctClamped, memPctNum !== null || memUsedNum !== null, oomOn);
+
+    const semiCirc = Math.PI * 40;
+    const semiOffset = (pct: number) => (semiCirc * (1 - pct / 100)).toFixed(2);
+
+    // Actions resolution
+    const btnAvail = (b?: HassEntity) =>
+      Boolean(b && b.state !== 'unavailable' && (b.entity_id.startsWith('button.') || b.state !== 'unknown'));
+    const isStoppedState = !isRunning && !isPaused;
+    const showStart = isStoppedState && btnAvail(c.powerSwitch);
+    const startOrRestartDisabled = isUnavailable || (showStart ? false : !btnAvail(c.btnRestart));
+
+    const useResume = isPaused || (!btnAvail(c.btnPause) && btnAvail(c.btnResume));
+    const pauseResumeEnt = useResume ? c.btnResume ?? c.btnPause : c.btnPause ?? c.btnResume;
+    const pauseResumeDisabled = isUnavailable || !btnAvail(pauseResumeEnt);
+
+    const recreateDisabled = isUnavailable || !btnAvail(c.btnRecreate);
+    const stopKillEnt = btnAvail(c.btnKill) ? c.btnKill : c.powerSwitch;
+    const stopKillDisabled =
+      isUnavailable ||
+      !stopKillEnt ||
+      (stopKillEnt.entity_id.startsWith('switch.')
+        ? stopKillEnt.state !== 'on'
+        : !btnAvail(stopKillEnt));
+
+    const imageStr = String(c.image?.state ?? '').trim();
+    const restartSum = sumMetric(c.allRestartCount, c.restartCount, 0);
+    const restartNum = restartSum !== null ? restartSum : Number(c.restartCount?.state ?? NaN);
+    const restartHigh = Number.isFinite(restartNum) && restartNum > 0;
+    const restartDisplay = Number.isFinite(restartNum)
+      ? String(restartNum)
+      : String(c.restartCount?.state ?? '0');
+    const dockerEventRaw = String(c.dockerEvent?.state ?? '').trim();
+    const showDockerEvent =
+      Boolean(c.dockerEvent) &&
+      dockerEventRaw !== '' &&
+      dockerEventRaw.toLowerCase() !== 'unknown' &&
+      dockerEventRaw.toLowerCase() !== 'unavailable';
+
+    const usedInStructured = new Set<string>(
+      [
+        c.powerSwitch?.entity_id,
+        c.status?.entity_id,
+        c.image?.entity_id,
+        c.imageVersion?.entity_id,
+        c.imageCreated?.entity_id,
+        c.started?.entity_id,
+        c.restartCount?.entity_id,
+        c.cpuPct?.entity_id,
+        c.memPct?.entity_id,
+        c.memUsed?.entity_id,
+        c.memLimit?.entity_id,
+        c.oom?.entity_id,
+        c.update?.entity_id,
+        c.dockerEvent?.entity_id,
+        c.btnRestart?.entity_id,
+        c.btnPause?.entity_id,
+        c.btnResume?.entity_id,
+        c.btnRecreate?.entity_id,
+        c.btnKill?.entity_id,
+      ].filter(Boolean) as string[],
+    );
+
+    const extraRows = (this._config?.extra_entities ?? [])
+      .map((id) => this.hass?.states[id])
+      .filter((st): st is HassEntity => Boolean(st && !usedInStructured.has(st.entity_id)));
+
+    const footerMetaSegments = [
+      c.imageCreated
+        ? html`<span class="c-footer-seg"
+            >${isIt ? 'Immagine creata' : 'Image created'}
+            ${this._formatContainerTimestamp(c.imageCreated)}</span
+          >`
+        : null,
+      c.restartCount
+        ? html`<span class="c-footer-seg ${restartHigh ? 'is-error-txt' : ''}"
+            >${isIt ? 'Riavvii' : 'Restarts'}: ${restartDisplay}</span
+          >`
+        : null,
+      c.oom
+        ? html`<span class="c-footer-seg ${oomOn ? 'is-error-txt' : ''}"
+            >${oomOn
+              ? isIt
+                ? 'OOM rilevato'
+                : 'OOM detected'
+              : isIt
+                ? 'Memoria OK'
+                : 'Memory OK'}</span
+          >`
+        : null,
+      showDockerEvent ? html`<span class="c-footer-seg">${dockerEventRaw}</span>` : null,
+      ...extraRows.map(
+        (ext) => html`
+          <button
+            type="button"
+            class="c-footer-extra-btn"
+            @click=${() => this._openEntityMoreInfo(ext.entity_id)}
+          >
+            ${this._cleanSiblingLabel(ext)}: ${ext.state}${ext.attributes.unit_of_measurement ?? ''}
+          </button>
+        `,
+      ),
+    ].filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+    return html`
+      <div class="container-popup">
+        <!-- 1. Find My Device Style Radar Hero (Cookie-12 Scalloped Rings) -->
+        <div class="c-hero">
+          <button
+            type="button"
+            class="c-radar-stage is-${statusTone}"
+            aria-label=${`${containerName}: ${syntheticStatusLine}`}
+            @click=${() =>
+              (c.status ?? c.powerSwitch) &&
+              this._openEntityMoreInfo((c.status ?? c.powerSwitch)!.entity_id)}
+          >
+            <svg class="c-radar-outer-svg" viewBox="0 0 136 136" aria-hidden="true">
+              <path
+                class="c-radar-outer-path"
+                d=${COOKIE_OUTER_PATH}
+                fill="none"
+                stroke-width="2.5"
+              />
+            </svg>
+
+            <svg class="c-radar-wave-svg" viewBox="0 0 136 136" aria-hidden="true">
+              <path
+                class="c-radar-wave-path"
+                d=${COOKIE_OUTER_PATH}
+                fill="none"
+                stroke-width="2.5"
+              />
+            </svg>
+
+            <div class="c-radar-core-wrap">
+              <svg class="c-radar-core-svg" viewBox="0 0 68 68" aria-hidden="true">
+                <path class="c-radar-core-path" d=${COOKIE_INNER_PATH} />
+              </svg>
+              <div class="c-radar-icon" aria-hidden="true">
+                ${this._renderContainerHeroIcon(icon)}
+              </div>
+            </div>
+          </button>
+
+          <div class="c-hero-text">
+            <h2 class="c-hero-title">${containerName}</h2>
+            <p class="c-hero-subtitle">${syntheticStatusLine}</p>
+          </div>
+        </div>
+
+        <!-- 2. Continuous 360° Load-Colored Telemetry Rings (CPU & RAM) -->
+        ${c.cpuPct || c.memPct || c.memUsed
+          ? html`
+              <div class="c-rings-row">
+                ${c.cpuPct
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-ring-widget is-${cpuTone}"
+                        @click=${() => c.cpuPct && this._openEntityMoreInfo(c.cpuPct.entity_id)}
+                      >
+                        <div class="c-semi-wrap">
+                          <svg class="c-semi-svg" viewBox="0 0 100 60" aria-hidden="true">
+                            <path
+                              class="c-ring-track"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
+                              fill="none"
+                              stroke-width="6"
+                              stroke-linecap="round"
+                            />
+                            <path
+                              class="c-ring-arc ${cpuPctClamped <= 0 ? 'is-empty' : ''}"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
+                              fill="none"
+                              stroke-width="6"
+                              stroke-linecap="round"
+                              stroke-dasharray=${semiCirc.toFixed(2)}
+                              stroke-dashoffset=${semiOffset(cpuPctClamped)}
+                            />
+                          </svg>
+                          <svg class="c-semi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M15 9H9v6h6V9Zm-2 4h-2v-2h2v2Zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2Zm-4 6H7V7h10v10Z"
+                            />
+                          </svg>
+                        </div>
+                        <span class="c-ring-label">
+                          CPU: ${cpuNum !== null ? `${cpuNum}%` : '—'}
+                        </span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${c.memPct || c.memUsed
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-ring-widget is-${memTone}"
+                        @click=${() => {
+                          const target = c.memUsed ?? c.memPct;
+                          if (target) this._openEntityMoreInfo(target.entity_id);
+                        }}
+                      >
+                        <div class="c-semi-wrap">
+                          <svg class="c-semi-svg" viewBox="0 0 100 60" aria-hidden="true">
+                            <path
+                              class="c-ring-track"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
+                              fill="none"
+                              stroke-width="6"
+                              stroke-linecap="round"
+                            />
+                            <path
+                              class="c-ring-arc ${memPctClamped <= 0 ? 'is-empty' : ''}"
+                              d="M 10 52 A 40 40 0 0 1 90 52"
+                              fill="none"
+                              stroke-width="6"
+                              stroke-linecap="round"
+                              stroke-dasharray=${semiCirc.toFixed(2)}
+                              stroke-dashoffset=${semiOffset(memPctClamped)}
+                            />
+                          </svg>
+                          <svg class="c-semi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M2 7c0-1.1.9-2 2-2h16c1.1 0 2 .9 2 2v8c0 1.1-.9 2-2 2h-1v2h-2v-2h-3v2h-2v-2H8v2H6v-2H4c-1.1 0-2-.9-2-2V7Zm2 0v8h16V7H4Zm2 2h3v4H6V9Zm4.5 0h3v4h-3V9ZM15 9h3v4h-3V9Z"
+                            />
+                          </svg>
+                        </div>
+                        <span class="c-ring-label">
+                          RAM:
+                          ${memPctNum !== null
+                            ? `${memPctNum}%`
+                            : memUsedNum !== null
+                              ? `${fmtMemVal(memUsedNum)} ${displayMemUnit}`
+                              : '—'}
+                        </span>
+                        ${memSubtext
+                          ? html`<span class="c-ring-sublabel">${memSubtext}</span>`
+                          : nothing}
+                      </button>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+
+        <!-- 3. Pixel Buds Compact Oval Action Buttons (4-slot Horizontal Dock) -->
+        ${c.powerSwitch || c.btnRestart || c.btnPause || c.btnResume || c.btnRecreate || c.btnKill
+          ? html`
+              <div class="c-action-dock">
+                ${c.powerSwitch || c.btnRestart
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-act-item ${this._busyContainerAction === 'restart' ? 'is-busy' : ''}"
+                        ?disabled=${startOrRestartDisabled}
+                        @click=${() =>
+                          showStart
+                            ? c.powerSwitch && this._togglePowerEntity(c.powerSwitch)
+                            : this._pressContainerButton(c.btnRestart, 'restart')}
+                      >
+                        <span class="c-act-pill is-primary">
+                          ${showStart
+                            ? html`
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path fill="currentColor" d="M8 5v14l11-7-11-7Z" />
+                                </svg>
+                              `
+                            : html`
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path
+                                    fill="currentColor"
+                                    d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z"
+                                  />
+                                </svg>
+                              `}
+                        </span>
+                        <span class="c-act-label">
+                          ${showStart
+                            ? isIt
+                              ? 'Avvia'
+                              : 'Start'
+                            : isIt
+                              ? 'Riavvia'
+                              : 'Restart'}
+                        </span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${c.btnPause || c.btnResume
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-act-item ${this._busyContainerAction === 'pause_resume' ? 'is-busy' : ''}"
+                        ?disabled=${pauseResumeDisabled}
+                        @click=${() => this._pressContainerButton(pauseResumeEnt, 'pause_resume')}
+                      >
+                        <span class="c-act-pill is-secondary">
+                          ${useResume
+                            ? html`
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path
+                                    fill="currentColor"
+                                    d="M6 19h4V5H6v14Zm6-14v14l9-7-9-7Z"
+                                  />
+                                </svg>
+                              `
+                            : html`
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path fill="currentColor" d="M6 19h4V5H6v14Zm8-14v14h4V5h-4Z" />
+                                </svg>
+                              `}
+                        </span>
+                        <span class="c-act-label">
+                          ${useResume
+                            ? isIt
+                              ? 'Riprendi'
+                              : 'Resume'
+                            : isIt
+                              ? 'Pausa'
+                              : 'Pause'}
+                        </span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${c.btnRecreate
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-act-item ${this._armedContainerAction === 'recreate' ? 'is-armed' : ''} ${this._busyContainerAction === 'recreate' ? 'is-busy' : ''}"
+                        ?disabled=${recreateDisabled}
+                        @click=${() =>
+                          this._pressContainerButton(c.btnRecreate, 'recreate', 'recreate')}
+                      >
+                        <span class="c-act-pill is-tertiary">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="m19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9Zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5Z"
+                            />
+                          </svg>
+                        </span>
+                        <span class="c-act-label">
+                          ${this._armedContainerAction === 'recreate'
+                            ? isIt
+                              ? 'Conferma?'
+                              : 'Confirm?'
+                            : isIt
+                              ? 'Ricrea'
+                              : 'Recreate'}
+                        </span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${c.btnKill || c.powerSwitch
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-act-item ${this._armedContainerAction === 'kill' ? 'is-armed' : ''} ${this._busyContainerAction === 'kill' ? 'is-busy' : ''}"
+                        ?disabled=${stopKillDisabled}
+                        @click=${() => this._pressContainerButton(stopKillEnt, 'kill', 'kill')}
+                      >
+                        <span class="c-act-pill is-danger">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="currentColor" d="M7 7h10v10H7V7Z" />
+                          </svg>
+                        </span>
+                        <span class="c-act-label">
+                          ${this._armedContainerAction === 'kill'
+                            ? isIt
+                              ? 'Conferma?'
+                              : 'Confirm?'
+                            : isIt
+                              ? 'Arresta'
+                              : 'Stop'}
+                        </span>
+                      </button>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+
+        <!-- 4. Lightweight Assist Chip (Version / Update) & Minimal Typographic Footer -->
+        ${c.update || versionValid
+          ? html`
+              <div class="c-assist-wrap">
+                <button
+                  type="button"
+                  class="c-assist-chip ${updateOn ? 'is-update-available' : ''}"
+                  @click=${() => {
+                    const target = c.update ?? c.imageVersion;
+                    if (target) this._openEntityMoreInfo(target.entity_id);
+                  }}
+                >
+                  ${updateOn
+                    ? html`
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M11 19V7.83l-4.59 4.58L5 11l7-7 7 7-1.41 1.41L13 7.83V19h-2Z"
+                          />
+                        </svg>
+                      `
+                    : html`
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+                          />
+                        </svg>
+                      `}
+                  <span>
+                    ${updateOn
+                      ? latestStr
+                        ? `${isIt ? 'Aggiornamento disponibile' : 'Update available'} · ${latestStr}`
+                        : isIt
+                          ? 'Aggiornamento disponibile'
+                          : 'Update available'
+                      : versionValid
+                        ? `${versionStr} · ${isIt ? 'Aggiornata' : 'Up-to-date'}`
+                        : isIt
+                          ? 'Aggiornata'
+                          : 'Up-to-date'}
+                  </span>
+                </button>
+              </div>
+            `
+          : nothing}
+
+        ${imageStr || footerMetaSegments.length > 0
+          ? html`
+              <footer class="c-footer">
+                ${imageStr
+                  ? html`
+                      <button
+                        type="button"
+                        class="c-footer-img-btn ${this._copiedImage ? 'is-copied' : ''}"
+                        title=${isIt ? 'Tocca per copiare immagine' : 'Tap to copy image'}
+                        @click=${() => this._copyContainerImage(imageStr)}
+                      >
+                        ${this._copiedImage
+                          ? html`
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  fill="currentColor"
+                                  d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+                                />
+                              </svg>
+                              <span>${isIt ? 'Copiato negli appunti' : 'Copied to clipboard'}</span>
+                            `
+                          : html`
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path
+                                  fill="currentColor"
+                                  d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11v14Z"
+                                />
+                              </svg>
+                              <span class="c-footer-img-text">${imageStr}</span>
+                            `}
+                      </button>
+                    `
+                  : nothing}
+                ${footerMetaSegments.length > 0
+                  ? html`
+                      <div class="c-footer-meta">
+                        ${footerMetaSegments.map(
+                          (seg, i) =>
+                            html`${i > 0
+                              ? html`<span class="c-footer-dot" aria-hidden="true">·</span>`
+                              : nothing}${seg}`,
+                        )}
+                      </div>
+                    `
+                  : nothing}
+              </footer>
+            `
+          : nothing}
+      </div>
+    `;
+  }
+
+  private _renderSelectorPopup() {
+    const entity = this._entity;
+    const rawOptions = entity?.attributes.options;
+    const options = Array.isArray(rawOptions) ? rawOptions.map(String) : [];
+    const current = entity?.state ?? '';
+
+    if (options.length === 0) {
+      return html`
+        <div class="selector-empty">
+          Nessuna opzione disponibile per questa entità. Collega un <code>input_select</code> o
+          <code>select</code>.
+        </div>
+      `;
+    }
+
+    return html`
+      <m3e-option-selector
+        variant="standard"
+        ariaLabel="Seleziona opzione"
+        .caseInsensitive=${false}
+        .options=${options.map((opt) => ({ value: opt, label: opt }))}
+        .selectedValue=${current}
+        .pendingValue=${this._pendingSelectorOpt ?? ''}
+        @m3e-select=${(e: CustomEvent<{ value: string }>) => this._selectOption(e.detail.value)}
+      ></m3e-option-selector>
+    `;
+  }
+
+  private get _entityPictureUrl(): string {
+    if (!this._config?.show_entity_picture) return '';
+    const ent = this._entity;
+    if (!ent) return '';
+    const st = String(ent.state ?? '').toLowerCase();
+    if (st === 'unavailable' || st === 'unknown') return '';
+    if (ent.entity_id.startsWith('media_player.') && (st === 'off' || st === 'idle')) {
+      return '';
+    }
+    return String(
+      ent.attributes.entity_picture_local || ent.attributes.entity_picture || '',
+    ).trim();
+  }
+
+  protected updated(): void {
+    // Close selector popup only once HA confirms the selected option
+    if (this._pendingSelectorOpt !== null) {
+      const current = String(this._entity?.state ?? '');
+      if (current === this._pendingSelectorOpt) {
+        if (this._pendingSelectorTimer !== null) {
+          window.clearTimeout(this._pendingSelectorTimer);
+          this._pendingSelectorTimer = null;
+        }
+        this._pendingSelectorOpt = null;
+        if (this._popupOpen) {
+          window.setTimeout(() => this.closePopup(), 120);
+        }
+      }
+    }
+
+    // Close climate option sheet once HA confirms the new mode/preset/fan/swing
+    if (this._pendingClimateOpt !== null && this._activeSheet) {
+      const ent = this._entity;
+      const current =
+        this._activeSheet === 'mode'
+          ? String(ent?.state ?? '')
+          : this._activeSheet === 'preset'
+            ? String(ent?.attributes.preset_mode ?? '')
+            : this._activeSheet === 'fan'
+              ? String(ent?.attributes.fan_mode ?? '')
+              : String(ent?.attributes.swing_mode ?? '');
+      if (current.toLowerCase() === this._pendingClimateOpt.toLowerCase()) {
+        this._clearPendingClimateOpt();
+        window.setTimeout(() => this._closeActiveSheet(), 120);
+      }
+    }
+
+    const art = this._entityPictureUrl;
+    if (art !== this._lastArtUrl) {
+      this._lastArtUrl = art;
+      if (art) {
+        void extractArtworkPalette(art).then((pal) => {
+          if (this._lastArtUrl === art) {
+            this._artPalette = pal;
+          }
+        });
+      } else {
+        this._artPalette = null;
+      }
+    }
+
+    // Trigger directional M3 Expressive WAAPI number-change animation on Counter & Input Number popups
+    const popupType = this._resolvedPopupType;
+    if (this._popupOpen && (popupType === 'counter' || popupType === 'input_number')) {
+      const currentRaw =
+        popupType === 'input_number' && this._numDragging && this._numVal !== null
+          ? String(this._numVal)
+          : String(this._entity?.state ?? '');
+      if (this._lastAnimatedNumVal !== null && currentRaw !== this._lastAnimatedNumVal) {
+        const prevNum = Number(this._lastAnimatedNumVal);
+        const nextNum = Number(currentRaw);
+        let dir: 'up' | 'down' | 'reset' = this._pendingNumAnimDir ?? 'up';
+        if (!this._pendingNumAnimDir && Number.isFinite(prevNum) && Number.isFinite(nextNum)) {
+          dir = nextNum >= prevNum ? 'up' : 'down';
+        }
+        this._pendingNumAnimDir = null;
+        this._animateHeroNumber(popupType, dir, this._numDragging);
+      }
+      this._lastAnimatedNumVal = currentRaw;
+    } else {
+      this._lastAnimatedNumVal = null;
+      this._pendingNumAnimDir = null;
+    }
+  }
+
+  private _animateHeroNumber(
+    popupType: 'counter' | 'input_number',
+    dir: 'up' | 'down' | 'reset',
+    subtle: boolean,
+  ): void {
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const selector = popupType === 'counter' ? '.counter-hero-value' : '.num-hero-value';
+    const el = this.renderRoot.querySelector<HTMLElement>(selector);
+    if (!el || typeof el.animate !== 'function') return;
+
+    const keyframes: Keyframe[] =
+      dir === 'reset'
+        ? [
+            { transform: 'scale(0.84)', opacity: 0.45 },
+            { transform: 'scale(1.05)', opacity: 1, offset: 0.65 },
+            { transform: 'scale(1)', opacity: 1 },
+          ]
+        : subtle
+          ? [
+              { transform: `translateY(${dir === 'up' ? 5 : -5}px) scale(0.97)`, opacity: 0.78 },
+              { transform: 'translateY(0) scale(1)', opacity: 1 },
+            ]
+          : [
+              { transform: `translateY(${dir === 'up' ? 14 : -14}px) scale(0.92)`, opacity: 0.35 },
+              { transform: 'translateY(0) scale(1)', opacity: 1 },
+            ];
+
+    el.animate(keyframes, {
+      duration: subtle ? 160 : dir === 'reset' ? 320 : 280,
+      easing: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)',
+    });
+  }
+
+  /* =========================================================================
+     MAIN RENDER
+     ========================================================================= */
+  protected render() {
+    if (!this._config) return nothing;
+    const entity = this._entity;

@@ -1,0 +1,4743 @@
+===== src/cards/m3e-alarm-card.ts =====
+import { LitElement, html, css, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { classMap } from 'lit/directives/class-map.js';
+import type { HassEntity, HomeAssistant, M3EAlarmCardConfig } from '../types/home-assistant';
+import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
+import {
+  openModalDialog,
+  closeModalDialog,
+  forceCloseDialog,
+  pushSubSheet,
+  popSubSheet,
+} from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { PendingActionController, PENDING_PROP } from '../utils/pending-action';
+import { getLocale } from '../utils/i18n';
+import '../components/m3e-loading-indicator';
+import '../components/m3e-clock-picker';
+import '../components/m3e-option-selector';
+import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
+import '../editors/m3e-alarm-card-editor';
+
+interface ResolvedAlarm {
+  id: string;
+  alarmId: string;
+  sensorEntityId: string;
+  mediaPlayerId: string;
+  deviceName: string;
+  label?: string;
+  timeText: string;
+  sortMinutes: number;
+  recurrenceText: string;
+  isRecurring: boolean;
+  enabled: boolean;
+  snoozed: boolean;
+}
+
+function isAlexaAlarmSensor(entity: HassEntity, hass?: HomeAssistant): boolean {
+  const id = entity.entity_id.toLowerCase();
+  if (!id.startsWith('sensor.')) return false;
+  const attrs = entity.attributes;
+  // Strictly exclude Android Companion App / WearOS next_alarm sensors
+  if ('Package' in attrs || 'Time in Milliseconds' in attrs || 'Local Time' in attrs) {
+    return false;
+  }
+  const reg = hass?.entities?.[entity.entity_id];
+  if (reg?.platform) {
+    if (reg.platform !== 'alexa_media') return false;
+    return (
+      attrs.sorted_all !== undefined ||
+      attrs.sorted_active !== undefined ||
+      id.includes('alarm') ||
+      id.includes('allarme') ||
+      id.includes('sveglia')
+    );
+  }
+  if (attrs.sorted_all !== undefined || attrs.sorted_active !== undefined) {
+    return id.includes('alarm') || id.includes('allarme') || id.includes('sveglia');
+  }
+  return false;
+}
+
+function resolveAlexaMediaPlayer(
+  hass: HomeAssistant,
+  sensorId: string,
+): { entityId: string; name: string } {
+  const registry = hass.entities;
+  const sensorReg = registry?.[sensorId];
+
+  // 1. Authoritative language-independent match via shared Device Registry device_id
+  if (sensorReg?.device_id && registry) {
+    for (const entry of Object.values(registry)) {
+      if (
+        entry.device_id === sensorReg.device_id &&
+        entry.entity_id.startsWith('media_player.') &&
+        hass.states[entry.entity_id]
+      ) {
+        const mp = hass.states[entry.entity_id];
+        return {
+          entityId: entry.entity_id,
+          name: String(mp.attributes.friendly_name || entry.entity_id),
+        };
+      }
+    }
+  }
+
+  // 2. Fallback slug matching across EN/IT suffixes
+  const base = sensorId
+    .replace(/^sensor\./, '')
+    .replace(/_(next_alarm|prossimo_allarme|prossima_sveglia|alarm|allarme)$/i, '');
+  const candidate = `media_player.${base}`;
+  if (hass.states[candidate]) {
+    return {
+      entityId: candidate,
+      name: String(hass.states[candidate].attributes.friendly_name || candidate),
+    };
+  }
+
+  const sensorEnt = hass.states[sensorId];
+  const cleanName =
+    String(sensorEnt?.attributes.friendly_name || sensorId)
+      .replace(/\s*(next alarm|prossimo allarme|prossima sveglia|alarm|allarme|sveglia)\s*$/i, '')
+      .trim() || sensorId;
+  return { entityId: candidate, name: cleanName };
+}
+
+function formatRecurrence(
+  pattern: unknown,
+  originalDate: unknown,
+  isIt: boolean,
+): { text: string; recurring: boolean } {
+  const p = typeof pattern === 'string' ? pattern.trim().toUpperCase() : '';
+  if (p) {
+    if (p === 'P1D') return { text: isIt ? 'Ogni giorno' : 'Every day', recurring: true };
+    if (p === 'XXXX-WD') return { text: isIt ? 'Lun–Ven' : 'Weekdays', recurring: true };
+    if (p === 'XXXX-WE') return { text: isIt ? 'Sab–Dom' : 'Weekends', recurring: true };
+    const dayMapIt: Record<string, string> = {
+      '1': 'Lun',
+      '2': 'Mar',
+      '3': 'Mer',
+      '4': 'Gio',
+      '5': 'Ven',
+      '6': 'Sab',
+      '7': 'Dom',
+    };
+    const dayMapEn: Record<string, string> = {
+      '1': 'Mon',
+      '2': 'Tue',
+      '3': 'Wed',
+      '4': 'Thu',
+      '5': 'Fri',
+      '6': 'Sat',
+      '7': 'Sun',
+    };
+    const m = p.match(/WXX-([1-7])/);
+    if (m) {
+      return { text: (isIt ? dayMapIt : dayMapEn)[m[1]] ?? p, recurring: true };
+    }
+    return { text: p, recurring: true };
+  }
+  if (typeof originalDate === 'string' && originalDate.trim()) {
+    return { text: originalDate.trim(), recurring: false };
+  }
+  return { text: isIt ? 'Una volta' : 'Once', recurring: false };
+}
+
+function parseAlarmTime(
+  originalTime: unknown,
+  triggerTime: unknown,
+): { text: string; minutes: number } {
+  if (typeof originalTime === 'string' && originalTime.includes(':')) {
+    const parts = originalTime.split(':');
+    const hh = Math.max(0, Math.min(23, Number(parts[0]) || 0));
+    const mm = Math.max(0, Math.min(59, Number(parts[1]) || 0));
+    return {
+      text: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+      minutes: hh * 60 + mm,
+    };
+  }
+  if (typeof triggerTime === 'number' && Number.isFinite(triggerTime) && triggerTime > 0) {
+    const d = new Date(triggerTime > 1e12 ? triggerTime : triggerTime * 1000);
+    const hh = d.getHours();
+    const mm = d.getMinutes();
+    return {
+      text: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+      minutes: hh * 60 + mm,
+    };
+  }
+  return { text: '--:--', minutes: 9999 };
+}
+
+@customElement('m3e-alarm-card')
+export class M3EAlarmCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EAlarmCardConfig;
+  @state() private _pressedId: string | null = null;
+
+  // Popup state
+  @state() private _popupOpen = false;
+  @state() private _isClosing = false;
+  @state() private _popupMode: 'detail' | 'create' = 'detail';
+  @state() private _popupAlarm: ResolvedAlarm | null = null;
+  @state() private _confirmDeleteId: string | null = null;
+
+  // M3 24h Clock Dial & Create Alarm state
+  @state() private _dialMode: 'h' | 'm' = 'h';
+  @state() private _createHour = 7;
+  @state() private _createMinute = 30;
+  @state() private _createDays: string[] = [];
+  @state() private _createAlarmType: 'default' | 'music' = 'default';
+  @state() private _createMusicProvider = '';
+  @state() private _createMusicEntity = '';
+  @state() private _createTargetPlayer = '';
+  @state() private _saving = false;
+  @state() private _soundSheetOpen = false;
+  @state() private _soundSheetClosing = false;
+
+  @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
+  @query('.alarm-carousel') private _trackEl?: HTMLDivElement;
+
+  private readonly _pending = new PendingActionController(this);
+  private _dragActive = false;
+  private _dragMoved = false;
+  private _dragStartX = 0;
+  private _dragScrollLeft = 0;
+  public setConfig(config: M3EAlarmCardConfig): void {
+    if (!config) {
+      throw new Error('m3e-alarm-card: invalid configuration');
+    }
+    const hasExplicit = Boolean(
+      config.entity?.trim() || (Array.isArray(config.entities) && config.entities.length > 0),
+    );
+    this._config = {
+      tap_action: 'popup',
+      auto_detect: config.auto_detect ?? !hasExplicit,
+      show_disabled: config.show_disabled !== false,
+      ...config,
+    };
+  }
+
+  public getCardSize(): number {
+    return 4;
+  }
+
+  public getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: 'auto' as const,
+      min_rows: 3,
+    };
+  }
+
+  public static getStubConfig(hass?: HomeAssistant): M3EAlarmCardConfig {
+    const alarmSensor = hass
+      ? Object.values(hass.states).find((e) => isAlexaAlarmSensor(e, hass))?.entity_id
+      : undefined;
+    return {
+      type: 'custom:m3e-alarm-card',
+      entity: alarmSensor,
+      auto_detect: true,
+      show_disabled: true,
+      tap_action: 'popup',
+    };
+  }
+
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-alarm-card-editor');
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    forceCloseDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._isClosing = false;
+    });
+  }
+
+  private get _isIt(): boolean {
+    const lang = this.hass ? getLocale(this.hass) : 'en';
+    return lang.toLowerCase().startsWith('it');
+  }
+
+  private _collectWatchedSensors(hass: HomeAssistant): string[] {
+    if (!this._config) return [];
+    const ids = new Set<string>();
+    if (this._config.entity?.trim()) ids.add(this._config.entity.trim());
+    for (const extra of this._config.entities ?? []) {
+      if (extra?.trim()) ids.add(extra.trim());
+    }
+    if (this._config.auto_detect) {
+      for (const [id, ent] of Object.entries(hass.states)) {
+        if (isAlexaAlarmSensor(ent, hass)) ids.add(id);
+      }
+    }
+    return Array.from(ids);
+  }
+
+  private _getEchoCompanionEntities(playerEntityId: string): {
+    soundEntity?: HassEntity;
+    ascendingEntity?: HassEntity;
+  } {
+    if (!this.hass || !playerEntityId) return {};
+    const slug = playerEntityId.replace(/^media_player\./, '');
+    const soundEntity = this.hass.states[`select.${slug}_alarm_sound`];
+    const ascendingEntity = this.hass.states[`switch.${slug}_ascending_alarm`];
+    return {
+      soundEntity:
+        soundEntity && Array.isArray(soundEntity.attributes.options) ? soundEntity : undefined,
+      ascendingEntity,
+    };
+  }
+
+  private _soundSheetId = 0;
+
+  private _openSoundSheet(): void {
+    this._soundSheetClosing = false;
+    this._soundSheetOpen = true;
+    this._soundSheetId = pushSubSheet(() => this._closeSoundSheet());
+  }
+
+  private _closeSoundSheet(): void {
+    if (!this._soundSheetOpen || this._soundSheetClosing) return;
+    popSubSheet(this._soundSheetId);
+    this._soundSheetClosing = true;
+    window.setTimeout(() => {
+      this._soundSheetOpen = false;
+      this._soundSheetClosing = false;
+    }, 260);
+  }
+
+  private async _selectAlarmSound(entityId: string, option: string): Promise<void> {
+    if (!this.hass) return;
+    await this.hass.callService('select', 'select_option', {
+      entity_id: entityId,
+      option,
+    });
+    this._closeSoundSheet();
+  }
+
+  private async _toggleAscendingAlarm(entityId: string, turnOn: boolean): Promise<void> {
+    if (!this.hass) return;
+    await this.hass.callService('switch', turnOn ? 'turn_on' : 'turn_off', {
+      entity_id: entityId,
+    });
+  }
+
+  private _getAlexaPlayers(): Array<{ entityId: string; name: string }> {
+    if (!this.hass) return [];
+    const seen = new Map<string, string>();
+    const registry = this.hass.entities;
+
+    // 1. Discover ALL Alexa Media Player media_player.* entities directly from Device Registry
+    if (registry) {
+      for (const entry of Object.values(registry)) {
+        if (
+          entry.platform === 'alexa_media' &&
+          entry.entity_id.startsWith('media_player.') &&
+          this.hass.states[entry.entity_id]
+        ) {
+          const st = this.hass.states[entry.entity_id];
+          if (st.state === 'unavailable') continue;
+          seen.set(entry.entity_id, String(st.attributes.friendly_name || entry.entity_id));
+        }
+      }
+    }
+
+    // 2. Also include any Echo resolved from watched alarm sensors
+    for (const sid of this._collectWatchedSensors(this.hass)) {
+      const ent = this.hass.states[sid];
+      if (!ent || !isAlexaAlarmSensor(ent, this.hass)) continue;
+      const resolved = resolveAlexaMediaPlayer(this.hass, sid);
+      if (this.hass.states[resolved.entityId] && !seen.has(resolved.entityId)) {
+        seen.set(resolved.entityId, resolved.name);
+      }
+    }
+
+    return Array.from(seen.entries()).map(([entityId, name]) => ({ entityId, name }));
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_pressedId') ||
+      changedProps.has('_popupOpen') ||
+      changedProps.has('_isClosing') ||
+      changedProps.has('_popupMode') ||
+      changedProps.has('_popupAlarm') ||
+      changedProps.has('_confirmDeleteId') ||
+      changedProps.has('_dialMode') ||
+      changedProps.has('_createHour') ||
+      changedProps.has('_createMinute') ||
+      changedProps.has('_createDays') ||
+      changedProps.has('_createAlarmType') ||
+      changedProps.has('_soundSheetOpen') ||
+      changedProps.has('_soundSheetClosing') ||
+      changedProps.has('_createMusicProvider') ||
+      changedProps.has('_createMusicEntity') ||
+      changedProps.has('_createTargetPlayer') ||
+      changedProps.has('_saving') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
+    if (changedProps.has('hass') && this._config && this.hass && !this._isClosing) {
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+      if (!oldHass) return true;
+      if (oldHass.language !== this.hass.language) return true;
+      for (const id of this._collectWatchedSensors(this.hass)) {
+        if (oldHass.states[id] !== this.hass.states[id]) return true;
+      }
+    }
+    return false;
+  }
+
+  protected updated(changedProps: PropertyValues): void {
+    super.updated(changedProps);
+    if (changedProps.has('hass') || changedProps.has('_config')) {
+      const alarms = this._resolveAllAlarms();
+      for (const a of alarms) {
+        this._pending.sync(`toggle:${a.id}`, String(a.enabled));
+      }
+      if (this._popupOpen && this._popupAlarm) {
+        const refreshed = alarms.find((a) => a.id === this._popupAlarm!.id);
+        if (refreshed) this._popupAlarm = refreshed;
+      }
+    }
+  }
+
+  private _parseRawAlarmList(raw: unknown): Array<[string, Record<string, unknown>]> {
+    let parsed: unknown = raw;
+    if (typeof parsed === 'string' && parsed.trim()) {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        return [];
+      }
+    }
+    if (!Array.isArray(parsed)) return [];
+    const out: Array<[string, Record<string, unknown>]> = [];
+    for (const entry of parsed) {
+      if (Array.isArray(entry) && entry.length >= 2 && entry[1] && typeof entry[1] === 'object') {
+        out.push([String(entry[0] ?? ''), entry[1] as Record<string, unknown>]);
+      } else if (entry && typeof entry === 'object') {
+        const obj = entry as Record<string, unknown>;
+        out.push([String(obj.id ?? ''), obj]);
+      }
+    }
+    return out;
+  }
+
+  private _resolveAllAlarms(): ResolvedAlarm[] {
+    if (!this.hass || !this._config) return [];
+    const isIt = this._isIt;
+    const showDisabled = this._config.show_disabled !== false;
+    const sensors = this._collectWatchedSensors(this.hass);
+    const map = new Map<string, ResolvedAlarm>();
+
+    for (const sid of sensors) {
+      const ent = this.hass.states[sid];
+      if (!ent) continue;
+      const resolvedMp = resolveAlexaMediaPlayer(this.hass, sid);
+
+      const rawEntries = [
+        ...this._parseRawAlarmList(ent.attributes.sorted_all),
+        ...this._parseRawAlarmList(ent.attributes.sorted_active),
+      ];
+
+      for (const [rawId, obj] of rawEntries) {
+        const alarmId = rawId || String(obj.id ?? '');
+        if (!alarmId) continue;
+        const typeStr = String(obj.type ?? 'Alarm').toLowerCase();
+        if (typeStr && typeStr !== 'alarm' && typeStr !== 'musicalarm') continue;
+
+        const status = String(obj.status ?? 'OFF').toUpperCase();
+        const enabled = status === 'ON' || status === 'SNOOZED';
+        const snoozed = status === 'SNOOZED';
+        if (!enabled && !showDisabled) continue;
+
+        const { text: timeText, minutes: sortMinutes } = parseAlarmTime(
+          obj.originalTime,
+          obj.triggerTime,
+        );
+        const rec = formatRecurrence(obj.recurringPattern, obj.originalDate, isIt);
+        const label =
+          typeof obj.alarmLabel === 'string' && obj.alarmLabel.trim()
+            ? obj.alarmLabel.trim()
+            : undefined;
+        const key = `${sid}:${alarmId}`;
+
+        map.set(key, {
+          id: key,
+          alarmId,
+          sensorEntityId: sid,
+          mediaPlayerId: resolvedMp.entityId,
+          deviceName: resolvedMp.name,
+          label,
+          timeText,
+          sortMinutes,
+          recurrenceText: rec.text,
+          isRecurring: rec.recurring,
+          enabled,
+          snoozed,
+        });
+      }
+    }
+
+    const list = Array.from(map.values());
+    list.sort((a, b) => {
+      if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+      return a.sortMinutes - b.sortMinutes;
+    });
+    return list;
+  }
+
+  /* =========================================================================
+     ALEXA MEDIA PLAYER NATIVE ALARM ACTIONS
+     ========================================================================= */
+  private async _toggleAlarm(e: Event, alarm: ResolvedAlarm): Promise<void> {
+    e.stopPropagation();
+    if (!this.hass) return;
+    const service = alarm.enabled ? 'disable_alarm' : 'enable_alarm';
+    this._pending.start(`toggle:${alarm.id}`, String(alarm.enabled));
+    await this.hass.callService('alexa_media', service, {
+      entity_id: alarm.mediaPlayerId,
+      alarm_id: alarm.alarmId,
+    });
+  }
+
+  private async _skipNextAlarm(alarm: ResolvedAlarm): Promise<void> {
+    if (!this.hass) return;
+    this._pending.triggerStateless(`skip:${alarm.id}`, 1200);
+    await this.hass.callService('alexa_media', 'skip_next_alarm', {
+      entity_id: alarm.mediaPlayerId,
+      alarm_id: alarm.alarmId,
+    });
+  }
+
+  private async _deleteAlarm(alarm: ResolvedAlarm): Promise<void> {
+    if (!this.hass) return;
+    if (this._confirmDeleteId !== alarm.id) {
+      this._confirmDeleteId = alarm.id;
+      return;
+    }
+    this._pending.triggerStateless(`delete:${alarm.id}`, 1200);
+    try {
+      await this.hass.callService('alexa_media', 'delete_alarm', {
+        entity_id: alarm.mediaPlayerId,
+        alarm_id: alarm.alarmId,
+      });
+      this._confirmDeleteId = null;
+      this._closePopup();
+    } finally {
+      this._pending.clear(`delete:${alarm.id}`);
+    }
+  }
+
+  private _toggleCreateDay(day: string): void {
+    const presets = new Set(['everyday', 'weekdays', 'weekends', 'today', 'tomorrow']);
+    if (presets.has(day)) {
+      this._createDays = this._createDays.includes(day) ? [] : [day];
+      return;
+    }
+    const base = this._createDays.filter((d) => !presets.has(d));
+    if (base.includes(day)) {
+      this._createDays = base.filter((d) => d !== day);
+    } else {
+      this._createDays = [...base, day];
+    }
+  }
+
+  private async _createAlarm(): Promise<void> {
+    if (!this.hass || this._saving) return;
+    const target = this._createTargetPlayer || this._getAlexaPlayers()[0]?.entityId;
+    if (!target) return;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timeStr = `${pad(this._createHour)}:${pad(this._createMinute)}:00`;
+    const payload: Record<string, unknown> = {
+      entity_id: target,
+      time: timeStr,
+    };
+    if (this._createDays.length > 0) {
+      payload.days = [...this._createDays];
+    }
+    if (this._createAlarmType === 'music') {
+      payload.alarm_type = 'music';
+      if (this._createMusicProvider.trim()) {
+        payload.music_provider = this._createMusicProvider.trim();
+      }
+      if (this._createMusicEntity.trim()) {
+        payload.music_entity = this._createMusicEntity.trim();
+      }
+    }
+    this._saving = true;
+    try {
+      await this.hass.callService('alexa_media', 'create_alarm', payload);
+      this._closePopup();
+    } finally {
+      this._saving = false;
+    }
+  }
+
+  /* =========================================================================
+     POPUP & CAROUSEL GESTURES
+     ========================================================================= */
+  private async _openPopup(
+    mode: 'detail' | 'create',
+    alarm?: ResolvedAlarm | null,
+    originRect?: DOMRect,
+  ): Promise<void> {
+    if (this._popupOpen && this._dialogEl?.open) {
+      try {
+        if (this._dialogEl.matches(':modal')) return;
+      } catch {
+        // ignore
+      }
+      this._popupOpen = false;
+    }
+    this._popupMode = mode;
+    this._popupAlarm = alarm ?? null;
+    this._confirmDeleteId = null;
+    if (mode === 'create') {
+      const players = this._getAlexaPlayers();
+      this._createTargetPlayer = alarm?.mediaPlayerId || players[0]?.entityId || '';
+      this._dialMode = 'h';
+      this._createDays = [];
+      this._createAlarmType = 'default';
+      this._createMusicProvider = '';
+      this._createMusicEntity = '';
+    }
+    this._popupOpen = true;
+    this._isClosing = false;
+    await this.updateComplete;
+    if (this._dialogEl) {
+      openModalDialog(this._dialogEl, this._surfaceEl ?? null, {
+        originRect,
+        onRequestClose: () => this._closePopup(),
+        onForceReset: () => {
+          this._popupOpen = false;
+          this._isClosing = false;
+        },
+      });
+    }
+  }
+
+  private _closePopup(): void {
+    if (!this._dialogEl || this._isClosing) return;
+    this._isClosing = true;
+    this._confirmDeleteId = null;
+    closeModalDialog(this._dialogEl, this._surfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._isClosing = false;
+    });
+  }
+
+  private _onTrackMouseDown = (e: MouseEvent): void => {
+    if (!this._trackEl || e.button !== 0) return;
+    if ((e.target as HTMLElement)?.closest('button')) return;
+    this._dragActive = true;
+    this._dragMoved = false;
+    this._dragStartX = e.pageX - this._trackEl.offsetLeft;
+    this._dragScrollLeft = this._trackEl.scrollLeft;
+  };
+
+  private _onTrackMouseMove = (e: MouseEvent): void => {
+    if (!this._dragActive || !this._trackEl) return;
+    const x = e.pageX - this._trackEl.offsetLeft;
+    const walk = x - this._dragStartX;
+    if (Math.abs(walk) > 6) {
+      this._dragMoved = true;
+      e.preventDefault();
+      this._trackEl.scrollLeft = this._dragScrollLeft - walk;
+    }
+  };
+
+  private _onTrackMouseUp = (): void => {
+    this._dragActive = false;
+  };
+
+  private _handleCardClick(e: MouseEvent, alarm: ResolvedAlarm): void {
+    if (this._dragMoved) {
+      this._dragMoved = false;
+      return;
+    }
+    if ((e.target as HTMLElement)?.closest('button')) return;
+    const action = this._config?.tap_action ?? 'popup';
+    if (action === 'none') return;
+    if (action === 'more-info') {
+      this.dispatchEvent(
+        new CustomEvent('hass-more-info', {
+          bubbles: true,
+          composed: true,
+          detail: { entityId: alarm.sensorEntityId },
+        }),
+      );
+      return;
+    }
+    const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+    void this._openPopup('detail', alarm, rect);
+  }
+
+  private _renderAlarmTile(alarm: ResolvedAlarm, isSingleFull: boolean) {
+    const it = this._isIt;
+    const isPending = this._pending.isPending(`toggle:${alarm.id}`);
+    const title = alarm.label || alarm.deviceName;
+    const statusLabel = alarm.snoozed
+      ? it
+        ? 'Posticipata'
+        : 'Snoozed'
+      : alarm.enabled
+        ? it
+          ? 'Attiva'
+          : 'Active'
+        : it
+          ? 'Disattiva'
+          : 'Off';
+
+    const cardClasses = {
+      'alarm-root': true,
+      'is-active': alarm.enabled,
+      'is-pressed': this._pressedId === alarm.id,
+      'is-wide-card': isSingleFull,
+    };
+
+    return html`
+      <div class="carousel-slide ${isSingleFull ? 'is-full' : 'is-half'}">
+        <ha-card
+          class=${classMap(cardClasses)}
+          @pointerdown=${(e: PointerEvent) => {
+            if ((e.target as HTMLElement)?.closest('button')) return;
+            this._pressedId = alarm.id;
+          }}
+          @pointerup=${() => {
+            this._pressedId = null;
+          }}
+          @pointerleave=${() => {
+            this._pressedId = null;
+          }}
+          @click=${(e: MouseEvent) => this._handleCardClick(e, alarm)}
+        >
+          <div class="state-layer" aria-hidden="true"></div>
+
+          <div class="header">
+            <div class="title-wrap">
+              ${!isSingleFull && this.hass?.states[alarm.sensorEntityId]
+                ? html`<ha-state-icon
+                    class="leading-icon"
+                    .hass=${this.hass}
+                    .stateObj=${this.hass.states[alarm.sensorEntityId]}
+                  ></ha-state-icon>`
+                : html`<ha-icon
+                    class="leading-icon"
+                    icon=${alarm.enabled ? 'mdi:alarm' : 'mdi:alarm-off'}
+                  ></ha-icon>`}
+              <span class="title">${title}</span>
+            </div>
+            <span class="status-chip">${statusLabel}</span>
+          </div>
+
+          <div class="body">
+            <div class="clock-col">
+              <span class="alarm-time">${alarm.timeText}</span>
+              <span class="alarm-recurrence">${alarm.recurrenceText}</span>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked=${String(alarm.enabled)}
+              aria-label=${alarm.enabled
+                ? it
+                  ? 'Disattiva sveglia'
+                  : 'Disable alarm'
+                : it
+                  ? 'Attiva sveglia'
+                  : 'Enable alarm'}
+              class=${classMap({ 'm3-switch': true, checked: alarm.enabled })}
+              @click=${(e: Event) => this._toggleAlarm(e, alarm)}
+            >
+              <span class="m3-switch-thumb">
+                ${isPending
+                  ? html`<m3e-loading-indicator size="14"></m3e-loading-indicator>`
+                  : nothing}
+              </span>
+            </button>
+          </div>
+
+          <div class="footer">${alarm.label ? alarm.deviceName : 'Alexa'}</div>
+        </ha-card>
+      </div>
+    `;
+  }
+
+  private _renderAddSlide(it: boolean) {
+    return html`
+      <div class="carousel-slide is-add-slot">
+        <button
+          type="button"
+          class="transparent-add-btn"
+          title=${it ? 'Nuova sveglia Alexa' : 'New Alexa alarm'}
+          aria-label=${it ? 'Nuova sveglia Alexa' : 'New Alexa alarm'}
+          @click=${(e: MouseEvent) => {
+            if (this._dragMoved) {
+              this._dragMoved = false;
+              return;
+            }
+            const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+            void this._openPopup('create', null, rect);
+          }}
+        >
+          <span class="add-fab-circle">
+            <ha-icon icon="mdi:plus"></ha-icon>
+          </span>
+        </button>
+      </div>
+    `;
+  }
+
+  private _renderEmptySlide(it: boolean) {
+    return html`
+      <div class="carousel-slide is-half">
+        <ha-card class="alarm-root empty-alarm-card">
+          <div class="header">
+            <div class="title-wrap">
+              <ha-icon class="leading-icon" icon="mdi:alarm"></ha-icon>
+              <span class="title">${this._config?.name || (it ? 'Sveglie' : 'Alarms')}</span>
+            </div>
+            <span class="status-chip">${it ? 'Vuoto' : 'Empty'}</span>
+          </div>
+          <div class="body">
+            <div class="clock-col">
+              <span class="alarm-time">--:--</span>
+              <span class="alarm-recurrence">${it ? 'Nessuna sveglia' : 'No alarms found'}</span>
+            </div>
+          </div>
+          <div class="footer">Alexa</div>
+        </ha-card>
+      </div>
+    `;
+  }
+
+  private _renderClockDial() {
+    return html`
+      <m3e-clock-picker
+        .hour=${this._createHour}
+        .minute=${this._createMinute}
+        .mode=${this._dialMode}
+        @time-changed=${(e: CustomEvent<ClockPickerChangeDetail>) => {
+          this._createHour = e.detail.hour;
+          this._createMinute = e.detail.minute;
+        }}
+        @mode-changed=${(e: CustomEvent<{ mode: ClockDialMode }>) => {
+          this._dialMode = e.detail.mode;
+        }}
+      ></m3e-clock-picker>
+    `;
+  }
+
+  private _renderPopup() {
+    const it = this._isIt;
+    const isCreate = this._popupMode === 'create' || !this._popupAlarm;
+    const alarm = this._popupAlarm;
+    const players = this._getAlexaPlayers();
+
+    const activeTarget = this._createTargetPlayer || players[0]?.entityId || '';
+    const { soundEntity, ascendingEntity } = this._getEchoCompanionEntities(activeTarget);
+    const soundOptions = Array.isArray(soundEntity?.attributes.options)
+      ? (soundEntity!.attributes.options as string[])
+      : [];
+    const ascendingOn = ascendingEntity?.state === 'on';
+
+    return html`
+      <dialog
+        class="m3e-dialog"
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          this._closePopup();
+        }}
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this._closePopup();
+        }}
+      >
+        <div
+          class="m3e-dialog-surface alarm-sheet"
+          @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+        >
+          <header class="sheet-header">
+            <button
+              type="button"
+              class="icon-circle-btn"
+              aria-label=${it ? 'Chiudi' : 'Close'}
+              @click=${() => this._closePopup()}
+            >
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
+
+            <div class="sheet-title-col">
+              <span class="sheet-title">
+                ${isCreate
+                  ? it
+                    ? 'Nuova sveglia'
+                    : 'New alarm'
+                  : alarm?.label || alarm?.deviceName || (it ? 'Sveglia' : 'Alarm')}
+              </span>
+              <span class="sheet-subtitle">
+                ${isCreate
+                  ? 'Alexa Media Player'
+                  : `${alarm?.deviceName ?? ''} · ${alarm?.recurrenceText ?? ''}`}
+              </span>
+            </div>
+          </header>
+
+          ${isCreate
+            ? html`
+                ${this._renderClockDial()}
+
+                <div class="m3-settings-stack">
+                  <!-- Connected M3 Segmented Repeat Presets -->
+                  <div class="m3-group">
+                    <span class="m3-group-label">${it ? 'Ripetizione' : 'Repeat'}</span>
+                    <div class="seg-group">
+                      ${(
+                        [
+                          { id: '', label: it ? 'Una volta' : 'Once' },
+                          { id: 'everyday', label: it ? 'Ogni giorno' : 'Daily' },
+                          { id: 'weekdays', label: it ? 'Lun–Ven' : 'Weekdays' },
+                          { id: 'weekends', label: it ? 'Weekend' : 'Weekend' },
+                        ] as const
+                      ).map((preset) => {
+                        const selected =
+                          preset.id === ''
+                            ? this._createDays.length === 0
+                            : this._createDays.includes(preset.id);
+                        return html`
+                          <button
+                            type="button"
+                            class="seg-btn ${selected ? 'is-selected' : ''}"
+                            @click=${() => {
+                              this._createDays = preset.id ? [preset.id] : [];
+                            }}
+                          >
+                            ${preset.label}
+                          </button>
+                        `;
+                      })}
+                    </div>
+
+                    <div class="weekday-row">
+                      ${(
+                        [
+                          { id: 'mon', it: 'L', en: 'M' },
+                          { id: 'tue', it: 'M', en: 'T' },
+                          { id: 'wed', it: 'M', en: 'W' },
+                          { id: 'thu', it: 'G', en: 'T' },
+                          { id: 'fri', it: 'V', en: 'F' },
+                          { id: 'sat', it: 'S', en: 'S' },
+                          { id: 'sun', it: 'D', en: 'S' },
+                        ] as const
+                      ).map((d) => {
+                        const active = this._createDays.includes(d.id);
+                        return html`
+                          <button
+                            type="button"
+                            class="day-pill ${active ? 'is-selected' : ''}"
+                            @click=${() => this._toggleCreateDay(d.id)}
+                          >
+                            ${it ? d.it : d.en}
+                          </button>
+                        `;
+                      })}
+                    </div>
+                  </div>
+
+                  <!-- Native M3 Filter Chips for Echo Device -->
+                  ${players.length > 0
+                    ? html`
+                        <div class="m3-group">
+                          <span class="m3-group-label">${it ? 'Dispositivo Echo' : 'Echo device'}</span>
+                          <div class="m3-filter-chip-wrap">
+                            ${players.map((p) => {
+                              const selected = activeTarget === p.entityId;
+                              return html`
+                                <button
+                                  type="button"
+                                  class="m3-filter-chip ${selected ? 'is-selected' : ''}"
+                                  aria-pressed=${String(selected)}
+                                  @click=${() => {
+                                    this._createTargetPlayer = p.entityId;
+                                  }}
+                                >
+                                  <ha-icon icon=${selected ? 'mdi:check' : 'mdi:speaker'}></ha-icon>
+                                  <span>${p.name}</span>
+                                </button>
+                              `;
+                            })}
+                          </div>
+                        </div>
+                      `
+                    : nothing}
+
+                  <!-- Connected 2-Segment Alarm Type -->
+                  <div class="m3-group">
+                    <span class="m3-group-label">${it ? 'Suoneria' : 'Alarm sound'}</span>
+                    <div class="seg-group">
+                      <button
+                        type="button"
+                        class="seg-btn ${this._createAlarmType === 'default' ? 'is-selected' : ''}"
+                        @click=${() => {
+                          this._createAlarmType = 'default';
+                        }}
+                      >
+                        ${it ? 'Predefinita' : 'Default'}
+                      </button>
+                      <button
+                        type="button"
+                        class="seg-btn ${this._createAlarmType === 'music' ? 'is-selected' : ''}"
+                        @click=${() => {
+                          this._createAlarmType = 'music';
+                        }}
+                      >
+                        ${it ? 'Musica' : 'Music'}
+                      </button>
+                    </div>
+
+                    ${this._createAlarmType === 'default' && soundEntity && soundOptions.length > 0
+                      ? html`
+                          <button
+                            type="button"
+                            class="amp-sound-picker"
+                            @click=${() => this._openSoundSheet()}
+                          >
+                            <ha-icon icon="mdi:alarm-note"></ha-icon>
+                            <span class="amp-sound-text">
+                              <span class="amp-sound-label">${it ? 'Suono predefinito' : 'Default sound'}</span>
+                              <span class="amp-sound-val">${soundEntity.state || soundOptions[0]}</span>
+                            </span>
+                            <ha-icon class="amp-sound-chev" icon="mdi:chevron-right"></ha-icon>
+                          </button>
+                        `
+                      : nothing}
+
+                    ${this._createAlarmType === 'music'
+                      ? html`
+                          <div class="music-fields">
+                            <label class="m3-text-field">
+                              <span class="m3-tf-label">${it ? 'Provider' : 'Provider'}</span>
+                              <input
+                                type="text"
+                                class="m3-tf-input"
+                                .value=${this._createMusicProvider}
+                                placeholder="Spotify, TuneIn..."
+                                @input=${(e: InputEvent) => {
+                                  this._createMusicProvider = (e.target as HTMLInputElement).value;
+                                }}
+                              />
+                            </label>
+                            <label class="m3-text-field">
+                              <span class="m3-tf-label">${it ? 'Stazione o playlist' : 'Station or playlist'}</span>
+                              <input
+                                type="text"
+                                class="m3-tf-input"
+                                .value=${this._createMusicEntity}
+                                placeholder=${it ? 'Es. Radio Deejay' : 'e.g. Chill Hits'}
+                                @input=${(e: InputEvent) => {
+                                  this._createMusicEntity = (e.target as HTMLInputElement).value;
+                                }}
+                              />
+                            </label>
+                          </div>
+                        `
+                      : nothing}
+                  </div>
+
+                  ${ascendingEntity
+                    ? html`
+                        <div class="amp-toggle-row">
+                          <div class="amp-toggle-info">
+                            <ha-icon icon="mdi:trending-up"></ha-icon>
+                            <span>${it ? 'Sveglia graduale' : 'Ascending alarm'}</span>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked=${String(ascendingOn)}
+                            class="amp-switch ${ascendingOn ? 'is-on' : ''}"
+                            @click=${() =>
+                              void this._toggleAscendingAlarm(ascendingEntity.entity_id, !ascendingOn)}
+                          >
+                            <span class="amp-switch-thumb"></span>
+                          </button>
+                        </div>
+                      `
+                    : nothing}
+                </div>
+
+                <button
+                  type="button"
+                  class="m3-pill-btn is-primary"
+                  ?disabled=${this._saving || (!this._createTargetPlayer && players.length === 0)}
+                  @click=${() => this._createAlarm()}
+                >
+                  ${this._saving
+                    ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                    : html`<ha-icon icon="mdi:alarm-check"></ha-icon>`}
+                  <span>${it ? 'Crea sveglia' : 'Create alarm'}</span>
+                </button>
+              `
+            : alarm
+              ? html`
+                  <div class="detail-hero">
+                    <span class="detail-clock">${alarm.timeText}</span>
+                    <span class="detail-sub">${alarm.recurrenceText}</span>
+                  </div>
+
+                  <div class="detail-actions">
+                    <button
+                      type="button"
+                      class="m3-pill-btn ${alarm.enabled ? 'is-tonal' : 'is-primary'}"
+                      @click=${(e: Event) => this._toggleAlarm(e, alarm)}
+                    >
+                      <ha-icon icon=${alarm.enabled ? 'mdi:alarm-off' : 'mdi:alarm-check'}></ha-icon>
+                      <span>
+                        ${alarm.enabled
+                          ? it
+                            ? 'Disattiva'
+                            : 'Disable'
+                          : it
+                            ? 'Attiva'
+                            : 'Enable'}
+                      </span>
+                    </button>
+
+                    ${alarm.enabled && alarm.isRecurring
+                      ? html`
+                          <button
+                            type="button"
+                            class="m3-squircle-btn"
+                            @click=${() => this._skipNextAlarm(alarm)}
+                          >
+                            <ha-icon icon="mdi:skip-next"></ha-icon>
+                            <span>${it ? 'Salta prossima' : 'Skip next'}</span>
+                          </button>
+                        `
+                      : nothing}
+
+                    <button
+                      type="button"
+                      class="m3-squircle-btn is-danger"
+                      @click=${() => this._deleteAlarm(alarm)}
+                    >
+                      <ha-icon icon="mdi:delete-outline"></ha-icon>
+                      <span>
+                        ${this._confirmDeleteId === alarm.id
+                          ? it
+                            ? 'Conferma eliminazione'
+                            : 'Confirm delete'
+                          : it
+                            ? 'Elimina sveglia'
+                            : 'Delete alarm'}
+                      </span>
+                    </button>
+                  </div>
+                `
+              : nothing}
+        </div>
+
+        ${this._soundSheetOpen && soundEntity && soundOptions.length > 0
+          ? html`
+              <div
+                class="sound-sheet-backdrop ${this._soundSheetClosing ? 'is-closing' : ''}"
+                @click=${() => this._closeSoundSheet()}
+              >
+                <div
+                  class="sound-sheet ${this._soundSheetClosing ? 'is-closing' : ''}"
+                  @click=${(e: Event) => e.stopPropagation()}
+                >
+                  <m3e-option-selector
+                    variant="standard"
+                    .sheetTitle=${it ? 'Suoneria sveglia' : 'Alarm sound'}
+                    .options=${soundOptions.map((opt) => ({ value: opt, label: opt }))}
+                    .selectedValue=${soundEntity.state || ''}
+                    @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                      void this._selectAlarmSound(soundEntity.entity_id, e.detail.value)}
+                    @m3e-close=${() => this._closeSoundSheet()}
+                  ></m3e-option-selector>
+                </div>
+              </div>
+            `
+          : nothing}
+      </dialog>
+    `;
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const it = this._isIt;
+    const alarms = this._resolveAllAlarms();
+    const count = alarms.length;
+
+    return html`
+      <div
+        class="alarm-carousel ${count === 1 ? 'is-single' : 'is-multi'}"
+        @mousedown=${this._onTrackMouseDown}
+        @mousemove=${this._onTrackMouseMove}
+        @mouseup=${this._onTrackMouseUp}
+        @mouseleave=${this._onTrackMouseUp}
+      >
+        ${count === 0
+          ? html`${this._renderEmptySlide(it)}${this._renderAddSlide(it)}`
+          : count === 1
+            ? html`${this._renderAlarmTile(alarms[0], true)}${this._renderAddSlide(it)}`
+            : html`
+                ${alarms.map((a) => this._renderAlarmTile(a, false))}
+                ${this._renderAddSlide(it)}
+              `}
+      </div>
+
+      ${this._popupOpen ? this._renderPopup() : nothing}
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    m3eDialogStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+      }
+
+      .alarm-carousel {
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        width: 100%;
+        padding: 4px 2px 10px;
+        box-sizing: border-box;
+        overflow-x: auto;
+        overflow-y: visible;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+      }
+
+      .alarm-carousel::-webkit-scrollbar {
+        display: none;
+      }
+
+      .alarm-carousel.is-single {
+        overflow: visible;
+      }
+
+      .carousel-slide {
+        scroll-snap-align: start;
+        flex-shrink: 0;
+        display: flex;
+      }
+
+      .carousel-slide.is-full {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .carousel-slide.is-half {
+        width: calc(50% - 5px);
+        min-width: 220px;
+      }
+
+      .carousel-slide.is-add-slot {
+        width: 58px;
+        flex: 0 0 58px;
+        align-items: center;
+        justify-content: center;
+      }
+
+      @media (max-width: 520px) {
+        .carousel-slide.is-half {
+          width: calc(78% - 5px);
+          min-width: 210px;
+        }
+      }
+
+      .transparent-add-btn {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 120px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .add-fab-circle {
+        width: 54px;
+        height: 54px;
+        border-radius: 18px;
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        display: grid;
+        place-items: center;
+        transition:
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .transparent-add-btn:active .add-fab-circle {
+        border-radius: 27px;
+        transform: scale(0.91);
+      }
+
+      .add-fab-circle ha-icon {
+        --mdc-icon-size: 26px;
+      }
+
+      ha-card.alarm-root {
+        position: relative;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 172px;
+        padding: 16px 18px;
+        box-sizing: border-box;
+        overflow: hidden;
+        cursor: pointer;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        color: var(--md-sys-color-on-surface);
+        transition:
+          transform 240ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 220ms ease,
+          color 220ms ease;
+      }
+
+      ha-card.alarm-root.is-active {
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      ha-card.alarm-root.is-pressed {
+        transform: scale(var(--m3e-press-scale-tile, 0.965));
+      }
+
+      ha-card.alarm-root.is-wide-card.is-pressed {
+        transform: scale(var(--m3e-press-scale-card, 0.978));
+      }
+
+      .state-layer {
+        position: absolute;
+        inset: 0;
+        background: transparent;
+        pointer-events: none;
+        transition: background-color 150ms ease;
+      }
+
+      @media (hover: hover) {
+        ha-card.alarm-root:hover .state-layer {
+          background-color: color-mix(in srgb, currentColor 8%, transparent);
+        }
+      }
+
+      .header {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .leading-icon {
+        --mdc-icon-size: 21px;
+        flex-shrink: 0;
+        color: var(--md-sys-color-primary);
+      }
+
+      ha-card.is-active .leading-icon {
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 20px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .status-chip {
+        flex-shrink: 0;
+        padding: 3px 9px;
+        border-radius: 12px;
+        font-size: 11px;
+        font-weight: 600;
+        background-color: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      ha-card.is-active .status-chip {
+        background-color: color-mix(in srgb, var(--md-sys-color-on-primary-container) 14%, transparent);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .body {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 12px 0;
+      }
+
+      .clock-col {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .alarm-time {
+        font-size: 36px;
+        font-weight: 600;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .alarm-recurrence {
+        font-size: 12.5px;
+        font-weight: 500;
+        opacity: 0.82;
+      }
+
+      .footer {
+        position: relative;
+        z-index: 1;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      ha-card.is-active .footer {
+        color: var(--md-sys-color-on-primary-container);
+        opacity: 0.88;
+      }
+
+      /* M3 Switch */
+      .m3-switch {
+        appearance: none;
+        border: 2px solid var(--md-sys-color-outline);
+        background-color: var(--md-sys-color-surface-container-highest);
+        width: 52px;
+        height: 32px;
+        border-radius: 16px;
+        padding: 2px;
+        cursor: pointer;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        transition: background-color 200ms ease, border-color 200ms ease;
+      }
+
+      .m3-switch.checked {
+        background-color: var(--md-sys-color-primary);
+        border-color: var(--md-sys-color-primary);
+      }
+
+      ha-card.is-active .m3-switch.checked {
+        background-color: var(--md-sys-color-on-primary-container);
+        border-color: var(--md-sys-color-on-primary-container);
+      }
+
+      .m3-switch-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 12px;
+        background-color: var(--md-sys-color-outline);
+        color: var(--md-sys-color-primary);
+        display: grid;
+        place-items: center;
+        transform: translateX(2px);
+        transition:
+          transform 220ms cubic-bezier(0.2, 0, 0, 1),
+          width 160ms ease,
+          height 160ms ease;
+      }
+
+      .m3-switch.checked .m3-switch-thumb {
+        width: 24px;
+        height: 24px;
+        background-color: var(--md-sys-color-on-primary);
+        transform: translateX(20px);
+      }
+
+      ha-card.is-active .m3-switch.checked .m3-switch-thumb {
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      /* =====================================================================
+         POPUP SHEET + M3 24H CLOCK DIAL + TONAL SETTINGS
+         ===================================================================== */
+      .alarm-sheet {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        max-width: 420px;
+        width: 100%;
+      }
+
+      .sheet-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .sheet-title-col {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .sheet-title {
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sheet-subtitle {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .icon-circle-btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        width: 44px;
+        height: 44px;
+        border-radius: 9999px;
+        display: grid;
+        place-items: center;
+        background-color: transparent;
+        color: var(--md-sys-color-on-surface);
+        flex-shrink: 0;
+        transition:
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .icon-circle-btn:hover {
+        background-color: color-mix(in srgb, currentColor 8%, transparent);
+      }
+
+      .icon-circle-btn:active {
+        transform: scale(0.92);
+      }
+
+      /* Native M3E Tonal Settings Stack (zero harsh borders) */
+      .m3-settings-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .m3-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .m3-group-label {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--md-sys-color-on-surface-variant);
+        padding-left: 4px;
+      }
+
+      /* Connected M3 Segmented Pill Bar */
+      .seg-group {
+        display: flex;
+        gap: 3px;
+        width: 100%;
+      }
+
+      .seg-btn {
+        appearance: none;
+        border: 0;
+        flex: 1 1 0;
+        height: 38px;
+        padding: 0 8px;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background-color 180ms ease,
+          color 180ms ease,
+          border-radius 200ms cubic-bezier(0.2, 0, 0, 1),
+          transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .seg-btn:first-child {
+        border-radius: 19px 8px 8px 19px;
+      }
+
+      .seg-btn:last-child {
+        border-radius: 8px 19px 19px 8px;
+      }
+
+      .seg-btn.is-selected {
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        font-weight: 600;
+        border-radius: 19px;
+      }
+
+      .seg-btn:active {
+        transform: scale(0.95);
+      }
+
+      /* Borderless Tonal Weekday Pills */
+      .weekday-row {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+      }
+
+      .day-pill {
+        appearance: none;
+        border: 0;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface-variant);
+        height: 40px;
+        border-radius: 20px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 180ms ease,
+          color 180ms ease;
+      }
+
+      .day-pill.is-selected {
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        border-radius: 12px;
+      }
+
+      .day-pill:active {
+        transform: scale(0.92);
+      }
+
+      /* Native M3 Filter Chips for Echo Device */
+      .m3-filter-chip-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .m3-filter-chip {
+        appearance: none;
+        height: 32px;
+        padding: 0 12px 0 8px;
+        border: 1px solid var(--md-sys-color-outline);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition:
+          background-color 180ms ease,
+          color 180ms ease,
+          border-color 180ms ease,
+          transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-filter-chip ha-icon {
+        --mdc-icon-size: 16px;
+      }
+
+      .m3-filter-chip.is-selected {
+        border-color: transparent;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .m3-filter-chip:active {
+        transform: scale(0.95);
+      }
+
+      .amp-sound-picker {
+        appearance: none;
+        border: 0;
+        margin-top: 6px;
+        width: 100%;
+        min-height: 52px;
+        padding: 8px 14px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        font-family: inherit;
+      }
+
+      .amp-sound-picker ha-icon {
+        --mdc-icon-size: 20px;
+        color: var(--md-sys-color-primary);
+        flex-shrink: 0;
+      }
+
+      .amp-sound-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .amp-sound-label {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .amp-sound-val {
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .amp-sound-chev {
+        color: var(--md-sys-color-on-surface-variant) !important;
+      }
+
+      .amp-toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 4px 2px;
+      }
+
+      .amp-toggle-info {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .amp-toggle-info ha-icon {
+        --mdc-icon-size: 20px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .amp-switch {
+        position: relative;
+        width: 52px;
+        height: 32px;
+        border-radius: 9999px;
+        border: 2px solid var(--md-sys-color-outline);
+        background: var(--md-sys-color-surface-container-highest);
+        padding: 0;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background-color 180ms ease, border-color 180ms ease;
+      }
+
+      .amp-switch.is-on {
+        border-color: var(--md-sys-color-primary);
+        background: var(--md-sys-color-primary);
+      }
+
+      .amp-switch-thumb {
+        position: absolute;
+        top: 50%;
+        left: 6px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--md-sys-color-outline);
+        transform: translateY(-50%);
+        transition:
+          transform 200ms cubic-bezier(0.2, 0, 0, 1),
+          width 200ms ease,
+          height 200ms ease,
+          background-color 180ms ease;
+      }
+
+      .amp-switch.is-on .amp-switch-thumb {
+        width: 24px;
+        height: 24px;
+        background: var(--md-sys-color-on-primary);
+        transform: translate(18px, -50%);
+      }
+
+      .music-fields {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 6px;
+      }
+
+      .m3-text-field {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        min-height: 56px;
+        padding: 8px 16px;
+        border-radius: 4px 4px 0 0;
+        background: var(--md-sys-color-surface-container-highest);
+        border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
+        box-sizing: border-box;
+        transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-text-field:focus-within {
+        border-bottom: 2px solid var(--md-sys-color-primary);
+        padding-bottom: 7px;
+      }
+
+      .m3-tf-label {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-text-field:focus-within .m3-tf-label {
+        color: var(--md-sys-color-primary);
+      }
+
+      .m3-tf-input {
+        width: 100%;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        color: var(--md-sys-color-on-surface);
+        caret-color: var(--md-sys-color-primary);
+        font-family: inherit;
+        font-size: 16px;
+        line-height: 24px;
+        outline: none;
+      }
+
+      .m3-tf-input::placeholder {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.7;
+      }
+
+      .detail-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 8px 0;
+      }
+
+      .detail-clock {
+        font-size: 52px;
+        font-weight: 600;
+        line-height: 1.05;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .detail-sub {
+        font-size: 14px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .detail-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .sound-sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        background: rgba(0, 0, 0, 0.45);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+      }
+
+      .sound-sheet {
+        width: 100%;
+        max-width: 460px;
+        max-height: 85dvh;
+        background: var(--md-sys-color-surface-container-low);
+        border-radius: 28px 28px 0 0;
+        padding: 12px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        box-sizing: border-box;
+      }
+
+      .m3-pill-btn,
+      .m3-squircle-btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        width: 100%;
+        height: 50px;
+        flex-shrink: 0;
+        padding: 0 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        transition:
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-pill-btn {
+        border-radius: 25px;
+      }
+
+      .m3-pill-btn:active:not(:disabled) {
+        border-radius: 14px;
+        transform: scale(0.96);
+      }
+
+      .m3-pill-btn.is-primary {
+        background-color: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+      }
+
+      .m3-pill-btn.is-tonal {
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .m3-squircle-btn {
+        border-radius: 16px;
+        background-color: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .m3-squircle-btn:active:not(:disabled) {
+        border-radius: 11px;
+        transform: scale(0.96);
+      }
+
+      .m3-squircle-btn.is-danger {
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-alarm-card': M3EAlarmCard;
+  }
+}
+
+
+===== src/cards/m3e-assist-card.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import '../components/m3e-option-selector';
+import type { HassEntity, HomeAssistant, M3EAssistCardConfig } from '../types/home-assistant';
+
+@customElement('m3e-assist-card')
+export class M3EAssistCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EAssistCardConfig;
+  @state() private _pressed = false;
+  @state() private _selectorOpen = false;
+
+  @query('dialog.mode-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.dialog-surface') private _dialogSurfaceEl?: HTMLElement;
+
+  private _prevEntityState?: HassEntity;
+
+  public static getStubConfig(hass?: HomeAssistant): M3EAssistCardConfig {
+    const firstSelect = hass
+      ? Object.keys(hass.states).find(
+          (id) => id.startsWith('input_select.') || id.startsWith('select.'),
+        )
+      : undefined;
+    return {
+      type: 'custom:m3e-assist-card',
+      entity: firstSelect,
+      placeholder: 'Chiedi a Home Assistant',
+      pipeline_id: 'preferred',
+      start_listening: false,
+    };
+  }
+
+  public static getConfigForm() {
+    return {
+      schema: [
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          icon: 'mdi:text-short',
+          title: 'Content',
+          schema: [
+            { name: 'placeholder', selector: { text: {} } },
+            {
+              name: 'entity',
+              selector: { entity: { domain: ['input_select', 'select'] } },
+            },
+          ],
+        },
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          icon: 'mdi:gesture-tap',
+          title: 'Interactions',
+          schema: [
+            { name: 'start_listening', selector: { boolean: {} } },
+            { name: 'pipeline_id', selector: { text: {} } },
+          ],
+        },
+      ],
+      computeLabel: (schema: { name: string }) => {
+        const labels: Record<string, string> = {
+          placeholder: 'Testo barra Assist (es. "Ask Corazza\'s" o "Chiedi a Casa")',
+          entity:
+            'Selettore modalità casa (input_select / select per sostituire Home/Away di Google Home)',
+          start_listening: 'Avvia ascolto vocale subito (spento = apre chat testuale Assist)',
+          pipeline_id: 'Pipeline Assist (opzionale, default: preferred)',
+        };
+        return labels[schema.name] ?? schema.name;
+      },
+      computeHelper: (schema: { name: string }) => {
+        if (schema.name === 'entity') {
+          return 'Collega un input_select (es. Casa / Fuori / Notte) al pulsante circolare a sinistra: al tap apre il selettore Material 3 Expressive come su Google Home.';
+        }
+        return undefined;
+      },
+    };
+  }
+
+  public setConfig(config: M3EAssistCardConfig): void {
+    this._config = {
+      placeholder: 'Chiedi a Home Assistant',
+      pipeline_id: 'preferred',
+      start_listening: false,
+      ...config,
+    };
+  }
+
+  public getCardSize(): number {
+    return 2;
+  }
+
+  public getGridOptions() {
+    return { rows: 'auto' as const, min_rows: 1, columns: 12, min_columns: 6 };
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_pressed') ||
+      changedProps.has('_selectorOpen')
+    ) {
+      return true;
+    }
+    if (changedProps.has('hass') && this._config?.entity && this.hass) {
+      const next = this.hass.states[this._config.entity];
+      if (next !== this._prevEntityState) {
+        this._prevEntityState = next;
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  private get _modeEntity(): HassEntity | undefined {
+    if (!this.hass || !this._config?.entity) return undefined;
+    return this.hass.states[this._config.entity];
+  }
+
+  private get _options(): string[] {
+    const opts = this._modeEntity?.attributes.options;
+    return Array.isArray(opts) ? opts.map(String) : [];
+  }
+
+  private _openAssist(): void {
+    const actionConfig = {
+      tap_action: {
+        action: 'assist',
+        pipeline_id: this._config?.pipeline_id || 'preferred',
+        start_listening: Boolean(this._config?.start_listening),
+      },
+    };
+    this.dispatchEvent(
+      new CustomEvent('hass-action', {
+        bubbles: true,
+        composed: true,
+        detail: {
+          config: actionConfig,
+          action: 'tap',
+        },
+      }),
+    );
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._selectorOpen = false;
+    });
+  }
+
+  public async openModeSelector(e?: Event): Promise<void> {
+    e?.stopPropagation();
+    if (!this._modeEntity || this._options.length === 0) return;
+    if (this._selectorOpen && this._dialogEl?.open) {
+      let isModal = true;
+      try {
+        isModal = this._dialogEl.matches(':modal');
+      } catch {
+        // ignore
+      }
+      if (isModal) return;
+      this._selectorOpen = false;
+    }
+    window.getSelection()?.removeAllRanges();
+    this._selectorOpen = true;
+    await this.updateComplete;
+
+    const dialog = this._dialogEl;
+    const surface = this._dialogSurfaceEl;
+    if (!dialog) {
+      this._selectorOpen = false;
+      return;
+    }
+    openModalDialog(dialog, surface, {
+      onRequestClose: () => this.closeModeSelector(),
+      onForceReset: () => {
+        this._selectorOpen = false;
+      },
+    });
+  }
+
+  public closeModeSelector(): void {
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._selectorOpen = false;
+    });
+  }
+
+  private _selectOption(option: string): void {
+    if (!this.hass || !this._config?.entity) return;
+    const domain = this._config.entity.split('.')[0];
+    this.hass.callService(domain, 'select_option', {
+      entity_id: this._config.entity,
+      option,
+    });
+    window.setTimeout(() => this.closeModeSelector(), 160);
+  }
+
+  private _renderOptionIcon(option: string, filled: boolean) {
+    const lower = option.toLowerCase();
+
+    // Away / Fuori / Assente -> person outside house (Google Home Away icon)
+    if (
+      lower.includes('away') ||
+      lower.includes('fuori') ||
+      lower.includes('assent') ||
+      lower.includes('out') ||
+      lower.includes('vacanz')
+    ) {
+      return html`
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M10 3 2 9v12h7v-2H4v-9l6-4.5L15 9.25V11h2V8.25L10 3Zm7 10a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm0 6c-2.67 0-5 1.34-5 3v1h10v-1c0-1.66-2.33-3-5-3Z"
+          />
+        </svg>
+      `;
+    }
+
+    // Night / Notte / Sleep -> moon icon
+    if (lower.includes('night') || lower.includes('nott') || lower.includes('sleep')) {
+      return html`
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12.3 4.9a7 7 0 0 0 6.8 9.2A8 8 0 1 1 12.3 4.9Z"
+          />
+        </svg>
+      `;
+    }
+
+    // Home / Casa / default -> person inside house (Google Home icon, filled when selected)
+    return filled
+      ? html`
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 3 3 10v11h18V10l-9-7Zm0 5.5a2.25 2.25 0 1 1 0 4.5 2.25 2.25 0 0 1 0-4.5Zm4.5 9.5h-9v-.75c0-1.5 3-2.25 4.5-2.25s4.5.75 4.5 2.25V18Z"
+            />
+          </svg>
+        `
+      : html`
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 3 3 10v11h18V10l-9-7Zm7 16H5v-8l7-5.44L19 11v8Zm-7-9.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-4 7.5h8v-.5c0-1.33-2.67-2-4-2s-4 .67-4 2v.5Z"
+            />
+          </svg>
+        `;
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const modeEntity = this._modeEntity;
+    const currentMode = modeEntity?.state ?? '';
+    const hasMode = Boolean(modeEntity && this._options.length > 0);
+    const placeholder = this._config.placeholder?.trim() || 'Chiedi a Home Assistant';
+
+    return html`
+      <ha-card
+        class="assist-bar ${this._pressed ? 'is-pressed' : ''}"
+        role="button"
+        tabindex="0"
+        aria-label=${placeholder}
+        @pointerdown=${(e: PointerEvent) => {
+          if (e.button === 0) this._pressed = true;
+        }}
+        @pointerup=${() => (this._pressed = false)}
+        @pointerleave=${() => (this._pressed = false)}
+        @pointercancel=${() => (this._pressed = false)}
+        @click=${() => this._openAssist()}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this._openAssist();
+          }
+        }}
+      >
+        <div class="state-layer" aria-hidden="true"></div>
+
+        <div class="bar-inner">
+          ${hasMode
+            ? html`
+                <button
+                  type="button"
+                  class="mode-dot-btn"
+                  title=${`${modeEntity!.attributes.friendly_name ?? 'Modalità'}: ${currentMode}`}
+                  aria-label=${`Cambia modalità (${currentMode})`}
+                  @pointerdown=${(e: Event) => e.stopPropagation()}
+                  @click=${(e: Event) => this.openModeSelector(e)}
+                >
+                  ${this._renderOptionIcon(currentMode, true)}
+                </button>
+              `
+            : html`
+                <span class="mode-dot-static" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <path
+                      fill="currentColor"
+                      d="m19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9Zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5Z"
+                    />
+                  </svg>
+                </span>
+              `}
+
+          <span class="bar-placeholder">${placeholder}</span>
+        </div>
+      </ha-card>
+
+      <dialog
+        class="mode-dialog"
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this.closeModeSelector();
+        }}
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          this.closeModeSelector();
+        }}
+        @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+      >
+        ${this._selectorOpen && hasMode
+          ? html`
+              <div class="dialog-surface">
+                <m3e-option-selector
+                  variant="standard"
+                  .caseInsensitive=${false}
+                  .sheetTitle=${modeEntity!.attributes.friendly_name || 'Modalità casa'}
+                  .options=${this._options.map((opt) => ({ value: opt, label: opt }))}
+                  .selectedValue=${currentMode}
+                  @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                    this._selectOption(e.detail.value)}
+                  @m3e-close=${() => this.closeModeSelector()}
+                ></m3e-option-selector>
+              </div>
+            `
+          : nothing}
+      </dialog>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+        min-width: min(260px, 100%);
+        flex: 1 1 100%;
+      }
+
+      /* =====================================================================
+         1. GOOGLE HOME ASK / ASSIST BAR
+         ===================================================================== */
+      .assist-bar {
+        height: 100%;
+        min-height: 56px;
+        border-radius: var(--m3e-corner-full);
+        cursor: pointer;
+        outline: none;
+        background: var(--ha-card-background, var(--md-sys-color-surface-container-high, #ececef));
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .assist-bar.is-pressed {
+        transform: scale(var(--m3e-press-scale-card, 0.978));
+      }
+
+      .assist-bar:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #4c5c92);
+        outline-offset: 2px;
+      }
+
+      .state-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: currentColor;
+        opacity: 0;
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .assist-bar:hover .state-layer {
+        opacity: 0.05;
+      }
+
+      .bar-inner {
+        position: relative;
+        z-index: 1;
+        min-height: 56px;
+        padding: 8px 20px 8px 8px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .mode-dot-btn,
+      .mode-dot-static {
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: var(--m3e-corner-full);
+        display: grid;
+        place-items: center;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 7%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+      }
+
+      .mode-dot-btn {
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .mode-dot-btn:hover {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 13%,
+          transparent
+        );
+      }
+
+      .mode-dot-btn:active {
+        transform: scale(0.9);
+      }
+
+      .mode-dot-btn svg,
+      .mode-dot-static svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .bar-placeholder {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 16px;
+        font-weight: 400;
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+      }
+
+      /* =====================================================================
+         2. MATERIAL 3 EXPRESSIVE MODE SELECTOR (Bottom Sheet Mobile / Popup PC)
+         ===================================================================== */
+      dialog.mode-dialog {
+        margin: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        overflow: visible;
+        max-width: min(410px, calc(100vw - 24px));
+        max-height: calc(100dvh - 24px);
+        width: 100%;
+        overscroll-behavior: contain;
+        touch-action: none;
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+      }
+
+      dialog.mode-dialog::backdrop {
+        background: color-mix(in srgb, var(--md-sys-color-scrim, #000000) 52%, transparent);
+      }
+
+      .dialog-surface {
+        position: relative;
+        isolation: isolate;
+        background: var(--md-sys-color-surface, #faf8ff);
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+        border-radius: 32px;
+        clip-path: inset(0 round 32px);
+        padding: 18px 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        max-height: calc(100dvh - 24px);
+        overflow: hidden;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .dialog-surface m3e-option-selector {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      .sheet-handle {
+        display: none;
+        width: 36px;
+        height: 4px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-outline-variant, #c4c6d0);
+        align-self: center;
+        margin-bottom: 4px;
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .dialog-title {
+        font-size: 18px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .close-btn {
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant, #44464f);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+
+      .close-btn:hover {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+
+      .close-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      @media (max-width: 600px) {
+        dialog.mode-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
+          margin: auto 0 0 0;
+          max-width: 100vw;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
+        }
+
+        .dialog-surface {
+          border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
+          padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.mode-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(12px + env(safe-area-inset-top, 0px));
+        }
+
+        .sheet-handle {
+          display: block;
+        }
+
+        .dialog-header {
+          display: none;
+        }
+      }
+
+      .mode-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      /* M3 Expressive Shape Coding: Selected = Full Pill (9999px) + Primary Container; Unselected = 22px Neutral */
+      .mode-row {
+        width: 100%;
+        min-height: 74px;
+        padding: 16px 22px;
+        border: 0;
+        border-radius: 22px;
+        background: var(--md-sys-color-surface-container-high, #ededf0);
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+        font: inherit;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        text-align: left;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default),
+          color var(--m3e-spring-effects-default),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .mode-row.is-selected {
+        border-radius: var(--m3e-corner-full);
+        background: var(--md-sys-color-primary-container, #dfe2ed);
+        color: var(--md-sys-color-on-primary-container, #2b3248);
+      }
+
+      .mode-row:active {
+        transform: scale(0.98);
+      }
+
+      .mode-row-icon {
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
+        display: grid;
+        place-items: center;
+      }
+
+      .mode-row-icon svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .mode-row-label {
+        flex: 1 1 auto;
+        font-size: 16px;
+        font-weight: 500;
+      }
+
+      .mode-row.is-selected .mode-row-label {
+        font-weight: 600;
+      }
+
+      /* Material 3 Radio Indicator */
+      .m3-radio {
+        flex: 0 0 22px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--md-sys-color-on-surface-variant, #44464f);
+        display: grid;
+        place-items: center;
+        transition: border-color var(--m3e-spring-effects-fast);
+      }
+
+      .m3-radio.checked {
+        border-color: var(--md-sys-color-on-primary-container, #2b3248);
+      }
+
+      .m3-radio-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--md-sys-color-on-primary-container, #2b3248);
+        transform: scale(0);
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .m3-radio.checked .m3-radio-dot {
+        transform: scale(1);
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-assist-card': M3EAssistCard;
+  }
+}
+
+
+===== src/cards/m3e-gallery-card.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3EGalleryActionConfig,
+  M3EGalleryCardConfig,
+  M3EGalleryFolderConfig,
+} from '../types/home-assistant';
+import {
+  clearSubSheet,
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+  popSubSheet,
+  pushSubSheet,
+} from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { getLocale } from '../utils/i18n';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
+import '../components/m3e-option-selector';
+import '../editors/m3e-gallery-card-editor';
+
+interface GalleryImage {
+  path: string;
+  file: string | null;
+  filename: string;
+  name: string;
+  content_id: string;
+  subfolder: string;
+  isCurrentArtwork?: boolean;
+}
+
+interface GalleryFolderSet {
+  key: string;
+  label: string;
+  images: GalleryImage[];
+}
+
+function basename(p: string): string {
+  return String(p).match(/[^/]+$/)?.[0] || String(p);
+}
+
+function relPath(fullPath: string, base: string): string {
+  const fp = String(fullPath);
+  const b = String(base || '').replace(/\/+$/, '');
+  if (b && fp.startsWith(b)) {
+    const rel = fp.slice(b.length);
+    return rel.startsWith('/') ? rel : `/${rel}`;
+  }
+  return `/${basename(fp)}`;
+}
+
+function subfolderOf(rel: string): string {
+  const parts = String(rel).replace(/^\//, '').split('/');
+  parts.pop();
+  return parts.join('/');
+}
+
+function inferImageMime(path: string): string {
+  const low = path.toLowerCase().split('?')[0];
+  if (low.endsWith('.png')) return 'image/png';
+  if (low.endsWith('.webp')) return 'image/webp';
+  if (low.endsWith('.gif')) return 'image/gif';
+  if (low.endsWith('.bmp')) return 'image/bmp';
+  return 'image/jpeg';
+}
+
+function toAbsoluteUrl(path: string): string {
+  if (/^https?:\/\//i.test(path) || path.startsWith('data:')) return path;
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}${path.startsWith('/') ? path : `/${path}`}`;
+  }
+  return path;
+}
+
+@customElement('m3e-gallery-card')
+export class M3EGalleryCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EGalleryCardConfig;
+  @state() private _activeFolderKey: string | null = null;
+  @state() private _selectedIndex: number | null = null;
+  @state() private _popupOpen = false;
+  @state() private _folderSheetOpen = false;
+  @state() private _targetSheetOpen = false;
+  @state() private _targetSheetClosing = false;
+  @state() private _activeTargetOverride: string | null = null;
+  @state() private _ctaFeedback: { kind: 'success' | 'error'; label: string } | null = null;
+
+  @query('.carousel-track') private _trackEl?: HTMLDivElement;
+  @query('dialog.gallery-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.gallery-dialog-surface') private _dialogSurfaceEl?: HTMLElement;
+  @query('dialog.folder-dialog') private _folderDialogEl?: HTMLDialogElement;
+  @query('.folder-dialog-surface') private _folderSurfaceEl?: HTMLElement;
+
+  private readonly _pending = new PendingActionController(this);
+  private _folderSets: GalleryFolderSet[] = [];
+  private _images: GalleryImage[] = [];
+  private _lastSensorKey = '';
+  private _rafId: number | null = null;
+  private _resizeObserver?: ResizeObserver;
+  private _ctaFeedbackTimer: number | null = null;
+  private _targetSheetCloseTimer: number | null = null;
+  private _targetSheetToken: number | null = null;
+
+  // Desktop mouse drag-to-scroll state
+  private _mouseDown = false;
+  private _mouseMoved = false;
+  private _mouseStartX = 0;
+  private _mouseStartScroll = 0;
+
+  // Popup swipe-between-images state
+  private _swipeStartX: number | null = null;
+
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-gallery-card-editor');
+  }
+
+  public static getStubConfig(hass?: HomeAssistant): M3EGalleryCardConfig {
+    const states = hass?.states ?? {};
+    const folderSensor = Object.keys(states).find((id) => {
+      if (!id.startsWith('sensor.')) return false;
+      const a = states[id]?.attributes;
+      return Boolean(a && (a.file_list !== undefined || a.images !== undefined));
+    });
+    const firstPlayer = Object.keys(states).find((id) => id.startsWith('media_player.'));
+    return {
+      type: 'custom:m3e-gallery-card',
+      title: 'Photo Gallery',
+      folder_sensor: folderSensor ?? '',
+      carousel_layout: 'multi_browse',
+      height: 220,
+      action_mode: 'cast',
+      target_entity: firstPlayer ?? '',
+      tap_action: 'popup',
+    };
+  }
+
+  public setConfig(config: M3EGalleryCardConfig): void {
+    if (!config) {
+      throw new Error('m3e-gallery-card: configuration required');
+    }
+    this._config = {
+      carousel_layout: 'multi_browse',
+      height: 220,
+      show_filename: false,
+      action_mode: config.action ? 'custom' : 'cast',
+      tap_action: 'popup',
+      server_thumbnails: false,
+      thumbnail_width: 480,
+      ...config,
+    };
+    this._lastSensorKey = '';
+    this._rebuildImages();
+  }
+
+  public getCardSize(): number {
+    const h = Number(this._config?.height ?? 220);
+    const header = this._config?.title || this._folderSets.length > 1 ? 52 : 16;
+    return Math.max(4, Math.ceil((h + header + 24) / 50));
+  }
+
+  public getGridOptions() {
+    return {
+      rows: 'auto' as const,
+      min_rows: 4,
+      columns: 12,
+      min_columns: 6,
+    };
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._rafId !== null) {
+      window.cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+    this._resizeObserver?.disconnect();
+    this._resizeObserver = undefined;
+    if (this._ctaFeedbackTimer !== null) {
+      window.clearTimeout(this._ctaFeedbackTimer);
+      this._ctaFeedbackTimer = null;
+    }
+    if (this._targetSheetCloseTimer !== null) {
+      window.clearTimeout(this._targetSheetCloseTimer);
+      this._targetSheetCloseTimer = null;
+    }
+    clearSubSheet(this._targetSheetToken);
+    this._targetSheetToken = null;
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._popupOpen = false;
+      this._selectedIndex = null;
+      this._targetSheetOpen = false;
+      this._targetSheetClosing = false;
+    });
+    forceCloseDialog(this._folderDialogEl, this._folderSurfaceEl, () => {
+      this._folderSheetOpen = false;
+    });
+  }
+
+  private get _isIt(): boolean {
+    return getLocale(this.hass) === 'it';
+  }
+
+  private _configuredSensors(): string[] {
+    if (!this._config) return [];
+    const out = new Set<string>();
+    const add = (src: M3EGalleryFolderConfig) => {
+      if (src.folder_sensor) out.add(src.folder_sensor);
+      if (src.sensor) out.add(src.sensor);
+    };
+    add(this._config);
+    if (Array.isArray(this._config.folders)) {
+      this._config.folders.forEach(add);
+    }
+    return [...out];
+  }
+
+  private _resolveCurrentArtwork(): {
+    contentId: string;
+    pictureUrl: string;
+    label: string;
+    sig: string;
+  } | null {
+    if (!this.hass || !this._config?.show_current_artwork) return null;
+    const explicitId = this._config.current_artwork_entity?.trim();
+    const targetPlayerId = this._resolveTargetEntity();
+    const targetPlayer = targetPlayerId ? this.hass.states[targetPlayerId] : undefined;
+
+    let artEnt: HassEntity | undefined = explicitId ? this.hass.states[explicitId] : undefined;
+    if (!artEnt && targetPlayerId) {
+      const slug = targetPlayerId.replace(/^media_player\./, '');
+      const candidates = [
+        `image.${slug}_art`,
+        `image.${slug}_current_artwork`,
+        `image.${slug}_artwork`,
+        `sensor.${slug}_art`,
+        `sensor.${slug}_current_artwork`,
+        `sensor.${slug}_frame_art`,
+      ];
+      for (const cid of candidates) {
+        if (this.hass.states[cid]) {
+          artEnt = this.hass.states[cid];
+          break;
+        }
+      }
+    }
+
+    const source = artEnt ?? targetPlayer;
+    if (!source) return null;
+    const a = source.attributes as Record<string, unknown>;
+    const pa = (targetPlayer?.attributes ?? {}) as Record<string, unknown>;
+
+    const rawCid =
+      (typeof a.art_content_id === 'string' && a.art_content_id.trim()) ||
+      (typeof a.content_id === 'string' && a.content_id.trim()) ||
+      (typeof pa.art_content_id === 'string' && pa.art_content_id.trim()) ||
+      (typeof pa.media_content_id === 'string' && pa.media_content_id.trim()) ||
+      (artEnt?.entity_id.startsWith('sensor.') &&
+      !['unavailable', 'unknown', 'off', 'none', ''].includes(String(artEnt.state ?? '').trim().toLowerCase())
+        ? String(artEnt.state).trim()
+        : '');
+
+    const picUrl = String(
+      a.entity_picture_local ||
+        a.entity_picture ||
+        pa.entity_picture_local ||
+        pa.entity_picture ||
+        '',
+    ).trim();
+
+    if (!rawCid && !picUrl) return null;
+
+    const label =
+      (typeof a.media_title === 'string' && a.media_title.trim()) ||
+      (typeof pa.media_title === 'string' && pa.media_title.trim()) ||
+      (rawCid ? rawCid.replace(/[_-]+/g, ' ') : this._isIt ? 'Opera attuale' : 'Current artwork');
+
+    return {
+      contentId: rawCid,
+      pictureUrl: picUrl,
+      label,
+      sig: `${rawCid}|${picUrl}`,
+    };
+  }
+
+  private _applyCurrentArtworkFirst(list: GalleryImage[]): GalleryImage[] {
+    const cur = this._resolveCurrentArtwork();
+    if (!cur) return list;
+
+    const normCid = cur.contentId.toLowerCase();
+    const matchIdx = normCid
+      ? list.findIndex(
+          (img) =>
+            img.content_id.toLowerCase() === normCid ||
+            img.filename.replace(/\.[^/.]+$/, '').toLowerCase() === normCid,
+        )
+      : -1;
+
+    if (matchIdx >= 0) {
+      const matched: GalleryImage = { ...list[matchIdx], isCurrentArtwork: true };
+      const rest = list.filter((_, i) => i !== matchIdx);
+      return [matched, ...rest];
+    }
+
+    if (cur.pictureUrl) {
+      const synthetic: GalleryImage = {
+        path: cur.pictureUrl,
+        file: null,
+        filename: cur.contentId || 'current_artwork',
+        name: cur.label,
+        content_id: cur.contentId,
+        subfolder: '',
+        isCurrentArtwork: true,
+      };
+      return [synthetic, ...list];
+    }
+
+    return list;
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (!this._config) return false;
+    let sensorChanged = false;
+    if (changedProps.has('hass') && this.hass) {
+      const sensors = this._configuredSensors();
+      const curArtSig = this._resolveCurrentArtwork()?.sig ?? '';
+      const key = JSON.stringify([
+        curArtSig,
+        ...sensors.map((id) => {
+          const a = this.hass?.states[id]?.attributes;
+          return a ? [a.file_list, a.file_urls, a.images, a.thumbnails, a.items, a.path] : null;
+        }),
+      ]);
+      if (key !== this._lastSensorKey) {
+        this._lastSensorKey = key;
+        this._rebuildImages();
+        sensorChanged = true;
+      }
+    }
+
+    if (
+      sensorChanged ||
+      changedProps.has('_config') ||
+      changedProps.has('_activeFolderKey') ||
+      changedProps.has('_selectedIndex') ||
+      changedProps.has('_popupOpen') ||
+      changedProps.has('_folderSheetOpen') ||
+      changedProps.has('_targetSheetOpen') ||
+      changedProps.has('_targetSheetClosing') ||
+      changedProps.has('_activeTargetOverride') ||
+      changedProps.has('_ctaFeedback') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
+
+    if (changedProps.has('hass') && this.hass) {
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+      if (oldHass?.themes?.darkMode !== this.hass.themes?.darkMode) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  protected updated(): void {
+    this._ensureResizeObserver();
+    this._scheduleCarouselSync();
+  }
+
+  private _ensureResizeObserver(): void {
+    if (!this._trackEl || typeof ResizeObserver === 'undefined') return;
+    if (!this._resizeObserver) {
+      this._resizeObserver = new ResizeObserver(() => this._scheduleCarouselSync());
+      this._resizeObserver.observe(this._trackEl);
+    }
+  }
+
+  private _folderUrlBase(src: M3EGalleryFolderConfig): string {
+    let folder = (src.folder || '').replace(/\/+$/, '');
+    if (folder.startsWith('/config/www/')) {
+      folder = folder.replace(/^\/config\/www\//, '/local/');
+    }
+    if (!folder && this.hass) {
+      const sensorId = src.folder_sensor || src.sensor;
+      const sensorPath = sensorId ? this.hass.states[sensorId]?.attributes?.path : undefined;
+      if (typeof sensorPath === 'string') {
+        const cleaned = sensorPath.replace(/\/+$/, '');
+        if (cleaned.startsWith('/config/www/')) {
+          folder = cleaned.replace(/^\/config\/www\//, '/local/');
+        }
+      }
+    }
+    return folder;
+  }
+
+  private _sensorBasePath(src: M3EGalleryFolderConfig): string {
+    if (!this.hass) return '';
+    const sensorId = src.folder_sensor || src.sensor;
+    const p = sensorId ? this.hass.states[sensorId]?.attributes?.path : undefined;
+    return typeof p === 'string' ? p.replace(/\/+$/, '') : '';
+  }
+
+  private _normalizeGeneric(
+    list: Array<string | Record<string, unknown>>,
+    folder: string,
+  ): GalleryImage[] {
+    return list
+      .map((img) => {
+        if (typeof img === 'string') {
+          const fn = basename(img);
+          const cid = fn.replace(/\.[^/.]+$/, '');
+          const isAbs =
+            img.startsWith('/local') ||
+            img.startsWith('/api/') ||
+            /^https?:\/\//i.test(img) ||
+            img.startsWith('data:');
+          return {
+            path: isAbs ? img : `${folder}/${fn}`,
+            file: null,
+            filename: fn,
+            name: cid.replace(/[_-]+/g, ' '),
+            content_id: cid,
+            subfolder: '',
+          };
+        }
+        const path = String(img.path || img.url || img.thumbnail || '').trim();
+        const fn = String(img.filename || img.name || basename(path) || 'image');
+        const cid = String(img.content_id || img.id || fn.replace(/\.[^/.]+$/, ''));
+        return {
+          path,
+          file: typeof img.file === 'string' ? img.file : null,
+          filename: fn,
+          name: String(img.title || img.name || fn.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ')),
+          content_id: cid,
+          subfolder: String(img.subfolder || ''),
+        };
+      })
+      .filter((i) => Boolean(i.path));
+  }
+
+  private _imagesForSource(src: M3EGalleryFolderConfig): GalleryImage[] {
+    const folder = this._folderUrlBase(src);
+    const base = this._sensorBasePath(src);
+
+    if (this.hass) {
+      for (const sensorId of [src.folder_sensor, src.sensor]) {
+        if (!sensorId) continue;
+        const st = this.hass.states[sensorId];
+        if (!st?.attributes) continue;
+        const a = st.attributes as Record<string, unknown>;
+        if (a.file_list !== undefined) {
+          const rawList =
+            typeof a.file_list === 'string'
+              ? a.file_list
+                  .split(',')
+                  .map((f) => f.trim())
+                  .filter(Boolean)
+              : Array.isArray(a.file_list)
+                ? (a.file_list as string[])
+                : [];
+          if (rawList.length > 0) {
+            const urls =
+              Array.isArray(a.file_urls) && a.file_urls.length === rawList.length
+                ? (a.file_urls as string[])
+                : null;
+            return rawList.map((f, i) => {
+              const rel = relPath(f, base);
+              const fn = basename(rel);
+              const cid = fn.replace(/\.[^/.]+$/, '');
+              return {
+                path: urls ? urls[i] : `${folder}${rel}`,
+                file: typeof f === 'string' && f.startsWith('/') ? f : null,
+                filename: fn,
+                name: cid.replace(/[_-]+/g, ' '),
+                content_id: cid,
+                subfolder: subfolderOf(rel),
+              };
+            });
+          }
+        }
+        const generic = (a.images || a.thumbnails || a.items) as
+          | Array<string | Record<string, unknown>>
+          | undefined;
+        if (Array.isArray(generic) && generic.length > 0) {
+          return this._normalizeGeneric(generic, folder);
+        }
+      }
+    }
+
+    if (Array.isArray(src.image_list) && src.image_list.length > 0) {
+      return this._normalizeGeneric(src.image_list, folder);
+    }
+    return [];
+  }
+
+  private _rebuildImages(): void {
+    if (!this._config) return;
+    if (Array.isArray(this._config.folders) && this._config.folders.length > 0) {
+      this._folderSets = this._config.folders.map((entry, idx) => ({
+        key: `${entry.name || entry.folder_sensor || entry.sensor || 'folder'}-${idx}`,
+        label: entry.name || entry.folder_sensor || entry.sensor || `Folder ${idx + 1}`,
+        images: this._imagesForSource(entry),
+      }));
+    } else {
+      const imgs = this._imagesForSource(this._config);
+      if (this._config.group_by_subfolder) {
+        const subs = Array.from(new Set(imgs.map((i) => i.subfolder).filter(Boolean))).sort();
+        if (subs.length > 0) {
+          const allLabel = this._isIt ? 'Tutte' : 'All';
+          this._folderSets = [
+            { key: '__all__', label: allLabel, images: imgs },
+            ...subs.map((s) => ({
+              key: s,
+              label: s.split('/').pop() || s,
+              images: imgs.filter((i) => i.subfolder === s),
+            })),
+          ];
+        } else {
+          this._folderSets = [{ key: '__single__', label: '', images: imgs }];
+        }
+      } else {
+        this._folderSets = [{ key: '__single__', label: '', images: imgs }];
+      }
+    }
+
+    if (this._activeFolderKey === null && this._config.default_folder) {
+      const norm = (s: string) => s.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+      const want = norm(this._config.default_folder);
+      const hit = this._folderSets.find(
+        (s) =>
+          norm(s.key) === want ||
+          norm(s.label) === want ||
+          norm(s.key.split('/').pop() || '') === want,
+      );
+      if (hit) this._activeFolderKey = hit.key;
+    }
+
+    const active =
+      this._folderSets.find((s) => s.key === this._activeFolderKey) ?? this._folderSets[0];
+    this._activeFolderKey = active?.key ?? null;
+    this._images = this._applyCurrentArtworkFirst(active?.images ?? []);
+  }
+
+  private _thumbUrl(img: GalleryImage): string {
+    if (this._config?.server_thumbnails && img.path.startsWith('/local/')) {
+      const w = Number(this._config.thumbnail_width) || 480;
+      return `/api/samsungtv_smart/thumbnail?path=${encodeURIComponent(img.path)}&w=${w}`;
+    }
+    return img.path;
+  }
+
+  /* =========================================================================
+     M3 EXPRESSIVE CAROUSEL DYNAMIC FOCAL WIDTH MASKING
+     ========================================================================= */
+  private _scheduleCarouselSync(): void {
+    if (this._rafId !== null) return;
+    this._rafId = window.requestAnimationFrame(() => {
+      this._rafId = null;
+      this._syncCarouselWidths();
+    });
+  }
+
+  private _syncCarouselWidths(): void {
+    const track = this._trackEl;
+    if (!track) return;
+    const layout = this._config?.carousel_layout ?? 'multi_browse';
+    if (layout === 'uncontained') return;
+
+    const items = Array.from(track.querySelectorAll<HTMLElement>('.carousel-item'));
+    if (items.length === 0) return;
+
+    const trackRect = track.getBoundingClientRect();
+    const trackWidth = trackRect.width;
+    if (trackWidth <= 0) return;
+
+    const focalX =
+      layout === 'center_hero'
+        ? trackRect.left + trackWidth * 0.5
+        : trackRect.left + 16 + trackWidth * (layout === 'hero' ? 0.36 : 0.28);
+
+    const largeW = Math.round(
+      trackWidth * (layout === 'hero' ? 0.74 : layout === 'center_hero' ? 0.66 : 0.56),
+    );
+    const smallW = 52;
+    const falloff = trackWidth * (layout === 'hero' ? 0.72 : 0.64);
+
+    for (const el of items) {
+      const r = el.getBoundingClientRect();
+      const center = r.left + r.width / 2;
+      const dist = Math.abs(center - focalX);
+      const t = Math.max(0, Math.min(1, 1 - dist / falloff));
+      // Smooth ease-out curve for authentic M3 Carousel width morphing
+      const eased = t * t * (3 - 2 * t);
+      const w = Math.round(smallW + (largeW - smallW) * eased);
+      el.style.width = `${w}px`;
+      el.style.setProperty('--m3-focal', eased.toFixed(3));
+    }
+  }
+
+  private _onTrackMouseDown = (ev: MouseEvent): void => {
+    if (!this._trackEl || ev.button !== 0) return;
+    this._mouseDown = true;
+    this._mouseMoved = false;
+    this._mouseStartX = ev.pageX;
+    this._mouseStartScroll = this._trackEl.scrollLeft;
+  };
+
+  private _onTrackMouseMove = (ev: MouseEvent): void => {
+    if (!this._mouseDown || !this._trackEl) return;
+    const walk = ev.pageX - this._mouseStartX;
+    if (Math.abs(walk) > 8) {
+      this._mouseMoved = true;
+      ev.preventDefault();
+      this._trackEl.scrollLeft = this._mouseStartScroll - walk;
+    }
+  };
+
+  private _onTrackMouseUp = (): void => {
+    this._mouseDown = false;
+  };
+
+  /* =========================================================================
+     FULLSCREEN PREVIEW POPUP & FOLDER/TARGET SELECTORS
+     ========================================================================= */
+  private async _openPreview(idx: number, originEl?: HTMLElement): Promise<void> {
+    if (this._mouseMoved) {
+      this._mouseMoved = false;
+      return;
+    }
+    const img = this._images[idx];
+    if (!img) return;
+    if (this._config?.tap_action === 'none') return;
+    if (this._config?.tap_action === 'action') {
+      void this._executePrimaryAction(img);
+      return;
+    }
+
+    this._selectedIndex = idx;
+    this._popupOpen = true;
+    await this.updateComplete;
+
+    const dialog = this._dialogEl;
+    if (!dialog) {
+      this._popupOpen = false;
+      return;
+    }
+    openModalDialog(dialog, this._dialogSurfaceEl, {
+      originRect: originEl?.getBoundingClientRect() ?? null,
+      onRequestClose: () => this._closePreview(),
+      onForceReset: () => {
+        clearSubSheet(this._targetSheetToken);
+        this._targetSheetToken = null;
+        this._popupOpen = false;
+        this._selectedIndex = null;
+        this._targetSheetOpen = false;
+        this._targetSheetClosing = false;
+      },
+    });
+  }
+
+  private _closePreview(): void {
+    clearSubSheet(this._targetSheetToken);
+    this._targetSheetToken = null;
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._popupOpen = false;
+      this._selectedIndex = null;
+      this._targetSheetOpen = false;
+      this._targetSheetClosing = false;
+    });
+  }
+
+  private _stepPreview(delta: -1 | 1): void {
+    if (this._selectedIndex === null || this._images.length < 2) return;
+    this._selectedIndex =
+      (this._selectedIndex + delta + this._images.length) % this._images.length;
+    void this.updateComplete.then(() => {
+      const img = this.renderRoot.querySelector<HTMLElement>('.preview-img');
+      if (!img || typeof img.animate !== 'function') return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+      const offset = delta > 0 ? 44 : -44;
+      img.animate(
+        [
+          { transform: `translate3d(${offset}px, 0, 0) scale(0.95)`, opacity: 0.35 },
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+        ],
+        { duration: 320, easing: 'cubic-bezier(0.05, 0.7, 0.1, 1.0)' },
+      );
+    });
+  }
+
+  private async _openFolderSheet(): Promise<void> {
+    this._folderSheetOpen = true;
+    await this.updateComplete;
+    const dlg = this._folderDialogEl;
+    if (!dlg) {
+      this._folderSheetOpen = false;
+      return;
+    }
+    openModalDialog(dlg, this._folderSurfaceEl, {
+      onRequestClose: () => this._closeFolderSheet(),
+      onForceReset: () => {
+        this._folderSheetOpen = false;
+      },
+    });
+  }
+
+  private _closeFolderSheet(): void {
+    closeModalDialog(this._folderDialogEl, this._folderSurfaceEl, () => {
+      this._folderSheetOpen = false;
+    });
+  }
+
+  private _openTargetSheet(): void {
+    if (this._targetSheetCloseTimer !== null) {
+      window.clearTimeout(this._targetSheetCloseTimer);
+      this._targetSheetCloseTimer = null;
+    }
+    this._targetSheetClosing = false;
+    if (!this._targetSheetOpen) {
+      clearSubSheet(this._targetSheetToken);
+      this._targetSheetToken = pushSubSheet(() => this._closeTargetSheet(true));
+    }
+    this._targetSheetOpen = true;
+  }
+
+  private _closeTargetSheet(fromBack = false): void {
+    if (!this._targetSheetOpen || this._targetSheetClosing) return;
+    if (!fromBack) popSubSheet(this._targetSheetToken);
+    this._targetSheetToken = null;
+    this._targetSheetClosing = true;
+    this._targetSheetCloseTimer = window.setTimeout(() => {
+      this._targetSheetCloseTimer = null;
+      this._targetSheetClosing = false;
+      this._targetSheetOpen = false;
+    }, 320);
+  }
+
+  /* =========================================================================
+     ACTIONS: CAST (DEFAULT), SAMSUNG FRAME ART, CUSTOM SERVICE
+     ========================================================================= */
+  private _getAvailablePlayers(): HassEntity[] {
+    if (!this.hass) return [];
+    const mode = this._config?.action_mode ?? 'cast';
+    const all = Object.values(this.hass.states).filter((e) =>
+      e.entity_id.startsWith('media_player.'),
+    );
+    if (mode === 'frame_select' || mode === 'frame_upload') {
+      const frames = all.filter((e) =>
+        Object.prototype.hasOwnProperty.call(e.attributes, 'art_mode_status'),
+      );
+      if (frames.length > 0) return frames;
+    }
+    return all.sort((a, b) =>
+      String(a.attributes.friendly_name || a.entity_id).localeCompare(
+        String(b.attributes.friendly_name || b.entity_id),
+      ),
+    );
+  }
+
+  private _resolveTargetEntity(): string {
+    if (this._activeTargetOverride) return this._activeTargetOverride;
+    const cfg = this._config;
+    if (cfg?.target_entity) return cfg.target_entity;
+    if (cfg?.frame_tv_entity) return cfg.frame_tv_entity;
+    const actTarget = cfg?.action?.target?.entity_id ?? cfg?.action?.data?.entity_id;
+    if (typeof actTarget === 'string' && actTarget) return actTarget;
+    const players = this._getAvailablePlayers();
+    return players.length === 1 ? players[0].entity_id : '';
+  }
+
+  private _resolveActionLabel(img: GalleryImage): string {
+    if (this._config?.action_label?.trim()) return this._config.action_label.trim();
+    const isIt = this._isIt;
+    const mode = this._config?.action_mode ?? 'cast';
+    const targetId = this._resolveTargetEntity();
+    const targetName = targetId
+      ? String(this.hass?.states[targetId]?.attributes.friendly_name || '').trim()
+      : '';
+
+    if (mode === 'frame_select') {
+      return isIt ? 'Invia a The Frame' : 'Display on The Frame';
+    }
+    if (mode === 'frame_upload') {
+      return isIt ? 'Carica su The Frame' : 'Upload to The Frame';
+    }
+    if (mode === 'custom') {
+      return isIt ? 'Esegui azione' : 'Run action';
+    }
+    // Default: Cast
+    if (targetName) {
+      return isIt ? `Trasmetti a ${targetName}` : `Cast to ${targetName}`;
+    }
+    const cid = img.content_id.toUpperCase();
+    if (cid.startsWith('SAM-') || cid.startsWith('MY-')) {
+      return isIt ? 'Mostra su TV' : 'Display on TV';
+    }
+    return isIt ? 'Trasmetti a Chromecast' : 'Cast to device';
+  }
+
+  private _setCtaFeedback(kind: 'success' | 'error', label: string): void {
+    this._ctaFeedback = { kind, label };
+    if (this._ctaFeedbackTimer !== null) window.clearTimeout(this._ctaFeedbackTimer);
+    this._ctaFeedbackTimer = window.setTimeout(() => {
+      this._ctaFeedback = null;
+      this._ctaFeedbackTimer = null;
+    }, 2400);
+  }
+
+  private _applyTemplates(obj: unknown, img: GalleryImage): unknown {
+    if (typeof obj === 'string') {
+      return obj
+        .replace(/\{\{image_path\}\}/g, img.path)
+        .replace(/\{\{image_url\}\}/g, toAbsoluteUrl(img.path))
+        .replace(/\{\{file_path\}\}/g, img.file || img.path.replace('/local/', '/config/www/'))
+        .replace(/\{\{filename\}\}/g, img.filename)
+        .replace(/\{\{name\}\}/g, img.name)
+        .replace(/\{\{content_id\}\}/g, img.content_id);
+    }
+    if (Array.isArray(obj)) return obj.map((v) => this._applyTemplates(v, img));
+    if (obj && typeof obj === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(obj)) {
+        out[k] = this._applyTemplates(v, img);
+      }
+      return out;
+    }
+    return obj;
+  }
+
+  private async _executePrimaryAction(img: GalleryImage): Promise<void> {
+    if (!this.hass || !this._config) return;
+    const mode = this._config.action_mode ?? 'cast';
+    if (mode === 'none') return;
+
+    // If no target is set and multiple media players exist, open the native M3E target selector!
+    if (mode !== 'custom') {
+      const targetId = this._resolveTargetEntity();
+      if (!targetId) {
+        const players = this._getAvailablePlayers();
+        if (players.length > 0) {
+          this._openTargetSheet();
+          return;
+        }
+        this._setCtaFeedback(
+          'error',
+          this._isIt ? 'Nessun dispositivo' : 'No target device',
+        );
+        return;
+      }
+    }
+
+    this._pending.triggerStateless('cta', 1200);
+    const targetId = this._resolveTargetEntity();
+
+    try {
+      if (mode === 'custom' && this._config.action) {
+        const act: M3EGalleryActionConfig = this._config.action;
+        const svc = act.perform_action || act.service || '';
+        const [domain, service] = svc.split('.');
+        if (domain && service) {
+          const data = (this._applyTemplates(act.data ?? {}, img) as Record<string, unknown>) || {};
+          const target = act.target
+            ? (this._applyTemplates(act.target, img) as Record<string, unknown>)
+            : targetId
+              ? { entity_id: targetId }
+              : undefined;
+          await this.hass.callService(domain, service, {
+            ...(target && !data.entity_id ? target : {}),
+            ...data,
+          });
+        }
+      } else if (mode === 'frame_select') {
+        await this.hass.callService('samsungtv_smart', 'art_select_image', {
+          entity_id: targetId,
+          content_id: img.content_id,
+        });
+      } else if (mode === 'frame_upload') {
+        await this.hass.callService('samsungtv_smart', 'art_upload', {
+          entity_id: targetId,
+          file_path: img.file || img.path.replace('/local/', '/config/www/'),
+        });
+      } else {
+        // Default: universal Chromecast / Google TV / media_player image cast
+        await this.hass.callService('media_player', 'play_media', {
+          entity_id: targetId,
+          media_content_id: toAbsoluteUrl(img.path),
+          media_content_type: inferImageMime(img.path),
+        });
+      }
+      this._setCtaFeedback('success', this._isIt ? 'Inviato' : 'Sent');
+    } catch {
+      this._setCtaFeedback('error', this._isIt ? 'Errore invio' : 'Action failed');
+    } finally {
+      this._pending.clear('cta');
+    }
+  }
+
+  /* =========================================================================
+     RENDER
+     ========================================================================= */
+  protected render() {
+    if (!this._config) return nothing;
+    const isIt = this._isIt;
+    const layout = this._config.carousel_layout ?? 'multi_browse';
+    const height = Math.max(120, Math.min(480, Number(this._config.height) || 220));
+    const showFolders = this._folderSets.length > 1;
+    const activeFolder = this._folderSets.find((s) => s.key === this._activeFolderKey);
+    const hasHeader = Boolean(this._config.title?.trim() || showFolders);
+    const selectedImg =
+      this._selectedIndex !== null ? this._images[this._selectedIndex] : undefined;
+    const mode = this._config.action_mode ?? 'cast';
+    const players = this._popupOpen ? this._getAvailablePlayers() : [];
+    const currentTarget = this._resolveTargetEntity();
+
+    return html`
+      <ha-card class="gallery-card ${this._config.transparent ? 'is-transparent' : ''}">
+        ${hasHeader
+          ? html`
+              <header class="card-header">
+                <div class="header-left">
+                  ${this._config.title
+                    ? html`<span class="card-title">${this._config.title}</span>`
+                    : nothing}
+                  ${this._images.length > 0
+                    ? html`<span class="card-count">${this._images.length}</span>`
+                    : nothing}
+                </div>
+                ${showFolders
+                  ? html`
+                      <button
+                        type="button"
+                        class="folder-chip"
+                        @click=${() => this._openFolderSheet()}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2Z"
+                          />
+                        </svg>
+                        <span>${activeFolder?.label || (isIt ? 'Cartella' : 'Folder')}</span>
+                        <svg viewBox="0 0 24 24" class="chip-chev" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41Z"
+                          />
+                        </svg>
+                      </button>
+                    `
+                  : nothing}
+              </header>
+            `
+          : nothing}
+
+        ${this._images.length === 0
+          ? html`
+              <div class="empty-state" style="min-height: ${Math.min(height, 160)}px;">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2ZM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5Z"
+                  />
+                </svg>
+                <span>
+                  ${isIt
+                    ? 'Nessuna immagine trovata · Configura un sensore o una lista'
+                    : 'No images found · Configure a folder sensor or image_list'}
+                </span>
+              </div>
+            `
+          : html`
+              <div
+                class="carousel-track layout-${layout}"
+                style="--m3-carousel-h: ${height}px;"
+                @scroll=${() => this._scheduleCarouselSync()}
+                @mousedown=${this._onTrackMouseDown}
+                @mousemove=${this._onTrackMouseMove}
+                @mouseup=${this._onTrackMouseUp}
+                @mouseleave=${this._onTrackMouseUp}
+              >
+                ${this._images.map(
+                  (img, idx) => html`
+                    <button
+                      type="button"
+                      class="carousel-item"
+                      aria-label=${img.name}
+                      @click=${(e: Event) =>
+                        this._openPreview(idx, e.currentTarget as HTMLElement)}
+                    >
+                      <img
+                        src=${this._thumbUrl(img)}
+                        alt=${img.name}
+                        loading="lazy"
+                        decoding="async"
+                        draggable="false"
+                      />
+                      ${img.isCurrentArtwork
+                        ? html`
+                            <span class="current-art-badge" aria-hidden="true">
+                              <svg viewBox="0 0 24 24">
+                                <path
+                                  fill="currentColor"
+                                  d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
+                                />
+                              </svg>
+                              <span>${isIt ? 'In onda' : 'On TV'}</span>
+                            </span>
+                          `
+                        : nothing}
+                      ${this._config?.show_filename
+                        ? html`
+                            <span class="item-scrim" aria-hidden="true">
+                              <span class="item-caption">${img.name}</span>
+                            </span>
+                          `
+                        : nothing}
+                    </button>
+                  `,
+                )}
+              </div>
+            `}
+      </ha-card>
+
+      <!-- Fullscreen Image Preview Popup (Universal M3E Dialog Shell) -->
+      <dialog
+        class="m3e-dialog gallery-dialog"
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this._closePreview();
+        }}
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          if (this._targetSheetOpen) {
+            this._closeTargetSheet();
+          } else {
+            this._closePreview();
+          }
+        }}
+        @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+      >
+        ${this._popupOpen && selectedImg
+          ? html`
+              <div
+                class="m3e-dialog-surface gallery-dialog-surface"
+                @pointerdown=${(e: PointerEvent) => {
+                  if ((e.target as HTMLElement)?.closest('button')) return;
+                  this._swipeStartX = e.clientX;
+                }}
+                @pointerup=${(e: PointerEvent) => {
+                  if (this._swipeStartX !== null) {
+                    const dx = e.clientX - this._swipeStartX;
+                    this._swipeStartX = null;
+                    if (Math.abs(dx) > 48) {
+                      this._stepPreview(dx < 0 ? 1 : -1);
+                    }
+                  }
+                }}
+              >
+                <div class="preview-stage">
+                  <img class="preview-img" src=${selectedImg.path} alt=${selectedImg.name} />
+                </div>
+
+                <header class="popup-header">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label=${isIt ? 'Chiudi' : 'Close'}
+                    @click=${() => this._closePreview()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                      />
+                    </svg>
+                  </button>
+
+                  <div class="popup-title-wrap">
+                    <span class="popup-title">${selectedImg.name}</span>
+                    <span class="popup-sub">
+                      ${(this._selectedIndex ?? 0) + 1} / ${this._images.length}
+                    </span>
+                  </div>
+
+                  ${mode !== 'none' && mode !== 'custom' && players.length > 1
+                    ? html`
+                        <button
+                          type="button"
+                          class="icon-btn"
+                          aria-label=${isIt ? 'Scegli dispositivo' : 'Choose device'}
+                          title=${isIt ? 'Scegli dispositivo' : 'Choose device'}
+                          @click=${() => this._openTargetSheet()}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
+                            />
+                          </svg>
+                        </button>
+                      `
+                    : html`<span class="header-spacer"></span>`}
+                </header>
+
+                ${mode !== 'none'
+                  ? html`
+                      <footer class="popup-footer">
+                        <div class="popup-cta-row">
+                          <button
+                            type="button"
+                            class="m3-filled-btn ${this._ctaFeedback ? `is-${this._ctaFeedback.kind}` : ''}"
+                            ?disabled=${this._pending.isBusy('cta')}
+                            @click=${() => this._executePrimaryAction(selectedImg)}
+                          >
+                            ${this._pending.isPending('cta')
+                              ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                              : this._ctaFeedback?.kind === 'success'
+                                ? html`
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                      <path
+                                        fill="currentColor"
+                                        d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+                                      />
+                                    </svg>
+                                  `
+                                : this._ctaFeedback?.kind === 'error'
+                                  ? html`
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path
+                                          fill="currentColor"
+                                          d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z"
+                                        />
+                                      </svg>
+                                    `
+                                  : html`
+                                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path
+                                          fill="currentColor"
+                                          d=${mode === 'frame_upload'
+                                            ? 'M9 16h6v-6h4l-7-7-7 7h4v6Zm-4 2h14v2H5v-2Z'
+                                            : 'M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z'}
+                                        />
+                                      </svg>
+                                    `}
+                            <span>
+                              ${this._ctaFeedback
+                                ? this._ctaFeedback.label
+                                : this._resolveActionLabel(selectedImg)}
+                            </span>
+                          </button>
+                        </div>
+                      </footer>
+                    `
+                  : nothing}
+              </div>
+
+              <!-- Sub-popup Target Device Chooser (direct sibling of .dialog-surface, LIFO Back) -->
+              ${this._targetSheetOpen
+                ? html`
+                    <div
+                      class="sub-sheet-backdrop ${this._targetSheetClosing ? 'is-closing' : ''}"
+                      @click=${() => this._closeTargetSheet()}
+                    >
+                      <div
+                        class="sub-sheet ${this._targetSheetClosing ? 'is-closing' : ''}"
+                        @click=${(e: Event) => e.stopPropagation()}
+                      >
+                        <m3e-option-selector
+                          variant="standard"
+                          .sheetTitle=${isIt ? 'Trasmetti a' : 'Cast to'}
+                          .options=${players.map((p) => ({
+                            value: p.entity_id,
+                            label: String(p.attributes.friendly_name || p.entity_id),
+                          }))}
+                          .selectedValue=${currentTarget}
+                          @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+                            this._activeTargetOverride = e.detail.value;
+                            this._closeTargetSheet();
+                          }}
+                          @m3e-close=${() => this._closeTargetSheet()}
+                        ></m3e-option-selector>
+                      </div>
+                    </div>
+                  `
+                : nothing}
+            `
+          : nothing}
+      </dialog>
+
+      <!-- Folder Selector Dialog (Unified M3E Option Selector) -->
+      <dialog
+        class="m3e-dialog folder-dialog"
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._folderDialogEl) this._closeFolderSheet();
+        }}
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          this._closeFolderSheet();
+        }}
+        @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._folderDialogEl)}
+      >
+        ${this._folderSheetOpen
+          ? html`
+              <div class="m3e-dialog-surface folder-dialog-surface">
+                <m3e-option-selector
+                  variant="standard"
+                  .sheetTitle=${isIt ? 'Cartella' : 'Folder'}
+                  .options=${this._folderSets.map((s) => ({
+                    value: s.key,
+                    label: `${s.label} (${s.images.length})`,
+                  }))}
+                  .selectedValue=${this._activeFolderKey ?? ''}
+                  @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+                    this._activeFolderKey = e.detail.value;
+                    const hit = this._folderSets.find((s) => s.key === e.detail.value);
+                    this._images = this._applyCurrentArtworkFirst(hit?.images ?? []);
+                    this._closeFolderSheet();
+                    if (this._trackEl) this._trackEl.scrollLeft = 0;
+                  }}
+                  @m3e-close=${() => this._closeFolderSheet()}
+                ></m3e-option-selector>
+              </div>
+            `
+          : nothing}
+      </dialog>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    m3eDialogStyles,
+    css`
+      .gallery-card {
+        display: flex;
+        flex-direction: column;
+        padding: 12px 0 14px;
+        gap: 8px;
+        overflow: hidden;
+      }
+
+      .gallery-card.is-transparent {
+        background: transparent !important;
+        box-shadow: none !important;
+        border-width: 0 !important;
+      }
+
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 2px 16px 0;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .card-title {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 22px;
+        color: var(--md-sys-color-on-surface, #e2e2e9);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .card-count {
+        font-size: 12.5px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .folder-chip {
+        height: 34px;
+        padding: 0 10px 0 12px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-high, #262932);
+        color: var(--md-sys-color-on-surface, #e2e2e9);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius var(--m3e-spring-spatial-fast);
+      }
+
+      .folder-chip:active {
+        transform: scale(0.95);
+        border-radius: 10px;
+      }
+
+      .folder-chip svg {
+        width: 16px;
+        height: 16px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .empty-state {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 24px 16px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        text-align: center;
+        font-size: 13.5px;
+      }
+
+      .empty-state svg {
+        width: 36px;
+        height: 36px;
+        opacity: 0.65;
+      }
+
+      /* =====================================================================
+         MATERIAL 3 CAROUSEL (28dp corner radius, 8dp gap, 16dp edge padding)
+         ===================================================================== */
+      .carousel-track {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scroll-snap-type: x mandatory;
+        scroll-padding-inline: 16px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-x pan-y;
+        cursor: grab;
+      }
+
+      .carousel-track::-webkit-scrollbar {
+        display: none;
+      }
+
+      .carousel-track:active {
+        cursor: grabbing;
+      }
+
+      .carousel-item {
+        position: relative;
+        flex: 0 0 auto;
+        width: 56%;
+        height: var(--m3-carousel-h, 220px);
+        padding: 0;
+        border: 0;
+        border-radius: 28px;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-high, #262932);
+        scroll-snap-align: start;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .carousel-track.layout-center_hero .carousel-item {
+        scroll-snap-align: center;
+      }
+
+      .carousel-track.layout-uncontained .carousel-item {
+        width: clamp(190px, 62%, 260px);
+      }
+
+      .carousel-item:active {
+        transform: scale(0.975);
+      }
+
+      .carousel-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        pointer-events: none;
+      }
+
+      .current-art-badge {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        z-index: 2;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        background: rgba(18, 20, 24, 0.58);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        pointer-events: none;
+      }
+
+      .current-art-badge svg {
+        width: 13px;
+        height: 13px;
+        flex-shrink: 0;
+      }
+
+      .item-scrim {
+        position: absolute;
+        inset: auto 0 0 0;
+        padding: 20px 14px 12px;
+        background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+        display: flex;
+        align-items: flex-end;
+        opacity: var(--m3-focal, 1);
+        pointer-events: none;
+      }
+
+      .item-caption {
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* =====================================================================
+         FULLSCREEN PREVIEW POPUP (Universal M3E Dialog Shell)
+         ===================================================================== */
+      .m3e-dialog-surface.gallery-dialog-surface {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0;
+        padding: 0;
+        overflow: hidden;
+        max-width: 560px;
+        width: 100%;
+        height: min(76dvh, 620px);
+        min-height: 420px;
+        background: #0c0e13;
+        touch-action: pan-y;
+      }
+
+      .preview-stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        z-index: 0;
+      }
+
+      .preview-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .popup-header {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 16px 30px;
+        background: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.54) 0%,
+          rgba(0, 0, 0, 0.22) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      .icon-btn {
+        pointer-events: auto;
+        width: 42px;
+        height: 42px;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(18, 20, 24, 0.5);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.92);
+      }
+
+      .icon-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .header-spacer {
+        width: 42px;
+        flex-shrink: 0;
+      }
+
+      .popup-title-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .popup-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #ffffff;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .popup-sub {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.85);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .popup-footer {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 32px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.58) 0%,
+          rgba(0, 0, 0, 0.24) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      /* Standard Material 3 Filled Button with In-Place Feedback (no black toasts) */
+      .popup-cta-row {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+      }
+
+      .m3-filled-btn {
+        pointer-events: auto;
+        height: 48px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 24px;
+        background: var(--md-sys-color-primary, #a8c7fa);
+        color: var(--md-sys-color-on-primary, #062e6f);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.1px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast),
+          background-color 220ms cubic-bezier(0.2, 0, 0, 1),
+          color 200ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 150ms ease;
+      }
+
+      .m3-filled-btn.is-success {
+        background: var(--md-sys-color-primary-container, #2d4473);
+        color: var(--md-sys-color-on-primary-container, #d8e2ff);
+        border-radius: 16px;
+      }
+
+      .m3-filled-btn.is-error {
+        background: var(--md-sys-color-error-container, #93000a);
+        color: var(--md-sys-color-on-error-container, #ffdad6);
+        border-radius: 16px;
+      }
+
+      .m3-filled-btn:active:not(:disabled) {
+        border-radius: 12px;
+        transform: scale(0.97);
+      }
+
+      .m3-filled-btn:disabled {
+        opacity: 0.65;
+        cursor: default;
+      }
+
+      .m3-filled-btn svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+      }
+
+      /* Sub-popup Target Selector Sheet (direct sibling of .dialog-surface) */
+      .sub-sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.48);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        z-index: 20;
+        animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .sub-sheet-backdrop.is-closing {
+        pointer-events: none;
+        animation: m3e-fade-out 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
+      .sub-sheet {
+        width: 100%;
+        max-width: 460px;
+        max-height: 85dvh;
+        overflow: hidden;
+        isolation: isolate;
+        background: var(--md-sys-color-surface-container, #1d2026);
+        border-radius: 28px 28px 0 0;
+        clip-path: inset(0 round 28px 28px 0 0);
+        padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        touch-action: pan-y;
+        animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      .sub-sheet.is-closing {
+        animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
+      .sub-sheet m3e-option-selector,
+      .folder-dialog-surface m3e-option-selector {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: 100%;
+      }
+
+      .folder-dialog-surface {
+        max-height: 85dvh;
+        overflow: hidden;
+        padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+      }
+
+      @media (max-width: 600px) {
+        .m3e-dialog-surface.gallery-dialog-surface {
+          padding: 0;
+          max-width: 100%;
+          height: min(78dvh, 640px);
+        }
+
+        .sub-sheet {
+          max-width: 100%;
+        }
+      }
+
+      @keyframes m3e-fade-out {
+        from {
+          opacity: 1;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+
+      @keyframes m3e-sheet-down {
+        from {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+        to {
+          transform: translate3d(0, 100%, 0);
+          opacity: 0;
+        }
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-gallery-card': M3EGalleryCard;
+  }
+}
+
+
+===== src/cards/m3e-glance-card.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3EGlanceCardConfig,
+  M3EGlanceItemConfig,
+} from '../types/home-assistant';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import { renderM3EntityIcon } from '../utils/icons';
+import { executeNavigationTarget } from '../utils/navigation';
+import './m3e-status-card';
+import type { M3EStatusCard } from './m3e-status-card';
+import '../editors/m3e-glance-card-editor';
+
+const ACTIVE_STATES = new Set([
+  'on',
+  'open',
+  'opening',
+  'unlocked',
+  'detected',
+  'home',
+  'playing',
+  'heat',
+  'cool',
+  'heat_cool',
+  'auto',
+  'dry',
+  'fan_only',
+  'active',
+  'true',
+]);
+
+@customElement('m3e-glance-card')
+export class M3EGlanceCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EGlanceCardConfig;
+  @state() private _popupItem?: M3EGlanceItemConfig;
+  @query('.glance-strip') private _stripEl?: HTMLDivElement;
+  @query('m3e-status-card') private _popupHost?: M3EStatusCard;
+
+  private _isMouseDragging = false;
+  private _dragMoved = false;
+  private _dragStartX = 0;
+  private _dragScrollLeft = 0;
+
+  public setConfig(config: M3EGlanceCardConfig): void {
+    if (!config) {
+      throw new Error('m3e-glance-card: configurazione mancante');
+    }
+    this._config = {
+      ...config,
+      transparent: config.transparent !== false,
+      items: Array.isArray(config.items) ? config.items : [],
+    };
+  }
+
+  public getCardSize(): number {
+    return 2;
+  }
+
+  public getGridOptions() {
+    return {
+      rows: 'auto' as const,
+      min_rows: 2,
+      columns: 12,
+      min_columns: 6,
+    };
+  }
+
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-glance-card-editor');
+  }
+
+  public static getStubConfig(hass?: HomeAssistant): M3EGlanceCardConfig {
+    const states = hass?.states ?? {};
+    const ids = Object.keys(states);
+    const items: M3EGlanceItemConfig[] = [];
+
+    const weather = ids.find((id) => id.startsWith('weather.'));
+    if (weather) {
+      items.push({ entity: weather, unit: '°', tap_action: 'more-info' });
+    }
+
+    const aqiOrTemp = ids.find(
+      (id) =>
+        id.startsWith('sensor.') &&
+        (states[id]?.attributes.device_class === 'aqi' ||
+          states[id]?.attributes.device_class === 'temperature' ||
+          id.includes('aqi')),
+    );
+    if (aqiOrTemp) {
+      items.push({ entity: aqiOrTemp, tap_action: 'more-info' });
+    }
+
+    const humidity = ids.find(
+      (id) =>
+        id.startsWith('sensor.') &&
+        states[id]?.attributes.device_class === 'humidity' &&
+        id !== aqiOrTemp,
+    );
+    if (humidity) {
+      items.push({ entity: humidity, tap_action: 'more-info' });
+    }
+
+    if (items.length === 0) {
+      const fallback = ids.find((id) => id.startsWith('sensor.') || id.startsWith('sun.'));
+      items.push({ entity: fallback ?? 'sun.sun', tap_action: 'more-info' });
+    }
+
+    return {
+      type: 'custom:m3e-glance-card',
+      transparent: true,
+      items,
+    };
+  }
+
+  protected shouldUpdate(changedProps: Map<string, unknown>): boolean {
+    if (!this._config) return false;
+    if (changedProps.has('_config') || changedProps.has('_popupItem')) return true;
+    if (changedProps.has('hass')) {
+      if (this._popupItem) return true;
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+      if (!oldHass || !this.hass) return true;
+      for (const item of this._config.items) {
+        if (!item.entity) continue;
+        if (oldHass.states[item.entity] !== this.hass.states[item.entity]) {
+          return true;
+        }
+      }
+      return oldHass.themes?.darkMode !== this.hass.themes?.darkMode;
+    }
+    return true;
+  }
+
+  private _formatRawValue(raw: unknown): string {
+    if (raw === undefined || raw === null || raw === '') return '—';
+    const str = String(raw).trim();
+    const low = str.toLowerCase();
+
+    if (low === 'unavailable') return 'Offline';
+    if (low === 'unknown' || low === 'none') return '—';
+    if (low === 'on') return 'On';
+    if (low === 'off') return 'Off';
+    if (low === 'home') return 'In casa';
+    if (low === 'not_home') return 'Fuori';
+
+    // ISO timestamp -> clean HH:MM
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(str)) {
+      const d = new Date(str);
+      if (!Number.isNaN(d.getTime())) {
+        return d.toLocaleTimeString(this.hass?.language ?? 'it-IT', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      }
+    }
+
+    // Trim trailing .0 or long decimal numbers nicely
+    if (/^-?\d+\.\d+$/.test(str)) {
+      const num = Number(str);
+      if (!Number.isNaN(num)) {
+        return Number.isInteger(num) ? String(num) : num.toFixed(1);
+      }
+    }
+
+    return str;
+  }
+
+  private _getPrimaryValue(item: M3EGlanceItemConfig, entity?: HassEntity): string {
+    if (!entity) return '—';
+
+    const domain = entity.entity_id.split('.')[0];
+    let raw: unknown;
+    let defaultUnit = '';
+
+    if (item.attribute) {
+      raw = entity.attributes[item.attribute];
+      if (item.attribute === 'temperature' || item.attribute === 'current_temperature') {
+        defaultUnit = '°';
+      } else if (item.attribute === 'humidity' || item.attribute === 'battery_level') {
+        defaultUnit = '%';
+      }
+    } else if (domain === 'weather' && entity.attributes.temperature !== undefined) {
+      // Google Home At-a-Glance weather style: "18°"
+      raw = entity.attributes.temperature;
+      defaultUnit = '°';
+    } else {
+      raw = entity.state;
+      const uom = entity.attributes.unit_of_measurement;
+      if (typeof uom === 'string' && uom.trim()) {
+        defaultUnit = uom.trim();
+      }
+    }
+
+    const formatted = this._formatRawValue(raw);
+    if (formatted === '—' || formatted === 'Offline') return formatted;
+
+    const unit = item.unit !== undefined ? item.unit : defaultUnit;
+    if (!unit) return formatted;
+    if (unit === '°' || unit === '%' || unit === '°C' || unit === '°F') {
+      return `${formatted}${unit}`;
+    }
+    return `${formatted} ${unit}`;
+  }
+
+  private _getSecondaryLabel(item: M3EGlanceItemConfig, entity?: HassEntity): string {
+    const baseName =
+      item.name ||
+      (entity?.attributes.friendly_name as string | undefined) ||
+      item.entity ||
+      'Entità';
+
+    if (item.secondary_attribute && entity) {
+      const extraRaw = entity.attributes[item.secondary_attribute];
+      if (extraRaw !== undefined && extraRaw !== null && String(extraRaw).trim() !== '') {
+        const extra = this._formatRawValue(extraRaw);
+        const cap = extra.charAt(0).toUpperCase() + extra.slice(1);
+        return `${baseName} • ${cap}`;
+      }
+    }
+
+    return baseName;
+  }
+
+  private _onMouseDown(ev: MouseEvent): void {
+    if (!this._stripEl || ev.button !== 0) return;
+    this._isMouseDragging = true;
+    this._dragMoved = false;
+    this._dragStartX = ev.pageX - this._stripEl.offsetLeft;
+    this._dragScrollLeft = this._stripEl.scrollLeft;
+  }
+
+  private _onMouseMove(ev: MouseEvent): void {
+    if (!this._isMouseDragging || !this._stripEl) return;
+    const x = ev.pageX - this._stripEl.offsetLeft;
+    const walk = x - this._dragStartX;
+    if (Math.abs(walk) > 6) {
+      this._dragMoved = true;
+      ev.preventDefault();
+      this._stripEl.scrollLeft = this._dragScrollLeft - walk;
+    }
+  }
+
+  private _onMouseUpOrLeave(): void {
+    this._isMouseDragging = false;
+  }
+
+  private async _openDelegatedPopup(item: M3EGlanceItemConfig, originRect?: DOMRect): Promise<void> {
+    if (!this.hass || !item.entity) return;
+    this._popupItem = item;
+    await this.updateComplete;
+    const host = this._popupHost;
+    if (!host) return;
+    host.hass = this.hass;
+    host.setConfig({
+      type: 'custom:m3e-status-card',
+      entity: item.entity,
+      ...(item.name ? { name: item.name } : {}),
+    });
+    await host.updateComplete;
+    await host.openPopup(originRect);
+  }
+
+  private _onItemTap(item: M3EGlanceItemConfig, ev?: Event): void {
+    if (this._dragMoved) {
+      this._dragMoved = false;
+      return;
+    }
+    if (!this.hass || !item.entity) return;
+
+    const action = item.tap_action ?? 'more-info';
+    if (action === 'none') return;
+
+    if (action === 'popup') {
+      const targetEl = ev?.currentTarget as HTMLElement | null;
+      void this._openDelegatedPopup(item, targetEl?.getBoundingClientRect());
+      return;
+    }
+
+    if (action === 'navigate' && item.navigation_path) {
+      executeNavigationTarget(this, this.hass, item.navigation_path);
+      return;
+    }
+
+    if (action === 'toggle') {
+      const domain = item.entity.split('.')[0];
+      if (
+        ['light', 'switch', 'fan', 'input_boolean', 'cover', 'lock', 'media_player'].includes(
+          domain,
+        )
+      ) {
+        this.hass.callService('homeassistant', 'toggle', { entity_id: item.entity });
+        return;
+      }
+    }
+
+    this.dispatchEvent(
+      new CustomEvent('hass-more-info', {
+        detail: { entityId: item.entity },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const items = this._config.items ?? [];
+    const transparent = this._config.transparent !== false;
+
+    const content = html`
+      <div
+        class="glance-strip ${transparent ? 'is-transparent' : 'is-card'}"
+        @mousedown=${this._onMouseDown}
+        @mousemove=${this._onMouseMove}
+        @mouseup=${this._onMouseUpOrLeave}
+        @mouseleave=${this._onMouseUpOrLeave}
+      >
+        ${items.length === 0
+          ? html`<div class="empty-hint">Aggiungi entità dalla configurazione della card</div>`
+          : items.map((item) => {
+              const entity = item.entity ? this.hass?.states[item.entity] : undefined;
+              const isUnavailable =
+                !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+              const isActive =
+                !isUnavailable && ACTIVE_STATES.has(String(entity.state ?? '').toLowerCase());
+              const primary = this._getPrimaryValue(item, entity);
+              const secondary = this._getSecondaryLabel(item, entity);
+              const clickable = (item.tap_action ?? 'more-info') !== 'none' && Boolean(item.entity);
+
+              return html`
+                <button
+                  type="button"
+                  class="glance-item ${isUnavailable ? 'is-dimmed' : ''} ${clickable ? 'is-clickable' : ''}"
+                  @click=${(ev: Event) => this._onItemTap(item, ev)}
+                >
+                  <span class="icon-circle" aria-hidden="true">
+                    ${item.icon
+                      ? html`<ha-icon .icon=${item.icon}></ha-icon>`
+                      : renderM3EntityIcon(entity, isActive)}

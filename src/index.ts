@@ -8,6 +8,7 @@ import './cards/m3e-light-group-card';
 import './cards/m3e-media-bar-card';
 import './cards/m3e-media-player-card';
 import './cards/m3e-people-card';
+import { M3EPlantCard } from './cards/m3e-plant-card';
 import './cards/m3e-popup-card';
 import './cards/m3e-remote-card';
 import './cards/m3e-scene-card';
@@ -38,6 +39,8 @@ export { M3ELightGroupCard } from './cards/m3e-light-group-card';
 export { M3EMediaBarCard } from './cards/m3e-media-bar-card';
 export { M3EMediaPlayerCard } from './cards/m3e-media-player-card';
 export { M3EPeopleCard } from './cards/m3e-people-card';
+export { M3EPlantCard } from './cards/m3e-plant-card';
+export type { M3EPlantCardConfig } from './cards/m3e-plant-card';
 export { M3EPopupCard } from './cards/m3e-popup-card';
 export { M3ERemoteCard } from './cards/m3e-remote-card';
 export { M3ESceneCard } from './cards/m3e-scene-card';
@@ -361,6 +364,15 @@ registerCard({
       config: { type: 'custom:m3e-people-card', items: [{ entity: entityId }] },
     };
   },
+});
+
+registerCard({
+  type: 'm3e-plant-card',
+  name: 'Plant Card',
+  description:
+    'Coplanar Material 3 Expressive plant monitor card supporting Olen/homeassistant-plant (optimal ranges & thresholds) and standalone individual sensors.',
+  preview: true,
+  getEntitySuggestion: M3EPlantCard.getEntitySuggestion,
 });
 
 registerCard({

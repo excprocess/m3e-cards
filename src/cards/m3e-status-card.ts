@@ -39,6 +39,8 @@ import {
 import './m3e-media-player-card';
 import type { M3EMediaPopup } from '../components/m3e-media-popup';
 import '../components/m3e-media-popup';
+import type { M3EPlantPopup } from '../components/m3e-plant-popup';
+import '../components/m3e-plant-popup';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
 import '../components/m3e-timeline-track';
@@ -271,6 +273,7 @@ export class M3EStatusCard extends LitElement {
   @query('dialog.status-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.status-tile') private _tileEl?: HTMLElement;
   @query('m3e-media-popup') private _mediaPopupEl?: M3EMediaPopup;
+  @query('m3e-plant-popup') private _plantPopupEl?: M3EPlantPopup;
   @query('.dialog-surface') private _dialogSurfaceEl?: HTMLElement;
 
   private _prevStates: Record<string, HassEntity | undefined> = {};
@@ -357,6 +360,7 @@ export class M3EStatusCard extends LitElement {
       this._remoteSelectorSheet = null;
     });
     this._mediaPopupEl?.forceClose();
+    this._plantPopupEl?.forceClose();
     this._clearLongPress();
     this._clearPadTimers();
     this._clearContainerTimers();
@@ -851,6 +855,7 @@ export class M3EStatusCard extends LitElement {
     if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
     if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
+    if (id.startsWith('plant.')) return 'plant';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
       // If the same device has a media_player (e.g. Android TV / Chromecast), prefer the Media popup
@@ -1159,6 +1164,10 @@ export class M3EStatusCard extends LitElement {
      ========================================================================= */
   public async openPopup(originRect?: DOMRect): Promise<void> {
     if (this._resolvedPopupType === 'none') return;
+    if (this._resolvedPopupType === 'plant') {
+      void this._plantPopupEl?.open(originRect ?? this._tileEl?.getBoundingClientRect() ?? null);
+      return;
+    }
     if (this._popupOpen && this._dialogEl?.open) {
       let isModal = true;
       try {
@@ -4468,6 +4477,17 @@ export class M3EStatusCard extends LitElement {
               .hass=${this.hass}
               .entityId=${this._mediaEntity.entity_id}
             ></m3e-media-popup>
+          `
+        : nothing}
+
+      ${popupType === 'plant' && this._config
+        ? html`
+            <m3e-plant-popup
+              .hass=${this.hass}
+              .plantConfig=${this._config}
+              .titleText=${name}
+              .showHistory=${this._config.show_history !== false}
+            ></m3e-plant-popup>
           `
         : nothing}
     `;

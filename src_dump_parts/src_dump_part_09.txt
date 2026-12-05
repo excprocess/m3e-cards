@@ -1,0 +1,4882 @@
+        transition:
+          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+          border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1),
+          padding 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-filter-chip:hover {
+        background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+      }
+
+      .m3-filter-chip.selected {
+        border-color: transparent;
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-weight: 600;
+      }
+
+      .m3-filter-chip.disabled {
+        opacity: 0.56;
+      }
+
+      .chip-check-wrap {
+        display: inline-flex;
+        align-items: center;
+        width: 0;
+        opacity: 0;
+        margin-right: 0;
+        overflow: hidden;
+        transform: scale(0.5);
+        transition:
+          width 200ms cubic-bezier(0.2, 0, 0, 1),
+          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 160ms ease,
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .chip-check-wrap.is-shown {
+        width: 16px;
+        margin-right: 4px;
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      .chip-icon {
+        --mdc-icon-size: 16px;
+      }
+
+      .chip-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .chip-rest {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .m3-small-badge {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background-color: var(--md-sys-color-error);
+        flex-shrink: 0;
+      }
+
+      .m3-text-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-primary);
+        height: 32px;
+        padding: 0 10px;
+        border-radius: 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-left: auto;
+        -webkit-tap-highlight-color: transparent;
+        transition: background-color 180ms ease;
+      }
+
+      .m3-text-btn.is-expanded {
+        background-color: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
+      }
+
+      .toggle-chevron {
+        --mdc-icon-size: 18px;
+        transition: transform 240ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-text-btn.is-expanded .toggle-chevron {
+        transform: rotate(180deg);
+      }
+
+      /* M3 Filled Alert Card */
+      .m3-alert-card {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .m3-alert-card ha-icon {
+        --mdc-icon-size: 20px;
+        flex-shrink: 0;
+      }
+
+      .alert-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* M3 Expressive Segmented List Items */
+      .segmented-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .seg-item {
+        appearance: none;
+        border: none;
+        width: 100%;
+        text-align: left;
+        font-family: inherit;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 4px;
+        background-color: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .seg-item:active:not(.empty) {
+        transform: scale(0.985);
+      }
+
+      .seg-item:first-child {
+        border-top-left-radius: 16px;
+        border-top-right-radius: 16px;
+      }
+
+      .seg-item:last-child {
+        border-bottom-left-radius: 16px;
+        border-bottom-right-radius: 16px;
+      }
+
+      .seg-item.highlighted {
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .seg-item.struck,
+      .seg-item.past {
+        opacity: 0.65;
+      }
+
+      .seg-item.empty {
+        justify-content: center;
+        cursor: default;
+        padding: 20px 14px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 13.5px;
+      }
+
+      .line-monogram {
+        width: 40px;
+        height: 40px;
+        border-radius: 20px;
+        display: grid;
+        place-items: center;
+        font-size: 13px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+
+      .line-monogram.large {
+        width: 48px;
+        height: 48px;
+        border-radius: 24px;
+        font-size: 15px;
+      }
+
+      .item-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .item-headline-row {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .item-headline {
+        font-size: 14.5px;
+        font-weight: 600;
+        line-height: 20px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .headline-matricola {
+        font-size: 11.5px;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.78;
+        flex-shrink: 0;
+      }
+
+      .seg-item.highlighted .headline-matricola {
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .item-supporting {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        font-size: 12.5px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .seg-item.highlighted .item-supporting {
+        color: var(--md-sys-color-on-primary-container);
+        opacity: 0.9;
+      }
+
+      .st-label.on_time,
+      .st-label.early {
+        color: var(--success-color, #4caf50);
+        font-weight: 600;
+      }
+
+      .st-label.delayed,
+      .st-label.cancelled,
+      .st-label.not_stopping {
+        color: var(--md-sys-color-error);
+        font-weight: 600;
+      }
+
+      .clock-val.struck {
+        text-decoration: line-through;
+        opacity: 0.7;
+      }
+
+      .matricola-chip {
+        padding: 1px 6px;
+        border-radius: 6px;
+        font-size: 10.5px;
+        font-weight: 600;
+        background-color: color-mix(in srgb, currentColor 12%, transparent);
+      }
+
+      .short-turn {
+        font-weight: 600;
+      }
+
+      .item-trailing {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .item-trailing.on_time,
+      .item-trailing.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .item-trailing.delayed {
+        color: var(--md-sys-color-error);
+      }
+
+      .eta-val {
+        font-size: 20px;
+        font-weight: 600;
+        line-height: 1.1;
+      }
+
+      .eta-unit {
+        font-size: 11px;
+        opacity: 0.8;
+      }
+
+      .struck-icon {
+        color: var(--md-sys-color-error);
+        --mdc-icon-size: 22px;
+      }
+
+      /* Modal Bottom Sheet */
+      .transit-sheet {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 18px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .sheet-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .sheet-title-col {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .sheet-title {
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sheet-subtitle {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .m3-icon-btn {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        width: 44px;
+        height: 44px;
+        border-radius: 9999px;
+        display: grid;
+        place-items: center;
+        background-color: transparent;
+        color: var(--md-sys-color-on-surface);
+        flex-shrink: 0;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 200ms ease,
+          color 200ms ease;
+      }
+
+      .m3-icon-btn:hover:not(:disabled) {
+        background-color: color-mix(in srgb, currentColor 8%, transparent);
+      }
+
+      .m3-icon-btn:active:not(:disabled) {
+        transform: scale(0.92);
+        border-radius: 12px;
+      }
+
+      .m3-icon-btn.is-success {
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        border-radius: 14px;
+      }
+
+      .m3-icon-btn.is-error {
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
+        border-radius: 14px;
+      }
+
+      .m3-icon-btn.small {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        margin-left: auto;
+      }
+
+      .m3-icon-btn.small ha-icon {
+        --mdc-icon-size: 18px;
+      }
+
+      /* Native Home Assistant Map Canvas */
+      .map-canvas {
+        position: relative;
+        width: 100%;
+        height: 260px;
+        border-radius: 20px;
+        overflow: hidden;
+        background-color: var(--md-sys-color-surface-container-highest);
+      }
+
+      .native-ha-map {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .map-loading-box {
+        width: 100%;
+        height: 100%;
+        display: grid;
+        place-items: center;
+      }
+
+      .map-overlay-svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 450;
+      }
+
+      .map-interactive-dot {
+        pointer-events: auto;
+        cursor: pointer;
+      }
+
+      .map-selection-banner {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 16px;
+        background-color: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .map-selection-banner ha-icon {
+        --mdc-icon-size: 20px;
+        flex-shrink: 0;
+      }
+
+      .map-fabs {
+        position: absolute;
+        right: 12px;
+        top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        z-index: 500;
+      }
+
+      .m3-small-fab {
+        appearance: none;
+        border: none;
+        cursor: pointer;
+        width: 36px;
+        height: 36px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        background-color: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform 180ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 180ms ease;
+      }
+
+      .m3-small-fab:active {
+        transform: scale(0.92);
+      }
+
+      .m3-small-fab.locked {
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .sheet-meta-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .sheet-meta-row {
+        appearance: none;
+        border: 1.5px solid transparent;
+        width: 100%;
+        text-align: left;
+        font-family: inherit;
+        color: var(--md-sys-color-on-surface);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 16px;
+        background-color: var(--md-sys-color-surface-container-high);
+        transition:
+          border-color 180ms ease,
+          background-color 180ms ease;
+      }
+
+      .sheet-meta-row.is-focused {
+        border-color: var(--md-sys-color-primary);
+        background-color: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .meta-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .meta-primary {
+        font-size: 13.5px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .meta-secondary {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      /* Stepper & Departure Detail */
+      .stepper-card,
+      .dep-detail-card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px;
+        border-radius: 20px;
+        background-color: var(--md-sys-color-surface-container-high);
+      }
+
+      .stepper-leg {
+        display: flex;
+        gap: 12px;
+      }
+
+      .stepper-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 4px 0;
+      }
+
+      .rail-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+
+      .rail-dot.hollow {
+        background: transparent;
+        border: 2px solid;
+        box-sizing: border-box;
+      }
+
+      .rail-line {
+        width: 3px;
+        flex: 1;
+        min-height: 36px;
+        margin: 2px 0;
+        border-radius: 2px;
+      }
+
+      .stepper-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .leg-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .leg-clock {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .leg-badge-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .mini-plate {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .mini-plate ha-icon {
+        --mdc-icon-size: 14px;
+      }
+
+      .rt-tag {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--success-color, var(--md-sys-color-primary));
+      }
+
+      .sched-tag,
+      .stops-count-tag {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .intermediate-stops {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 4px 0;
+        max-height: 220px;
+        overflow-y: auto;
+      }
+
+      .inter-stop-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .inter-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        border: 1.5px solid;
+        flex-shrink: 0;
+      }
+
+      .inter-name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .inter-time {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .inter-more {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+        padding-left: 14px;
+      }
+
+      .transfer-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        align-self: flex-start;
+        padding: 4px 12px;
+        border-radius: 14px;
+        background-color: var(--md-sys-color-surface);
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .detail-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .detail-eta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+
+      .detail-eta-val {
+        font-size: 26px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .detail-eta-val.on_time,
+      .detail-eta-val.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .detail-eta-val.delayed,
+      .detail-eta-val.cancelled {
+        color: var(--md-sys-color-error);
+      }
+
+      .detail-eta-sub {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .detail-status-line {
+        font-size: 12.5px;
+        font-weight: 600;
+        margin-top: 2px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .detail-status-line.on_time,
+      .detail-status-line.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .detail-status-line.delayed,
+      .detail-status-line.cancelled {
+        color: var(--md-sys-color-error);
+      }
+
+      .dep-no-live-banner {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .dep-no-live-banner ha-icon {
+        --mdc-icon-size: 22px;
+        flex-shrink: 0;
+      }
+
+      .dep-no-live-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .dep-no-live-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .dep-no-live-sub {
+        font-size: 12px;
+        line-height: 1.35;
+      }
+
+      .dep-stops-list {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        padding-top: 4px;
+        max-height: 280px;
+        overflow-y: auto;
+        scroll-behavior: smooth;
+      }
+
+      .dep-stop-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 40px;
+        min-height: 40px;
+        box-sizing: border-box;
+        padding: 0 8px;
+        border-radius: 12px;
+        transition: background-color 200ms ease;
+      }
+
+      .dep-stop-row.is-passed {
+        opacity: 0.55;
+      }
+
+      .dep-stop-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        align-self: stretch;
+        width: 24px;
+        flex-shrink: 0;
+      }
+
+      .dep-rail-seg {
+        width: 2.5px;
+        flex: 1;
+      }
+
+      .dep-rail-seg.is-spacer {
+        background: transparent !important;
+      }
+
+      .dep-rail-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .dep-rail-dot.is-hollow {
+        background: var(--md-sys-color-surface-container-high);
+        border: 2px solid;
+        box-sizing: border-box;
+      }
+
+      .dep-bus-marker {
+        position: absolute;
+        left: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        z-index: 2;
+        pointer-events: none;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        transition: top 1.4s cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .static-bus-icon {
+        --mdc-icon-size: 15px;
+      }
+
+      .dep-stop-info {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .dep-stop-name {
+        font-size: 13.5px;
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .dep-stop-row.is-current .dep-stop-name {
+        font-weight: 700;
+      }
+
+      .dep-stop-time {
+        font-size: 12.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .stops-count-hint {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+        padding: 4px 0 0 24px;
+      }
+
+      .detail-note {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background-color: var(--md-sys-color-surface);
+        font-size: 13px;
+      }
+
+      .detail-note.error {
+        background-color: var(--md-sys-color-error-container);
+        color: var(--md-sys-color-on-error-container);
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-transit-card': M3eTransitCard;
+  }
+}
+
+
+===== src/components/m3e-clock-picker.ts =====
+import { LitElement, css, html } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+
+export type ClockDialMode = 'h' | 'm';
+
+export interface ClockPickerChangeDetail {
+  hour: number;
+  minute: number;
+}
+
+@customElement('m3e-clock-picker')
+export class M3EClockPicker extends LitElement {
+  @property({ type: Number }) public hour = 7;
+  @property({ type: Number }) public minute = 30;
+  @property({ type: String }) public mode: ClockDialMode = 'h';
+
+  private _dragging = false;
+  private _autoSwitchTimer: number | null = null;
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._autoSwitchTimer !== null) {
+      window.clearTimeout(this._autoSwitchTimer);
+      this._autoSwitchTimer = null;
+    }
+  }
+
+  private _emitTime(hour: number, minute: number): void {
+    this.hour = hour;
+    this.minute = minute;
+    this.dispatchEvent(
+      new CustomEvent<ClockPickerChangeDetail>('time-changed', {
+        detail: { hour, minute },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _setMode(mode: ClockDialMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.dispatchEvent(
+      new CustomEvent<{ mode: ClockDialMode }>('mode-changed', {
+        detail: { mode },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _updateDialFromPointer(e: PointerEvent, dialEl: HTMLElement, finalize: boolean): void {
+    const rect = dialEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+    if (deg < 0) deg += 360;
+    const dist = Math.hypot(dx, dy);
+
+    if (this.mode === 'h') {
+      const h12 = Math.round(deg / 30) % 12;
+      const isInner = dist < rect.width * 0.32;
+      const nextHour = isInner ? (h12 === 0 ? 0 : h12 + 12) : h12 === 0 ? 12 : h12;
+      if (nextHour !== this.hour) {
+        this._emitTime(nextHour, this.minute);
+      }
+      if (finalize) {
+        if (this._autoSwitchTimer !== null) window.clearTimeout(this._autoSwitchTimer);
+        this._autoSwitchTimer = window.setTimeout(() => {
+          this._autoSwitchTimer = null;
+          this._setMode('m');
+        }, 200);
+      }
+    } else {
+      const nextMinute = Math.round(deg / 6) % 60;
+      if (nextMinute !== this.minute) {
+        this._emitTime(this.hour, nextMinute);
+      }
+    }
+  }
+
+  private _onDialDown = (e: PointerEvent): void => {
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._dragging = true;
+    this._updateDialFromPointer(e, el, false);
+  };
+
+  private _onDialMove = (e: PointerEvent): void => {
+    if (!this._dragging) return;
+    this._updateDialFromPointer(e, e.currentTarget as HTMLElement, false);
+  };
+
+  private _onDialUp = (e: PointerEvent): void => {
+    if (!this._dragging) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    this._dragging = false;
+    this._updateDialFromPointer(e, el, true);
+  };
+
+  protected render() {
+    const pad = (n: number) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+    const hour = ((Math.floor(this.hour) % 24) + 24) % 24;
+    const minute = ((Math.floor(this.minute) % 60) + 60) % 60;
+    const isH = this.mode === 'h';
+    const isInner = hour === 0 || hour > 12;
+    const handDeg = isH ? (hour % 12) * 30 : minute * 6;
+    const handLen = isH ? (isInner ? 62 : 94) : 94;
+
+    const ticks: Array<{ label: string; x: number; y: number; inner: boolean; active: boolean }> =
+      [];
+    if (isH) {
+      for (let i = 0; i < 24; i++) {
+        const inner = i === 0 || i > 12;
+        const r = inner ? 62 : 94;
+        const angle = ((i % 12) / 12) * Math.PI * 2 - Math.PI / 2;
+        ticks.push({
+          label: i === 0 ? '00' : String(i),
+          x: 120 + r * Math.cos(angle),
+          y: 120 + r * Math.sin(angle),
+          inner,
+          active: i === hour,
+        });
+      }
+    } else {
+      for (let i = 0; i < 60; i += 5) {
+        const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+        ticks.push({
+          label: pad(i),
+          x: 120 + 94 * Math.cos(angle),
+          y: 120 + 94 * Math.sin(angle),
+          inner: false,
+          active: i === minute,
+        });
+      }
+    }
+
+    return html`
+      <div class="clock-picker">
+        <div class="dial-header-boxes">
+          <button
+            type="button"
+            class="dial-box ${isH ? 'is-selected' : ''}"
+            aria-pressed=${isH ? 'true' : 'false'}
+            @click=${() => this._setMode('h')}
+          >
+            ${pad(hour)}
+          </button>
+          <span class="dial-sep" aria-hidden="true">:</span>
+          <button
+            type="button"
+            class="dial-box ${!isH ? 'is-selected' : ''}"
+            aria-pressed=${!isH ? 'true' : 'false'}
+            @click=${() => this._setMode('m')}
+          >
+            ${pad(minute)}
+          </button>
+        </div>
+
+        <div
+          class="dial-face"
+          @pointerdown=${this._onDialDown}
+          @pointermove=${this._onDialMove}
+          @pointerup=${this._onDialUp}
+          @pointercancel=${this._onDialUp}
+        >
+          <div class="dial-center-dot"></div>
+          <div
+            class="dial-hand"
+            style="height: ${handLen}px; transform: translate(-50%, -100%) rotate(${handDeg}deg);"
+          ></div>
+          ${ticks.map(
+            (t) => html`
+              <span
+                class="dial-tick ${t.inner ? 'is-inner' : ''} ${t.active ? 'is-active' : ''}"
+                style="left: ${t.x.toFixed(1)}px; top: ${t.y.toFixed(1)}px;"
+              >
+                ${t.label}
+              </span>
+            `,
+          )}
+        </div>
+      </div>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+      }
+
+      .clock-picker {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        width: 100%;
+      }
+
+      .dial-header-boxes {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .dial-box {
+        width: 92px;
+        height: 70px;
+        border: 0;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container-high, #2b2930);
+        color: var(--md-sys-color-on-surface, #e6e1e5);
+        font-family: inherit;
+        font-size: 42px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color 180ms ease,
+          color 180ms ease,
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .dial-box.is-selected {
+        background: var(--md-sys-color-primary-container, #4f378b);
+        color: var(--md-sys-color-on-primary-container, #eaddff);
+        transform: scale(1.03);
+      }
+
+      .dial-sep {
+        font-size: 36px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface-variant, #cac4d0);
+      }
+
+      .dial-face {
+        position: relative;
+        width: 240px;
+        height: 240px;
+        margin: 0 auto;
+        border-radius: 120px;
+        background: var(--md-sys-color-surface-container-high, #2b2930);
+        touch-action: none;
+        user-select: none;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .dial-center-dot {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--md-sys-color-primary, #d0bcff);
+        transform: translate(-50%, -50%);
+        z-index: 2;
+      }
+
+      .dial-hand {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 2px;
+        background: var(--md-sys-color-primary, #d0bcff);
+        transform-origin: bottom center;
+        transition:
+          transform 260ms cubic-bezier(0.05, 0.7, 0.1, 1),
+          height 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+        z-index: 1;
+      }
+
+      .dial-hand::before {
+        content: '';
+        position: absolute;
+        top: -19px;
+        left: 50%;
+        width: 38px;
+        height: 38px;
+        border-radius: 19px;
+        background: var(--md-sys-color-primary, #d0bcff);
+        transform: translateX(-50%);
+      }
+
+      .dial-tick {
+        position: absolute;
+        width: 34px;
+        height: 34px;
+        border-radius: 17px;
+        display: grid;
+        place-items: center;
+        font-size: 14px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface, #e6e1e5);
+        transform: translate(-50%, -50%);
+        z-index: 3;
+        pointer-events: none;
+        transition: color 160ms ease;
+      }
+
+      .dial-tick.is-inner {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant, #cac4d0);
+      }
+
+      .dial-tick.is-active {
+        color: var(--md-sys-color-on-primary, #381e72);
+        font-weight: 700;
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-clock-picker': M3EClockPicker;
+  }
+}
+
+
+===== src/components/m3e-history-chart.ts =====
+import { LitElement, css, html, svg, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import type { HassEntity, HomeAssistant } from '../types/home-assistant';
+import { buildM3BadgeTonalPalette, type BadgeColorInput } from '../utils/m3-color-harmony';
+import './m3e-loading-indicator';
+
+export type HistoryRange = 'D' | 'W' | 'M' | '3M' | 'Y';
+export type HistoryMetricKind = 'temperature' | 'humidity' | 'illuminance' | 'moisture';
+
+interface BucketPoint {
+  t: number;
+  v: number | null;
+  min: number | null;
+  max: number | null;
+}
+
+interface SeriesData {
+  entityId: string;
+  label: string;
+  color: string;
+  buckets: BucketPoint[];
+}
+
+interface WindowSpec {
+  start: number;
+  end: number;
+  bucketStarts: number[];
+  bucketEnds: number[];
+  periodLabel: string;
+  xLabels: Array<{ index: number; text: string }>;
+}
+
+const RANGES: HistoryRange[] = ['D', 'W', 'M', '3M', 'Y'];
+
+interface MetricPalette {
+  accentDark: string;
+  onAccentDark: string;
+  accentLight: string;
+  onAccentLight: string;
+  lineDark: string;
+  lineLight: string;
+  cumulative: string[];
+}
+
+const METRIC_THEME: Record<HistoryMetricKind, MetricPalette> = {
+  illuminance: {
+    accentDark: '#FFD54F',
+    onAccentDark: '#3E2700',
+    accentLight: '#FFE082',
+    onAccentLight: '#3E2700',
+    lineDark: '#FFA726',
+    lineLight: '#EF6C00',
+    cumulative: ['#F57C00', '#FB8C00', '#FFB300', '#FFD54F', '#FF9800', '#FFE082'],
+  },
+  humidity: {
+    accentDark: '#90CAF9',
+    onAccentDark: '#002F54',
+    accentLight: '#90CAF9',
+    onAccentLight: '#002F54',
+    lineDark: '#42A5F5',
+    lineLight: '#1E88E5',
+    cumulative: ['#1565C0', '#1E88E5', '#42A5F5', '#64B5F6', '#81D4FA', '#B3E5FC'],
+  },
+  moisture: {
+    accentDark: '#A5D6A7',
+    onAccentDark: '#0A3818',
+    accentLight: '#A5D6A7',
+    onAccentLight: '#0A3818',
+    lineDark: '#4CAF50',
+    lineLight: '#2E7D32',
+    cumulative: ['#1B5E20', '#2E7D32', '#43A047', '#66BB6A', '#81C784', '#A5D6A7'],
+  },
+  temperature: {
+    accentDark: '#FFAB91',
+    onAccentDark: '#4A1108',
+    accentLight: '#FFAB91',
+    onAccentLight: '#4A1108',
+    lineDark: '#E64A19',
+    lineLight: '#C62828',
+    cumulative: ['#9B1B30', '#C62828', '#E53935', '#E64A19', '#F57C00', '#FF9800'],
+  },
+};
+
+function isItalian(hass?: HomeAssistant): boolean {
+  return String(hass?.language ?? '').toLowerCase().startsWith('it');
+}
+
+function cleanSensorLabel(entity: HassEntity | undefined, fallbackId: string): string {
+  const friendly = String(entity?.attributes.friendly_name ?? '').trim();
+  return friendly || fallbackId;
+}
+
+function formatNum(val: number, kind: HistoryMetricKind, hass?: HomeAssistant): string {
+  const decimals = kind === 'illuminance' ? 0 : kind === 'temperature' ? 1 : Number.isInteger(val) ? 0 : 1;
+  const locale = isItalian(hass) ? 'it-IT' : undefined;
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(val);
+}
+
+function formatWithUnit(
+  val: number,
+  kind: HistoryMetricKind,
+  unit: string,
+  hass?: HomeAssistant,
+): string {
+  const numStr = formatNum(val, kind, hass);
+  const u = unit.trim();
+  if (!u) return numStr;
+  return u === '%' ? `${numStr} %` : `${numStr} ${u}`;
+}
+
+function buildWindowSpec(
+  range: HistoryRange,
+  offset: number,
+  hass?: HomeAssistant,
+): WindowSpec {
+  const it = isItalian(hass);
+  const locale = it ? 'it-IT' : 'en-US';
+  const now = new Date();
+
+  if (range === 'D') {
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+    const start = base.getTime();
+    const bucketStarts: number[] = [];
+    const bucketEnds: number[] = [];
+    for (let h = 0; h < 24; h++) {
+      const bs = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h).getTime();
+      const be = new Date(base.getFullYear(), base.getMonth(), base.getDate(), h + 1).getTime();
+      bucketStarts.push(bs);
+      bucketEnds.push(be);
+    }
+    const end = bucketEnds[23];
+    const periodLabel =
+      offset === 0
+        ? it
+          ? 'Oggi'
+          : 'Today'
+        : offset === -1
+          ? it
+            ? 'Ieri'
+            : 'Yesterday'
+          : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(base);
+
+    const xLabels = [0, 6, 12, 18, 23].map((idx) => ({
+      index: idx,
+      text: `${String(idx).padStart(2, '0')}:00`,
+    }));
+
+    return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
+  }
+
+  if (range === 'W') {
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset * 7);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - 6);
+    const bucketStarts: number[] = [];
+    const bucketEnds: number[] = [];
+    const xLabels: Array<{ index: number; text: string }> = [];
+    for (let d = 0; d < 7; d++) {
+      const ds = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d);
+      const de = new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d + 1);
+      bucketStarts.push(ds.getTime());
+      bucketEnds.push(de.getTime());
+      const shortDay = new Intl.DateTimeFormat(locale, { weekday: 'short' })
+        .format(ds)
+        .replace(/\.$/, '');
+      xLabels.push({
+        index: d,
+        text: shortDay.charAt(0).toUpperCase() + shortDay.slice(1, 3),
+      });
+    }
+    const start = bucketStarts[0];
+    const end = bucketEnds[6];
+    let periodLabel: string;
+    if (offset === 0) {
+      periodLabel = it ? 'Ultimi 7 giorni' : 'Last 7 days';
+    } else {
+      const fmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+      periodLabel = `${fmt.format(startDay)} – ${fmt.format(endDay)}`;
+    }
+    return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
+  }
+
+  if (range === 'M') {
+    const endDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset * 30);
+    const startDay = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate() - 29);
+    const bucketStarts: number[] = [];
+    const bucketEnds: number[] = [];
+    for (let d = 0; d < 30; d++) {
+      bucketStarts.push(
+        new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d).getTime(),
+      );
+      bucketEnds.push(
+        new Date(startDay.getFullYear(), startDay.getMonth(), startDay.getDate() + d + 1).getTime(),
+      );
+    }
+    const start = bucketStarts[0];
+    const end = bucketEnds[29];
+    let periodLabel: string;
+    if (offset === 0) {
+      periodLabel = it ? 'Ultimi 30 giorni' : 'Last 30 days';
+    } else {
+      const fmt = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+      periodLabel = `${fmt.format(startDay)} – ${fmt.format(endDay)}`;
+    }
+
+    const keyIndices = [0, 5, 10, 15, 20, 25, 29];
+    const xLabels = keyIndices.map((idx) => ({
+      index: idx,
+      text: String(new Date(bucketStarts[idx]).getDate()),
+    }));
+
+    return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
+  }
+
+  if (range === '3M') {
+    const endMonthStart = new Date(now.getFullYear(), now.getMonth() + offset * 3, 1);
+    const startMonth = new Date(endMonthStart.getFullYear(), endMonthStart.getMonth() - 2, 1);
+    const endMonthExclusive = new Date(
+      endMonthStart.getFullYear(),
+      endMonthStart.getMonth() + 1,
+      1,
+    );
+    const start = startMonth.getTime();
+    const end = endMonthExclusive.getTime();
+
+    const weekCount = 13;
+    const stepMs = (end - start) / weekCount;
+    const bucketStarts: number[] = [];
+    const bucketEnds: number[] = [];
+    for (let i = 0; i < weekCount; i++) {
+      bucketStarts.push(Math.round(start + i * stepMs));
+      bucketEnds.push(Math.round(start + (i + 1) * stepMs));
+    }
+
+    const fmtM = new Intl.DateTimeFormat(locale, { month: 'short' });
+    const fmtFullM = new Intl.DateTimeFormat(locale, { month: 'long' });
+    const m0 = fmtM.format(startMonth).replace(/\.$/, '');
+    const m2 = fmtM.format(endMonthStart).replace(/\.$/, '');
+    const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    const periodLabel = `${cap(m0)}–${cap(m2)}`;
+
+    const xLabels: Array<{ index: number; text: string }> = [0, 1, 2].map((mi) => {
+      const d = new Date(startMonth.getFullYear(), startMonth.getMonth() + mi, 1);
+      const t = d.getTime();
+      const idx = Math.max(0, Math.min(weekCount - 1, Math.round(((t - start) / (end - start)) * (weekCount - 1))));
+      const lbl = fmtFullM.format(d);
+      return { index: idx, text: cap(lbl) };
+    });
+
+    return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
+  }
+
+  // Range 'Y': 12 monthly buckets
+  const year = now.getFullYear() + offset;
+  const bucketStarts: number[] = [];
+  const bucketEnds: number[] = [];
+  for (let m = 0; m < 12; m++) {
+    bucketStarts.push(new Date(year, m, 1).getTime());
+    bucketEnds.push(new Date(year, m + 1, 1).getTime());
+  }
+  const start = bucketStarts[0];
+  const end = bucketEnds[11];
+  const periodLabel = String(year);
+  const fmtM = new Intl.DateTimeFormat(locale, { month: 'short' });
+  const xLabels = [0, 3, 6, 9, 11].map((idx) => {
+    const raw = fmtM.format(new Date(year, idx, 1)).replace(/\.$/, '');
+    return { index: idx, text: raw.charAt(0).toUpperCase() + raw.slice(1) };
+  });
+
+  return { start, end, bucketStarts, bucketEnds, periodLabel, xLabels };
+}
+
+@customElement('m3e-history-chart')
+export class M3EHistoryChart extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ attribute: false }) public entityIds: string[] = [];
+  @property({ type: String }) public metricKind: HistoryMetricKind = 'temperature';
+  @property({ type: String }) public unit = '';
+  @property({ attribute: false }) public customColor?: BadgeColorInput;
+  @property({ type: String }) public headerTitle = '';
+  @property({ type: Boolean }) public compact = false;
+  @property({ type: Boolean }) public genericLabels = false;
+  @property({ type: String }) public metricLabel = '';
+
+  @state() private _range: HistoryRange = 'D';
+  @state() private _offset = 0;
+  @state() private _loading = false;
+  @state() private _showLoading = false;
+  @state() private _series: SeriesData[] = [];
+  @state() private _isolatedEntityId: string | null = null;
+  @state() private _spec?: WindowSpec;
+  @state() private _plotWidth = 340;
+  @state() private _scrubIdx: number | null = null;
+
+  @query('.chart-area') private _chartAreaEl?: HTMLElement;
+
+  private _fetchSeq = 0;
+  private _lastQueryKey = '';
+  private _loadingDelayTimer: number | null = null;
+  private _ro?: ResizeObserver;
+  private _scrubPointerId: number | null = null;
+  private _scrubStartX = 0;
+  private _scrubStartY = 0;
+  private _scrubActive = false;
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const w = Math.round(entry.contentRect.width);
+          if (w > 120 && Math.abs(w - this._plotWidth) > 2) {
+            this._plotWidth = w;
+          }
+        }
+      });
+    }
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._ro?.disconnect();
+  }
+
+  protected firstUpdated(): void {
+    if (this._chartAreaEl && this._ro) {
+      this._ro.observe(this._chartAreaEl);
+    }
+  }
+
+  protected updated(changedProps: PropertyValues): void {
+    if (
+      changedProps.has('entityIds') ||
+      changedProps.has('_range') ||
+      changedProps.has('_offset') ||
+      changedProps.has('metricKind') ||
+      (changedProps.has('hass') && !this._lastQueryKey && this.hass)
+    ) {
+      if (changedProps.has('entityIds')) {
+        this._isolatedEntityId = null;
+        this._scrubIdx = null;
+      }
+      const nextKey = `${this.entityIds.join(',')}|${this._range}|${this._offset}`;
+      if (nextKey !== this._lastQueryKey && this.hass && this.entityIds.length > 0) {
+        this._lastQueryKey = nextKey;
+        void this._fetchData();
+      }
+    }
+  }
+
+  private _setRange(next: HistoryRange): void {
+    if (this._range === next) return;
+    navigator.vibrate?.(6);
+    this._scrubIdx = null;
+    this._range = next;
+    this._offset = 0;
+  }
+
+  private _stepOffset(delta: -1 | 1): void {
+    const next = Math.min(0, this._offset + delta);
+    if (next === this._offset) return;
+    navigator.vibrate?.(6);
+    this._scrubIdx = null;
+    this._offset = next;
+  }
+
+  private _resetToPresent(): void {
+    if (this._offset === 0) return;
+    navigator.vibrate?.(6);
+    this._scrubIdx = null;
+    this._offset = 0;
+  }
+
+  private _getVisibleSeries(): SeriesData[] {
+    const isCumulative = this._series.length > 1;
+    if (isCumulative && this._isolatedEntityId !== null) {
+      const isolated = this._series.filter((s) => s.entityId === this._isolatedEntityId);
+      if (isolated.length > 0) return isolated;
+    }
+    return this._series;
+  }
+
+  private _snapIndexFromClientX(clientX: number): number | null {
+    if (!this._chartAreaEl || !this._spec) return null;
+    const rect = this._chartAreaEl.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+
+    const W = Math.max(240, this._plotWidth);
+    const padL = 8;
+    const padR = 46;
+    const plotW = W - padL - padR;
+    const nBuckets = Math.max(1, this._spec.bucketStarts.length);
+    const relSvgX = ((clientX - rect.left) / rect.width) * W;
+    const visible = this._getVisibleSeries();
+
+    let bestIdx: number | null = null;
+    let bestDist = Infinity;
+
+    for (let i = 0; i < nBuckets; i++) {
+      const hasVal = visible.some(
+        (s) => s.buckets[i]?.v !== null && s.buckets[i]?.v !== undefined,
+      );
+      if (!hasVal) continue;
+      const cx =
+        nBuckets <= 1 ? padL + plotW / 2 : padL + (i / (nBuckets - 1)) * plotW;
+      const dist = Math.abs(relSvgX - cx);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  private _onAreaPointerDown(e: PointerEvent): void {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    this._scrubPointerId = e.pointerId;
+    this._scrubStartX = e.clientX;
+    this._scrubStartY = e.clientY;
+    this._scrubActive = false;
+
+    const snapped = this._snapIndexFromClientX(e.clientX);
+    if (snapped !== null) {
+      if (snapped !== this._scrubIdx) {
+        navigator.vibrate?.(4);
+      }
+      this._scrubIdx = snapped;
+    }
+  }
+
+  private _onAreaPointerMove(e: PointerEvent): void {
+    if (this._scrubPointerId !== e.pointerId) return;
+    const dx = e.clientX - this._scrubStartX;
+    const dy = e.clientY - this._scrubStartY;
+
+    if (!this._scrubActive) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) * 1.4) {
+        this._scrubPointerId = null;
+        return;
+      }
+      if (Math.abs(dx) > 6 && Math.abs(dx) >= Math.abs(dy)) {
+        this._scrubActive = true;
+        this._chartAreaEl?.setPointerCapture?.(e.pointerId);
+      }
+    }
+
+    if (this._scrubActive || e.pointerType === 'mouse') {
+      const snapped = this._snapIndexFromClientX(e.clientX);
+      if (snapped !== null && snapped !== this._scrubIdx) {
+        navigator.vibrate?.(4);
+        this._scrubIdx = snapped;
+      }
+    }
+  }
+
+  private _onAreaPointerEnd(e: PointerEvent): void {
+    if (this._scrubPointerId !== e.pointerId) return;
+    if (this._chartAreaEl?.hasPointerCapture?.(e.pointerId)) {
+      this._chartAreaEl.releasePointerCapture(e.pointerId);
+    }
+    this._scrubPointerId = null;
+    this._scrubActive = false;
+  }
+
+  private _formatScrubTimestamp(spec: WindowSpec, idx: number): string {
+    const it = isItalian(this.hass);
+    const locale = it ? 'it-IT' : 'en-US';
+    const ts = spec.bucketStarts[idx] ?? spec.start;
+    const dt = new Date(ts);
+    const now = new Date();
+    const startOfDay = (d: Date) =>
+      new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((startOfDay(now) - startOfDay(dt)) / 86400000);
+    const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+    if (this._range === 'D') {
+      const hhmm = `${String(dt.getHours()).padStart(2, '0')}:00`;
+      const dayLabel =
+        diffDays === 0
+          ? it
+            ? 'Oggi'
+            : 'Today'
+          : diffDays === 1
+            ? it
+              ? 'Ieri'
+              : 'Yesterday'
+            : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(dt);
+      return `${dayLabel}, ${hhmm}`;
+    }
+
+    if (this._range === 'W' || this._range === 'M') {
+      if (diffDays === 0) return it ? 'Oggi' : 'Today';
+      if (diffDays === 1) return it ? 'Ieri' : 'Yesterday';
+      return cap(
+        new Intl.DateTimeFormat(locale, {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+        }).format(dt),
+      );
+    }
+
+    if (this._range === '3M') {
+      const endTs = Math.max(ts, (spec.bucketEnds[idx] ?? ts) - 86400000);
+      const endDt = new Date(endTs);
+      const fmtM = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
+      if (dt.getMonth() === endDt.getMonth()) {
+        const m = new Intl.DateTimeFormat(locale, { month: 'short' })
+          .format(dt)
+          .replace(/\.$/, '');
+        return `${dt.getDate()}–${endDt.getDate()} ${m}`;
+      }
+      return `${fmtM.format(dt)}–${fmtM.format(endDt)}`;
+    }
+
+    // Range 'Y'
+    return cap(
+      new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(dt),
+    );
+  }
+
+  private async _fetchHistoryRaw(
+    startIso: string,
+    endIso: string,
+    ids: string[],
+  ): Promise<Record<string, Array<{ s?: string; lu?: number; state?: string; last_updated?: string }>>> {
+    if (!this.hass) return {};
+    if (typeof this.hass.callWS === 'function') {
+      try {
+        const res = await this.hass.callWS<
+          Record<string, Array<{ s?: string; lu?: number }>>
+        >({
+          type: 'history/history_during_period',
+          start_time: startIso,
+          end_time: endIso,
+          entity_ids: ids,
+          minimal_response: true,
+          no_attributes: true,
+          significant_changes_only: false,
+        });
+        if (res && typeof res === 'object') return res;
+      } catch {
+        // fallback below
+      }
+    }
+    if (typeof this.hass.callApi === 'function') {
+      try {
+        const res = await this.hass.callApi<
+          Array<Array<{ entity_id?: string; state?: string; last_updated?: string }>>
+        >(
+          'GET',
+          `history/period/${startIso}?end_time=${encodeURIComponent(endIso)}&filter_entity_id=${encodeURIComponent(ids.join(','))}&minimal_response&no_attributes`,
+        );
+        const mapped: Record<
+          string,
+          Array<{ s?: string; lu?: number; state?: string; last_updated?: string }>
+        > = {};
+        if (Array.isArray(res)) {
+          for (let i = 0; i < res.length; i++) {
+            const list = res[i];
+            if (!Array.isArray(list) || list.length === 0) continue;
+            const eid = list[0]?.entity_id || ids[i];
+            if (eid) mapped[eid] = list;
+          }
+        }
+        return mapped;
+      } catch {
+        return {};
+      }
+    }
+    return {};
+  }
+
+  private async _fetchStatistics(
+    startIso: string,
+    endIso: string,
+    ids: string[],
+    period: 'hour' | 'day' | 'month',
+  ): Promise<
+    Record<
+      string,
+      Array<{
+        start: number | string;
+        mean?: number | null;
+        min?: number | null;
+        max?: number | null;
+        state?: number | null;
+      }>
+    >
+  > {
+    if (!this.hass || typeof this.hass.callWS !== 'function') return {};
+    try {
+      const res = await this.hass.callWS<
+        Record<
+          string,
+          Array<{
+            start: number | string;
+            mean?: number | null;
+            min?: number | null;
+            max?: number | null;
+            state?: number | null;
+          }>
+        >
+      >({
+        type: 'recorder/statistics_during_period',
+        start_time: startIso,
+        end_time: endIso,
+        statistic_ids: ids,
+        period,
+        types: ['mean', 'min', 'max', 'state'],
+      });
+      return res && typeof res === 'object' ? res : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private _bucketRawPoints(
+    raw: Array<{ s?: string; lu?: number; state?: string; last_updated?: string }>,
+    spec: WindowSpec,
+    nowMs: number,
+  ): BucketPoint[] {
+    const n = spec.bucketStarts.length;
+    const vals: number[][] = Array.from({ length: n }, () => []);
+
+    for (const item of raw) {
+      const v = Number(item.s ?? item.state);
+      if (!Number.isFinite(v)) continue;
+      const t =
+        typeof item.lu === 'number'
+          ? item.lu * 1000
+          : item.last_updated
+            ? Date.parse(item.last_updated)
+            : NaN;
+      if (!Number.isFinite(t) || t < spec.start || t >= spec.end || t > nowMs) continue;
+
+      for (let i = 0; i < n; i++) {
+        if (t >= spec.bucketStarts[i] && t < spec.bucketEnds[i]) {
+          vals[i].push(v);
+          break;
+        }
+      }
+    }
+
+    return spec.bucketStarts.map((bs, i) => {
+      const arr = vals[i];
+      if (arr.length === 0 || bs > nowMs) {
+        return { t: bs, v: null, min: null, max: null };
+      }
+      const sum = arr.reduce((a, b) => a + b, 0);
+      return {
+        t: bs,
+        v: sum / arr.length,
+        min: Math.min(...arr),
+        max: Math.max(...arr),
+      };
+    });
+  }
+
+  private _bucketStatPoints(
+    stats: Array<{
+      start: number | string;
+      mean?: number | null;
+      min?: number | null;
+      max?: number | null;
+      state?: number | null;
+    }>,
+    spec: WindowSpec,
+    nowMs: number,
+  ): BucketPoint[] {
+    const n = spec.bucketStarts.length;
+    const acc: Array<Array<{ v: number; min: number; max: number }>> = Array.from(
+      { length: n },
+      () => [],
+    );
+
+    for (const row of stats) {
+      const rawVal = row.mean ?? row.state;
+      if (rawVal === undefined || rawVal === null || !Number.isFinite(Number(rawVal))) continue;
+      const v = Number(rawVal);
+      const minV = row.min !== undefined && row.min !== null ? Number(row.min) : v;
+      const maxV = row.max !== undefined && row.max !== null ? Number(row.max) : v;
+      const t = typeof row.start === 'number' ? row.start : Date.parse(String(row.start));
+      if (!Number.isFinite(t) || t < spec.start || t >= spec.end || t > nowMs) continue;
+
+      for (let i = 0; i < n; i++) {
+        if (t >= spec.bucketStarts[i] && t < spec.bucketEnds[i]) {
+          acc[i].push({ v, min: minV, max: maxV });
+          break;
+        }
+      }
+    }
+
+    return spec.bucketStarts.map((bs, i) => {
+      const arr = acc[i];
+      if (arr.length === 0 || bs > nowMs) {
+        return { t: bs, v: null, min: null, max: null };
+      }
+      const sum = arr.reduce((a, b) => a + b.v, 0);
+      return {
+        t: bs,
+        v: sum / arr.length,
+        min: Math.min(...arr.map((r) => r.min)),
+        max: Math.max(...arr.map((r) => r.max)),
+      };
+    });
+  }
+
+  private _resolveColors() {
+    const isDark = this.hass?.themes?.darkMode !== false;
+    const customPal = this.customColor
+      ? buildM3BadgeTonalPalette(this.customColor, isDark)
+      : null;
+    const m = METRIC_THEME[this.metricKind];
+
+    const accent = customPal?.accent ?? (isDark ? m.accentDark : m.accentLight);
+    const onAccent = customPal?.onAccent ?? (isDark ? m.onAccentDark : m.onAccentLight);
+    const singleLine = customPal?.accent ?? (isDark ? m.lineDark : m.lineLight);
+    const cumulative = customPal
+      ? [customPal.accent, ...m.cumulative.filter((c) => c !== customPal.accent)]
+      : m.cumulative;
+
+    return { accent, onAccent, singleLine, cumulative };
+  }
+
+  private _setLoading(active: boolean): void {
+    this._loading = active;
+    if (this._loadingDelayTimer !== null) {
+      window.clearTimeout(this._loadingDelayTimer);
+      this._loadingDelayTimer = null;
+    }
+    if (!active) {
+      this._showLoading = false;
+      return;
+    }
+    this._loadingDelayTimer = window.setTimeout(() => {
+      this._loadingDelayTimer = null;
+      if (this._loading) this._showLoading = true;
+    }, 220);
+  }
+
+  private async _fetchData(): Promise<void> {
+    if (!this.hass || this.entityIds.length === 0) return;
+
+    const seq = ++this._fetchSeq;
+    const ids = [...this.entityIds];
+    const spec = buildWindowSpec(this._range, this._offset, this.hass);
+    this._spec = spec;
+    this._setLoading(true);
+
+    const nowMs = Date.now();
+    const startIso = new Date(spec.start).toISOString();
+    const endIso = new Date(Math.min(spec.end, nowMs)).toISOString();
+    const isCumulative = ids.length > 1;
+    const palette = this._resolveColors();
+
+    try {
+      const emptyWindow = spec.start > nowMs;
+      const perEntityBuckets = new Map<string, BucketPoint[]>();
+
+      if (!emptyWindow) {
+        if (this._range === 'D' && this._offset >= -9) {
+          const rawMap = await this._fetchHistoryRaw(startIso, endIso, ids);
+          if (seq !== this._fetchSeq) return;
+          let hasAnyRaw = false;
+          for (const eid of ids) {
+            const list = rawMap[eid] ?? [];
+            if (list.length > 0) hasAnyRaw = true;
+            perEntityBuckets.set(eid, this._bucketRawPoints(list, spec, nowMs));
+          }
+          if (!hasAnyRaw) {
+            const statMap = await this._fetchStatistics(startIso, endIso, ids, 'hour');
+            if (seq !== this._fetchSeq) return;
+            for (const eid of ids) {
+              perEntityBuckets.set(eid, this._bucketStatPoints(statMap[eid] ?? [], spec, nowMs));
+            }
+          }
+        } else {
+          const statPeriod = this._range === 'D' ? 'hour' : this._range === 'Y' ? 'month' : 'day';
+          const statMap = await this._fetchStatistics(startIso, endIso, ids, statPeriod);
+          if (seq !== this._fetchSeq) return;
+          let hasAnyStat = false;
+          for (const eid of ids) {
+            const list = statMap[eid] ?? [];
+            if (list.length > 0) hasAnyStat = true;
+            perEntityBuckets.set(eid, this._bucketStatPoints(list, spec, nowMs));
+          }
+          if (!hasAnyStat && (this._range === 'W' || (this._range === 'M' && this._offset === 0))) {
+            const rawMap = await this._fetchHistoryRaw(startIso, endIso, ids);
+            if (seq !== this._fetchSeq) return;
+            for (const eid of ids) {
+              perEntityBuckets.set(eid, this._bucketRawPoints(rawMap[eid] ?? [], spec, nowMs));
+            }
+          }
+        }
+      }
+
+      if (seq !== this._fetchSeq) return;
+
+      this._series = ids.map((eid, idx) => {
+        const ent = this.hass?.states[eid];
+        const color = isCumulative
+          ? palette.cumulative[idx % palette.cumulative.length]
+          : palette.singleLine;
+        const buckets =
+          perEntityBuckets.get(eid) ??
+          spec.bucketStarts.map((bs) => ({ t: bs, v: null, min: null, max: null }));
+        return {
+          entityId: eid,
+          label: cleanSensorLabel(ent, eid),
+          color,
+          buckets,
+        };
+      });
+    } catch {
+      if (seq !== this._fetchSeq) return;
+      this._series = ids.map((eid, idx) => ({
+        entityId: eid,
+        label: cleanSensorLabel(this.hass?.states[eid], eid),
+        color: isCumulative
+          ? palette.cumulative[idx % palette.cumulative.length]
+          : palette.singleLine,
+        buckets: spec.bucketStarts.map((bs) => ({ t: bs, v: null, min: null, max: null })),
+      }));
+    } finally {
+      if (seq === this._fetchSeq) {
+        this._setLoading(false);
+      }
+    }
+  }
+
+  private _computeStats() {
+    const validVals: number[] = [];
+    const sensorMeans: number[] = [];
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+
+    for (const s of this._series) {
+      const sVals: number[] = [];
+      for (const b of s.buckets) {
+        if (b.v === null) continue;
+        validVals.push(b.v);
+        sVals.push(b.v);
+        const lo = b.min ?? b.v;
+        const hi = b.max ?? b.v;
+        if (lo < minVal) minVal = lo;
+        if (hi > maxVal) maxVal = hi;
+      }
+      if (sVals.length > 0) {
+        sensorMeans.push(sVals.reduce((a, b) => a + b, 0) / sVals.length);
+      }
+    }
+
+    if (validVals.length === 0) {
+      return {
+        hasData: false,
+        avg: 0,
+        min: 0,
+        max: 0,
+        activeSensors: 0,
+        sensorMinAvg: 0,
+        sensorMaxAvg: 0,
+      };
+    }
+
+    const avg = validVals.reduce((a, b) => a + b, 0) / validVals.length;
+    return {
+      hasData: true,
+      avg,
+      min: minVal,
+      max: maxVal,
+      activeSensors: sensorMeans.length,
+      sensorMinAvg: Math.min(...sensorMeans),
+      sensorMaxAvg: Math.max(...sensorMeans),
+    };
+  }
+
+  private _metricDescriptor(): { avgLabel: string; noun: string } {
+    const it = isItalian(this.hass);
+    if (this.genericLabels) {
+      return {
+        avgLabel: this.metricLabel.trim() || (it ? 'media' : 'avg'),
+        noun: it ? 'La media è stata di' : 'Average was',
+      };
+    }
+    switch (this.metricKind) {
+      case 'humidity':
+        return {
+          avgLabel: it ? 'umidità media' : 'humidity (avg)',
+          noun: it ? "L'umidità media è stata di" : 'Average humidity was',
+        };
+      case 'illuminance':
+        return {
+          avgLabel: it ? 'illuminazione media' : 'illuminance (avg)',
+          noun: it ? "L'illuminazione media è stata di" : 'Average illuminance was',
+        };
+      case 'moisture':
+        return {
+          avgLabel: it ? 'moisture medio' : 'moisture (avg)',
+          noun: it ? 'Il moisture medio è stato di' : 'Average moisture was',
+        };
+      default:
+        return {
+          avgLabel: it ? 'temperatura media' : 'temperature (avg)',
+          noun: it ? 'La temperatura media è stata di' : 'Average temperature was',
+        };
+    }
+  }
+
+  private _formatTickY(val: number): string {
+    const rounded = this.metricKind === 'illuminance'
+      ? Math.round(val)
+      : Math.abs(val) < 10 && !Number.isInteger(val)
+        ? Number(val.toFixed(1))
+        : Math.round(val);
+    const u = this.unit.trim();
+    if (!u) return String(rounded);
+    if (u === '%' || u === '°C' || u === '°F') return `${rounded}${u}`;
+    return `${rounded} ${u}`;
+  }
+
+  protected render() {
+    if (!this.hass || this.entityIds.length === 0) return nothing;
+    const spec = this._spec ?? buildWindowSpec(this._range, this._offset, this.hass);
+    const it = isItalian(this.hass);
+    const theme = this._resolveColors();
+    const stats = this._computeStats();
+    const { avgLabel, noun } = this._metricDescriptor();
+    const isCumulative = this._series.length > 1;
+
+    let subtitleText: string;
+    if (!stats.hasData) {
+      subtitleText = it ? 'Nessun dato raccolto' : 'No data collected';
+    } else if (isCumulative) {
+      const avgStr = formatWithUnit(stats.avg, this.metricKind, this.unit, this.hass);
+      const loStr = formatWithUnit(stats.min, this.metricKind, this.unit, this.hass);
+      const hiStr = formatWithUnit(stats.max, this.metricKind, this.unit, this.hass);
+      subtitleText = it
+        ? `Media complessiva di ${avgStr} tra ${this._series.length} sensori (da ${loStr} a ${hiStr}) nella finestra selezionata.`
+        : `Overall average of ${avgStr} across ${this._series.length} sensors (from ${loStr} to ${hiStr}) in the selected window.`;
+    } else {
+      const avgStr = formatWithUnit(stats.avg, this.metricKind, this.unit, this.hass);
+      const loStr = formatWithUnit(stats.min, this.metricKind, this.unit, this.hass);
+      const hiStr = formatWithUnit(stats.max, this.metricKind, this.unit, this.hass);
+      subtitleText = it
+        ? `${noun} ${avgStr} (min ${loStr} – max ${hiStr}) nella finestra selezionata.`
+        : `${noun} ${avgStr} (min ${loStr} – max ${hiStr}) in the selected window.`;
+    }
+
+    // SVG Geometry
+    const W = Math.max(240, this._plotWidth);
+    const H = this.compact ? 152 : 224;
+    const padL = 8;
+    const padR = 46;
+    const padT = 12;
+    const padB = 34;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const nBuckets = Math.max(1, spec.bucketStarts.length);
+
+    let yMin = 0;
+    let yMax = this.metricKind === 'temperature' ? 30 : 100;
+    if (stats.hasData) {
+      let ptMin = Infinity;
+      let ptMax = -Infinity;
+      for (const s of this._series) {
+        for (const b of s.buckets) {
+          if (b.v === null) continue;
+          if (b.v < ptMin) ptMin = b.v;
+          if (b.v > ptMax) ptMax = b.v;
+        }
+      }
+      const rawSpan = ptMax - ptMin;
+      const pad = rawSpan > 0 ? rawSpan * 0.18 : Math.max(2, Math.abs(ptMax) * 0.15);
+      yMin = this.metricKind === 'temperature' ? Math.floor(ptMin - pad) : Math.max(0, Math.floor(ptMin - pad));
+      yMax = Math.ceil(ptMax + pad);
+      if (yMax <= yMin) yMax = yMin + 4;
+    }
+
+    const ySpan = yMax - yMin || 1;
+    const xAt = (idx: number): number =>
+      nBuckets <= 1 ? padL + plotW / 2 : padL + (idx / (nBuckets - 1)) * plotW;
+    const yAt = (v: number): number => padT + plotH - ((v - yMin) / ySpan) * plotH;
+
+    const yTicks = [0, 1, 2, 3].map((i) => {
+      const ratio = i / 3;
+      const val = yMin + ratio * ySpan;
+      return { y: padT + plotH - ratio * plotH, label: this._formatTickY(val) };
+    });
+
+    const axisY = H - 22;
+    const axisLabelY = H - 5;
+
+    const visibleSeries = this._getVisibleSeries();
+    const scrubPoints: Array<{ cx: number; cy: number; val: number; color: string }> = [];
+    if (this._scrubIdx !== null && this._scrubIdx >= 0 && this._scrubIdx < nBuckets) {
+      const cx = xAt(this._scrubIdx);
+      visibleSeries.forEach((s) => {
+        const sOrigIdx = this._series.indexOf(s);
+        const sColor = isCumulative
+          ? theme.cumulative[(sOrigIdx >= 0 ? sOrigIdx : 0) % theme.cumulative.length]
+          : theme.singleLine;
+        const val = s.buckets[this._scrubIdx as number]?.v;
+        if (val !== null && val !== undefined) {
+          scrubPoints.push({ cx, cy: yAt(val), val, color: sColor });
+        }
+      });
+    }
+    const isScrubbing = scrubPoints.length > 0 && this._scrubIdx !== null;
+    const scrubAvgVal = isScrubbing
+      ? scrubPoints.reduce((acc, p) => acc + p.val, 0) / scrubPoints.length
+      : 0;
+    const scrubNumStr = isScrubbing ? formatNum(scrubAvgVal, this.metricKind, this.hass) : '';
+
+    return html`
+      <div
+        class="m3e-chart-root ${this.compact ? 'is-compact' : ''}"
+        style="--chart-accent: ${theme.accent}; --chart-on-accent: ${theme.onAccent};"
+      >
+        <!-- 1. Top Segmented Time Selector -->
+        <div class="range-bar" role="tablist" aria-label=${it ? 'Intervallo temporale' : 'Time range'}>
+          ${RANGES.map((r) => {
+            const active = r === this._range;
+            return html`
+              <button
+                type="button"
+                role="tab"
+                class="range-btn ${active ? 'is-selected' : ''}"
+                aria-selected=${String(active)}
+                @click=${() => this._setRange(r)}
+              >
+                ${r}
+              </button>
+            `;
+          })}
+        </div>
+
+        <!-- 2. Contextual Header (title stays visible; right controls swap to × while scrubbing) -->
+        <div class="chart-header">
+          <div class="period-row">
+            <span class="period-label">
+              ${this.headerTitle
+                ? this._offset === 0
+                  ? this.headerTitle
+                  : html`${this.headerTitle}<span class="period-suffix"> · ${spec.periodLabel}</span>`
+                : spec.periodLabel}
+            </span>
+            <div class="nav-group">
+              ${isScrubbing
+                ? html`
+                    <button
+                      type="button"
+                      class="nav-btn"
+                      aria-label=${it ? 'Chiudi selezione' : 'Clear selection'}
+                      @click=${() => {
+                        navigator.vibrate?.(4);
+                        this._scrubIdx = null;
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                        />
+                      </svg>
+                    </button>
+                  `
+                : html`
+                    <button
+                      type="button"
+                      class="nav-btn"
+                      aria-label=${it ? 'Periodo precedente' : 'Previous period'}
+                      @click=${() => this._stepOffset(-1)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12l4.58-4.59Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="nav-btn"
+                      ?disabled=${this._offset === 0}
+                      aria-label=${it ? 'Periodo successivo' : 'Next period'}
+                      @click=${() => this._stepOffset(1)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6Z" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="nav-btn ${this._offset < 0 ? 'is-highlighted' : 'is-present'}"
+                      ?disabled=${this._offset === 0}
+                      aria-label=${it ? 'Torna al presente' : 'Jump to present'}
+                      @click=${() => this._resetToPresent()}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
+                        />
+                      </svg>
+                    </button>
+                  `}
+            </div>
+          </div>
+
+          ${isScrubbing
+            ? html`
+                <div class="hero-row">
+                  <span class="hero-val">${scrubNumStr}</span>
+                  ${this.unit.trim()
+                    ? html`<span class="hero-lbl">${this.unit.trim()}</span>`
+                    : nothing}
+                </div>
+                <div class="summary-sub">
+                  ${this._formatScrubTimestamp(spec, this._scrubIdx as number)}
+                </div>
+              `
+            : html`
+                <div class="hero-row">
+                  ${stats.hasData
+                    ? html`
+                        <span class="hero-val">
+                          ${formatWithUnit(stats.avg, this.metricKind, this.unit, this.hass)}
+                        </span>
+                        <span class="hero-lbl">${avgLabel}</span>
+                      `
+                    : html`<span class="hero-val">${it ? 'Nessun dato' : 'No data'}</span>`}
+                </div>
+
+                <div class="summary-sub">${subtitleText}</div>
+              `}
+        </div>
+
+        <!-- 3. Clean Line + Dot SVG Chart -->
+        <div
+          class="chart-area ${this._showLoading ? 'is-loading' : ''}"
+          @pointerdown=${this._onAreaPointerDown}
+          @pointermove=${this._onAreaPointerMove}
+          @pointerup=${this._onAreaPointerEnd}
+          @pointercancel=${this._onAreaPointerEnd}
+        >
+          ${this._showLoading
+            ? html`
+                <div class="chart-loading-overlay" aria-hidden="true">
+                  <m3e-loading-indicator size="38" variant="contained"></m3e-loading-indicator>
+                </div>
+              `
+            : nothing}
+          <svg
+            class="chart-svg"
+            viewBox="0 0 ${W} ${H}"
+            role="img"
+            aria-label=${spec.periodLabel}
+          >
+            ${svg`
+              <!-- Top max horizontal reference line while scrubbing -->
+              ${isScrubbing
+                ? svg`
+                    <line
+                      x1=${padL}
+                      y1=${padT}
+                      x2=${Math.max(padL + 40, W - padR - 4)}
+                      y2=${padT}
+                      class="scrubber-top-line"
+                    />
+                  `
+                : nothing}
+
+              <!-- Right-aligned minimal Y-axis labels (no gridlines) -->
+              ${yTicks.map(
+                (t) => svg`
+                  <text
+                    x=${W - 2}
+                    y=${t.y + 4}
+                    text-anchor="end"
+                    class="y-tick-label"
+                  >${t.label}</text>
+                `,
+              )}
+
+              <!-- Bottom X-axis scan dots & key labels -->
+              ${spec.bucketStarts.map((_, idx) => {
+                const cx = xAt(idx);
+                return svg`<circle cx=${cx} cy=${axisY} r="1.25" class="x-scan-dot" />`;
+              })}
+              ${spec.xLabels.map((lbl) => {
+                const tx = xAt(lbl.index);
+                const anchor =
+                  lbl.index === 0
+                    ? 'start'
+                    : lbl.index === nBuckets - 1
+                      ? 'end'
+                      : 'middle';
+                return svg`
+                  <text
+                    x=${tx}
+                    y=${axisLabelY}
+                    text-anchor=${anchor}
+                    class="x-tick-label"
+                  >${lbl.text}</text>
+                `;
+              })}
+
+              <!-- Single or Cumulative Sensor Series -->
+              ${this._series.map((s, sIdx) => {
+                const sColor = isCumulative
+                  ? theme.cumulative[sIdx % theme.cumulative.length]
+                  : theme.singleLine;
+                const dimmed =
+                  isCumulative &&
+                  this._isolatedEntityId !== null &&
+                  this._isolatedEntityId !== s.entityId;
+                const opacity = dimmed ? 0.16 : 1;
+
+                // Build gap-preserving path segments
+                let pathD = '';
+                let openSeg = false;
+                const dots: Array<{ cx: number; cy: number }> = [];
+
+                s.buckets.forEach((b, idx) => {
+                  if (b.v === null) {
+                    openSeg = false;
+                    return;
+                  }
+                  const cx = xAt(idx);
+                  const cy = yAt(b.v);
+                  dots.push({ cx, cy });
+                  pathD += `${openSeg ? 'L' : 'M'} ${cx.toFixed(1)} ${cy.toFixed(1)} `;
+                  openSeg = true;
+                });
+
+                return svg`
+                  <g style="opacity: ${opacity}; transition: opacity 200ms ease;">
+                    ${pathD
+                      ? svg`<path d=${pathD.trim()} stroke=${sColor} class="series-line" />`
+                      : nothing}
+                    ${dots.map(
+                      (pt) => svg`
+                        <circle
+                          cx=${pt.cx.toFixed(1)}
+                          cy=${pt.cy.toFixed(1)}
+                          r="3.5"
+                          fill=${sColor}
+                          class="series-dot"
+                        />
+                      `,
+                    )}
+                  </g>
+                `;
+              })}
+
+              <!-- Native Vertical Snap Scrubber + Hollow Anchor Circle(s) -->
+              ${isScrubbing
+                ? (() => {
+                    const cx = scrubPoints[0].cx;
+                    const maxY = Math.max(padT + 2, ...scrubPoints.map((p) => p.cy));
+                    return svg`
+                      <g class="scrubber-group" pointer-events="none">
+                        <line
+                          x1=${cx.toFixed(2)}
+                          y1=${padT}
+                          x2=${cx.toFixed(2)}
+                          y2=${maxY.toFixed(2)}
+                          class="scrubber-line"
+                        />
+                        ${scrubPoints.map(
+                          (pt) => svg`
+                            <circle
+                              cx=${pt.cx.toFixed(2)}
+                              cy=${pt.cy.toFixed(2)}
+                              r="4.5"
+                              class="scrubber-anchor"
+                            />
+                          `,
+                        )}
+                      </g>
+                    `;
+                  })()
+                : nothing}
+            `}
+          </svg>
+        </div>
+
+        <!-- 4. Interactive Legend Footer -->
+        <div class="legend-row">
+          ${this._series.map((s, sIdx) => {
+            const sColor = isCumulative
+              ? theme.cumulative[sIdx % theme.cumulative.length]
+              : theme.singleLine;
+            const dimmed =
+              isCumulative &&
+              this._isolatedEntityId !== null &&
+              this._isolatedEntityId !== s.entityId;
+            return html`
+              <button
+                type="button"
+                class="legend-item ${isCumulative ? 'is-interactive' : ''} ${dimmed ? 'is-dimmed' : ''}"
+                @click=${() => {
+                  if (!isCumulative) return;
+                  navigator.vibrate?.(5);
+                  this._isolatedEntityId =
+                    this._isolatedEntityId === s.entityId ? null : s.entityId;
+                }}
+              >
+                <span class="legend-dot" style="background: ${sColor};"></span>
+                <span class="legend-lbl">${s.label}</span>
+              </button>
+            `;
+          })}
+        </div>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      width: 100%;
+    }
+
+    .m3e-chart-root {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 4px;
+    }
+
+    /* 1. Segmented Control */
+    .range-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      width: 100%;
+    }
+
+    .range-btn {
+      height: 38px;
+      border: 0;
+      padding: 0;
+      border-radius: 12px;
+      background: var(--md-sys-color-surface-container-high, #23262a);
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 500;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition:
+        border-radius 320ms cubic-bezier(0.2, 0, 0, 1),
+        background-color 240ms cubic-bezier(0.2, 0, 0, 1),
+        color 200ms cubic-bezier(0.2, 0, 0, 1),
+        transform var(--m3e-spring-spatial-fast, 200ms cubic-bezier(0.2, 0, 0, 1));
+    }
+
+    .range-btn:hover:not(.is-selected) {
+      filter: brightness(1.08);
+    }
+
+    .range-btn.is-selected {
+      border-radius: 19px;
+      background: var(--chart-accent);
+      color: var(--chart-on-accent);
+      font-weight: 600;
+    }
+
+    .range-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 2. Contextual Header */
+    .chart-header {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-height: 92px;
+    }
+
+    .scrub-value-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 2px;
+    }
+
+    .scrub-val-group {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .scrub-close-btn {
+      width: 28px;
+      height: 28px;
+      border: 0;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--md-sys-color-surface-container-high, #23262a);
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+      transition:
+        background-color 160ms ease,
+        transform var(--m3e-spring-spatial-fast, 200ms ease);
+    }
+
+    .scrub-close-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .scrub-close-btn:active {
+      transform: scale(0.9);
+    }
+
+    .scrub-close-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .scrub-date {
+      font-size: 0.9375rem;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      line-height: 1.3;
+    }
+
+    .period-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .period-label {
+      font-size: 1.15rem;
+      font-weight: 500;
+      line-height: 1.25;
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .period-suffix {
+      font-weight: 400;
+      color: var(--md-sys-color-on-surface-variant, #c4c7c5);
+    }
+
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      width: 36px;
+      height: 36px;
+      border: 0;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--md-sys-color-surface-container-high, #23262a);
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition:
+        opacity 180ms ease,
+        background-color 180ms ease,
+        color 180ms ease,
+        transform var(--m3e-spring-spatial-fast, 200ms ease);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .nav-btn.is-highlighted {
+      background: color-mix(in srgb, var(--chart-accent) 22%, var(--md-sys-color-surface-container-high, #23262a));
+      color: var(--chart-accent);
+    }
+
+    .nav-btn:not(:disabled):active {
+      transform: scale(0.9);
+    }
+
+    .nav-btn svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .hero-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .hero-val {
+      font-size: 2.25rem;
+      font-weight: 600;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+    }
+
+    .hero-lbl {
+      font-size: 1rem;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface-variant, #c4c7c5);
+    }
+
+    .summary-sub {
+      font-size: 0.875rem;
+      line-height: 1.35;
+      color: var(--md-sys-color-on-surface-variant, #c4c7c5);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 3. Clean Chart Canvas */
+    .chart-area {
+      position: relative;
+      width: 100%;
+      height: 224px;
+      touch-action: pan-y;
+      cursor: pointer;
+    }
+
+    .chart-area.is-loading .chart-svg {
+      opacity: 0.35;
+    }
+
+    .chart-loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      z-index: 2;
+      --m3e-loader-container: color-mix(
+        in srgb,
+        var(--chart-accent, #76c8f7) 22%,
+        var(--md-sys-color-surface-container-high, #262932)
+      );
+      --m3e-loader-color: var(--chart-accent, #76c8f7);
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+      transition: opacity 180ms ease;
+    }
+
+    .y-tick-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      fill: var(--md-sys-color-outline, #8e918f);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .x-scan-dot {
+      fill: var(--md-sys-color-outline-variant, #5c5f5e);
+    }
+
+    .x-tick-label {
+      font-size: 0.72rem;
+      font-weight: 500;
+      fill: var(--md-sys-color-outline, #8e918f);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .series-line {
+      fill: none;
+      stroke-width: 2.5px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .series-dot {
+      stroke: var(--md-sys-color-surface, #111315);
+      stroke-width: 1.5px;
+    }
+
+    /* Vertical Snap Scrubber */
+    .scrubber-top-line {
+      stroke: var(--chart-accent);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+    }
+
+    .scrubber-line {
+      stroke: var(--md-sys-color-on-surface, #ffffff);
+      stroke-width: 1.75;
+      stroke-linecap: round;
+    }
+
+    .scrubber-anchor {
+      fill: var(--scrubber-anchor-fill, var(--md-sys-color-surface-container-low, var(--card-background-color, #111315)));
+      stroke: var(--md-sys-color-on-surface, #ffffff);
+      stroke-width: 2;
+    }
+
+    /* 4. Interactive Legend Footer */
+    .legend-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 2px 4px 0;
+    }
+
+    .legend-item {
+      border: 0;
+      padding: 4px 6px;
+      border-radius: 9999px;
+      background: transparent;
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: default;
+      transition: opacity 180ms ease, background-color 150ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .legend-item.is-interactive {
+      cursor: pointer;
+    }
+
+    .legend-item.is-interactive:hover {
+      background: color-mix(in srgb, currentColor 7%, transparent);
+    }
+
+    .legend-item.is-dimmed {
+      opacity: 0.42;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .legend-lbl {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 180px;
+    }
+
+    .m3e-chart-root.is-compact {
+      gap: 10px;
+    }
+
+    .m3e-chart-root.is-compact .chart-header {
+      min-height: 82px;
+    }
+
+    .m3e-chart-root.is-compact .range-btn {
+      height: 34px;
+    }
+
+    .m3e-chart-root.is-compact .range-btn.is-selected {
+      border-radius: 17px;
+    }
+
+    .m3e-chart-root.is-compact .hero-val {
+      font-size: 1.95rem;
+    }
+
+    .m3e-chart-root.is-compact .chart-area {
+      height: 152px;
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-history-chart': M3EHistoryChart;
+  }
+}
+
+
+===== src/components/m3e-loading-indicator.ts =====
+import { LitElement, css, html } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+
+/**
+ * Generates a closed 12-segment cubic Bézier SVG path around (24, 24)
+ * from a polar radius function r(theta). Because all 7 M3 Expressive shapes
+ * share the exact same 12-segment `M ... C ... Z` topology, SVG SMIL
+ * `<animate attributeName="d">` morphs smoothly between them in every browser
+ * (Chrome, Android WebView, Safari/iOS Companion App, Firefox) with zero JS
+ * animation frames.
+ */
+function buildPolarBezierPath(radiusAt: (theta: number) => number, segments = 12): string {
+  const cx = 24;
+  const cy = 24;
+  const pts: Array<{ x: number; y: number; tx: number; ty: number }> = [];
+  const step = (Math.PI * 2) / segments;
+  const eps = 0.001;
+
+  for (let i = 0; i < segments; i++) {
+    const t = i * step - Math.PI / 2;
+    const r = radiusAt(t);
+    const dr = (radiusAt(t + eps) - radiusAt(t - eps)) / (2 * eps);
+    const cos = Math.cos(t);
+    const sin = Math.sin(t);
+    const x = cx + r * cos;
+    const y = cy + r * sin;
+    // Derivative dP/dtheta = (dr*cos - r*sin, dr*sin + r*cos)
+    const tx = dr * cos - r * sin;
+    const ty = dr * sin + r * cos;
+    pts.push({ x, y, tx, ty });
+  }
+
+  const handleScale = (4 / 3) * Math.tan(step / 4);
+  const f = (n: number) => n.toFixed(2);
+  let d = `M ${f(pts[0].x)} ${f(pts[0].y)}`;
+  for (let i = 0; i < segments; i++) {
+    const p0 = pts[i];
+    const p1 = pts[(i + 1) % segments];
+    const c1x = p0.x + p0.tx * handleScale;
+    const c1y = p0.y + p0.ty * handleScale;
+    const c2x = p1.x - p1.tx * handleScale;
+    const c2y = p1.y - p1.ty * handleScale;
+    d += ` C ${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(p1.x)} ${f(p1.y)}`;
+  }
+  return `${d} Z`;
+}
+
+// 7 official M3 Expressive loading-indicator shape archetypes (all 12-segment Bézier loops)
+const SHAPE_SOFT_BURST = buildPolarBezierPath((t) => 15.2 + 2.4 * Math.cos(6 * t));
+const SHAPE_COOKIE_4 = buildPolarBezierPath((t) => 15.0 + 2.8 * Math.cos(4 * t));
+const SHAPE_OVAL = buildPolarBezierPath((t) => 15.5 + 3.0 * Math.cos(2 * t));
+const SHAPE_PENTAGON = buildPolarBezierPath((t) => 15.4 + 2.0 * Math.cos(5 * t));
+const SHAPE_CLOVER = buildPolarBezierPath((t) => 14.8 + 3.1 * Math.cos(3 * t));
+const SHAPE_PILL = buildPolarBezierPath((t) => 15.0 + 3.6 * Math.cos(2 * (t + Math.PI / 4)));
+const SHAPE_SUNNY = buildPolarBezierPath((t) => 15.6 + 2.1 * Math.cos(6 * (t + Math.PI / 6)));
+
+const MORPH_VALUES = [
+  SHAPE_SOFT_BURST,
+  SHAPE_COOKIE_4,
+  SHAPE_OVAL,
+  SHAPE_PENTAGON,
+  SHAPE_CLOVER,
+  SHAPE_PILL,
+  SHAPE_SUNNY,
+  SHAPE_SOFT_BURST,
+].join(';');
+
+/**
+ * Native Material 3 Expressive Loading Indicator (`<m3e-loading-indicator>`).
+ *
+ * Implements the official M3 Expressive 7-shape morphing indicator for short
+ * indeterminate waits (200ms–5s):
+ * - `variant="default"` (uncontained): inherits `currentColor` (ideal inside buttons & tiles)
+ * - `variant="contained"`: circular `primary-container` backdrop + `on-primary-container` glyph
+ */
+@customElement('m3e-loading-indicator')
+export class M3ELoadingIndicator extends LitElement {
+  @property({ type: Number }) public size = 24;
+  @property({ type: String }) public variant: 'default' | 'contained' = 'default';
+  @property({ type: String }) public label = 'Loading';
+
+  protected render() {
+    const px = Math.max(16, Math.min(240, Number(this.size) || 24));
+    const isContained = this.variant === 'contained';
+    return html`
+      <span
+        class="loader-root ${isContained ? 'is-contained' : 'is-default'}"
+        style="--m3e-loader-size: ${px}px;"
+        role="progressbar"
+        aria-label=${this.label}
+        aria-busy="true"
+      >
+        <svg class="loader-svg" viewBox="0 0 48 48" aria-hidden="true">
+          <path class="loader-shape" d=${SHAPE_SOFT_BURST} fill="currentColor">
+            <animate
+              attributeName="d"
+              dur="4.2s"
+              repeatCount="indefinite"
+              calcMode="spline"
+              keySplines="0.2 0 0 1;0.2 0 0 1;0.2 0 0 1;0.2 0 0 1;0.2 0 0 1;0.2 0 0 1;0.2 0 0 1"
+              values=${MORPH_VALUES}
+            />
+          </path>
+        </svg>
+      </span>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      line-height: 0;
+      flex-shrink: 0;
+    }
+
+    .loader-root {
+      width: var(--m3e-loader-size, 24px);
+      height: var(--m3e-loader-size, 24px);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      color: inherit;
+    }
+
+    .loader-root.is-contained {
+      background: var(--m3e-loader-container, var(--md-sys-color-primary-container, #2e4379));
+      color: var(--m3e-loader-color, var(--md-sys-color-on-primary-container, #dae2ff));
+      padding: calc(var(--m3e-loader-size, 48px) * 0.1);
+      box-sizing: border-box;
+    }
+
+    .loader-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      animation: m3e-loader-spin 3.2s linear infinite;
+      transform-origin: center center;
+    }
+
+    @keyframes m3e-loader-spin {
+      from {
+        transform: rotate(0deg);
+      }
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .loader-svg {
+        animation: none;
+      }
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-loading-indicator': M3ELoadingIndicator;
+  }
+}
+
+
+===== src/components/m3e-media-popup.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import type { HassEntity, HomeAssistant } from '../types/home-assistant';
+import {
+  clearSubSheet,
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+  popSubSheet,
+  pushSubSheet,
+} from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { renderMediaBrandBadge } from '../utils/media-brand';
+import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
+import { t } from '../utils/i18n';
+import { PendingActionController } from '../utils/pending-action';
+import { startSheetDrag } from '../utils/sheet-drag';
+import './m3e-loading-indicator';
+import './m3e-option-selector';
+
+const SUPPORT_VOLUME_SET = 4;
+
+function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const ss = s < 10 ? `0${s}` : String(s);
+  if (h > 0) {
+    const mm = m < 10 ? `0${m}` : String(m);
+    return `${h}:${mm}:${ss}`;
+  }
+  return `${m}:${ss}`;
+}
+
+@customElement('m3e-media-popup')
+export class M3EMediaPopup extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ type: String }) public entityId = '';
+  @property({ attribute: false }) public playerIds: string[] = [];
+
+  @state() private _open = false;
+  @state() private _castSheetOpen = false;
+  @state() private _castSheetClosing = false;
+  @state() private _pendingSource: string | null = null;
+  @state() private _nowTick = Date.now();
+  @state() private _scrubbing = false;
+  @state() private _scrubPct: number | null = null;
+  @state() private _volDragging = false;
+  @state() private _volPct: number | null = null;
+  @state() private _palette: ArtworkPalette | null = null;
+
+  @query('dialog.media-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.dialog-surface') private _dialogSurfaceEl?: HTMLDivElement;
+  @query('.artwork-frame') private _artworkFrameEl?: HTMLDivElement;
+  @query('.meta-block') private _metaBlockEl?: HTMLDivElement;
+
+  private _tickTimer: number | null = null;
+  private _volPendingTimer: number | null = null;
+  private _castSheetCloseTimer: number | null = null;
+  private _pendingSourceTimer: number | null = null;
+  private _lastVolSentAt = 0;
+  private _lastArtworkUrl = '';
+  private _lastTrackKey = '';
+  private _pendingTrackDir: 'next' | 'prev' = 'next';
+  private _castSheetToken: number | null = null;
+  private readonly _pending = new PendingActionController(this);
+
+  private _clearCastCloseTimer(): void {
+    if (this._castSheetCloseTimer !== null) {
+      window.clearTimeout(this._castSheetCloseTimer);
+      this._castSheetCloseTimer = null;
+    }
+  }
+
+  private _clearPendingSource(): void {
+    if (this._pendingSourceTimer !== null) {
+      window.clearTimeout(this._pendingSourceTimer);
+      this._pendingSourceTimer = null;
+    }
+    this._pendingSource = null;
+  }
+
+  private _openCastSheet(): void {
+    this._clearCastCloseTimer();
+    this._castSheetClosing = false;
+    if (!this._castSheetOpen) {
+      clearSubSheet(this._castSheetToken);
+      this._castSheetToken = pushSubSheet(() => this._closeCastSheet(true));
+    }
+    this._castSheetOpen = true;
+  }
+
+  private _closeCastSheet(fromBack = false): void {
+    if (!this._castSheetOpen || this._castSheetClosing) return;
+    if (!fromBack) {
+      popSubSheet(this._castSheetToken);
+    }
+    this._castSheetToken = null;
+    this._castSheetClosing = true;
+    this._clearCastCloseTimer();
+    this._castSheetCloseTimer = window.setTimeout(() => {
+      this._castSheetCloseTimer = null;
+      this._castSheetClosing = false;
+      this._castSheetOpen = false;
+    }, 320);
+  }
+
+  public async open(originRect?: DOMRect, openCastSheet = false): Promise<void> {
+    if (this._open && this._dialogEl?.open) {
+      let isModal = true;
+      try {
+        isModal = this._dialogEl.matches(':modal');
+      } catch {
+        // ignore
+      }
+      if (isModal) {
+        if (openCastSheet) this._openCastSheet();
+        return;
+      }
+      this._open = false;
+    }
+    window.getSelection()?.removeAllRanges();
+    this._clearCastCloseTimer();
+    clearSubSheet(this._castSheetToken);
+    this._castSheetToken = null;
+    this._castSheetClosing = false;
+    this._castSheetOpen = openCastSheet;
+    this._open = true;
+    this._nowTick = Date.now();
+    await this.updateComplete;
+
+    const dialog = this._dialogEl;
+    if (!dialog) {
+      this._open = false;
+      this._castSheetOpen = false;
+      return;
+    }
+    openModalDialog(dialog, this._dialogSurfaceEl, {
+      originRect,
+      onRequestClose: () => this.close(),
+      onForceReset: () => {
+        this._stopTicker();
+        this._clearCastCloseTimer();
+        clearSubSheet(this._castSheetToken);
+        this._castSheetToken = null;
+        this._castSheetClosing = false;
+        this._open = false;
+        this._castSheetOpen = false;
+      },
+    });
+    if (openCastSheet) {
+      this._castSheetToken = pushSubSheet(() => this._closeCastSheet(true));
+    }
+  }
+
+  public close(): void {
+    this._stopTicker();
+    this._clearCastCloseTimer();
+    this._clearPendingSource();
+    clearSubSheet(this._castSheetToken);
+    this._castSheetToken = null;
+    this._castSheetClosing = false;
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._open = false;
+      this._castSheetOpen = false;
+    });
+  }
+
+  public forceClose(): void {
+    this._stopTicker();
+    this._clearCastCloseTimer();
+    this._clearPendingSource();
+    clearSubSheet(this._castSheetToken);
+    this._castSheetToken = null;
+    this._castSheetClosing = false;
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+      this._open = false;
+      this._castSheetOpen = false;
+    });
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.forceClose();
+    if (this._volPendingTimer !== null) {
+      window.clearTimeout(this._volPendingTimer);
+      this._volPendingTimer = null;
+    }
+  }
+
+  protected updated(_changedProps: PropertyValues): void {
+    const entity = this._entity;
+    if (entity) {
+      this._pending.sync('play', String(entity.state ?? ''));
+      this._pending.sync('mute', String(entity.attributes.is_volume_muted === true));
+      this._pending.sync('shuffle', String(Boolean(entity.attributes.shuffle)));
+      this._pending.sync('repeat', String(entity.attributes.repeat ?? 'off'));
+      this._pending.sync('source', String(entity.attributes.source ?? ''));
+      if (this._pendingSource !== null && String(entity.attributes.source ?? '') === this._pendingSource) {
+        this._clearPendingSource();
+      }
+    }
+    const isPlaying = this._open && entity?.state === 'playing';
+    if (isPlaying && this._duration > 0 && !this._scrubbing) {
+      this._startTicker();
+    } else {
+      this._stopTicker();
+    }
+
+    if (this._open && entity) {
+      const trackKey = `${entity.entity_id}|${String(entity.attributes.media_title ?? '')}|${String(entity.attributes.entity_picture ?? '')}`;
+      if (this._lastTrackKey && trackKey !== this._lastTrackKey) {
+        this._animateTrackTransition(this._pendingTrackDir);
+      }
+      this._lastTrackKey = trackKey;
+
+      const artUrl = String(
+        entity.attributes.entity_picture_local || entity.attributes.entity_picture || '',
+      ).trim();
+      if (artUrl !== this._lastArtworkUrl) {
+        this._lastArtworkUrl = artUrl;
+        if (artUrl) {
+          void extractArtworkPalette(artUrl).then((pal) => {
+            if (this._lastArtworkUrl === artUrl) this._palette = pal;
+          });
+        } else {
+          this._palette = null;
+        }
+      }
+    } else {
+      this._lastTrackKey = '';
+    }
+  }
+
+  private _animateTrackTransition(dir: 'next' | 'prev'): void {
+    const offset = dir === 'next' ? 28 : -28;
+    const easing = 'cubic-bezier(0.05, 0.7, 0.1, 1.0)';
+    this._artworkFrameEl?.animate(
+      [
+        { transform: `translateX(${offset}px) scale(0.92)`, opacity: 0.35 },
+        { transform: 'translateX(0px) scale(1)', opacity: 1 },
+      ],
+      { duration: 340, easing },
+    );
+    this._metaBlockEl?.animate(
+      [
+        { transform: `translateX(${offset * 0.65}px)`, opacity: 0.25 },
+        { transform: 'translateX(0px)', opacity: 1 },
+      ],
+      { duration: 300, easing },
+    );
+  }
+
+  private _skipTrack(dir: 'next' | 'prev'): void {
+    this._pendingTrackDir = dir;
+    this._call(dir === 'next' ? 'media_next_track' : 'media_previous_track');
+  }
+
+  private _startTicker(): void {
+    if (this._tickTimer !== null) return;
+    this._tickTimer = window.setInterval(() => {
+      this._nowTick = Date.now();
+    }, 1000);
+  }
+
+  private _stopTicker(): void {
+    if (this._tickTimer !== null) {
+      window.clearInterval(this._tickTimer);
+      this._tickTimer = null;
+    }
+  }
+
+  private get _entity(): HassEntity | undefined {
+    if (!this.hass || !this.entityId) return undefined;
+    return this.hass.states[this.entityId];
+  }
+
+  private get _duration(): number {
+    const d = this._entity?.attributes.media_duration;
+    return typeof d === 'number' && d > 0 ? d : 0;
+  }
+
+  private get _currentPosition(): number {
+    const entity = this._entity;
+    const dur = this._duration;
+    if (!entity || dur <= 0) return 0;
+    const base =
+      typeof entity.attributes.media_position === 'number' ? entity.attributes.media_position : 0;
+    if (entity.state !== 'playing') return Math.max(0, Math.min(dur, base));
+    const updatedAt = entity.attributes.media_position_updated_at;
+    if (typeof updatedAt === 'string') {
+      const ts = Date.parse(updatedAt);
+      if (!Number.isNaN(ts)) {
+        return Math.max(0, Math.min(dur, base + Math.max(0, (this._nowTick - ts) / 1000)));
+      }
+    }
+    return Math.max(0, Math.min(dur, base));
+  }
+
+  private get _progressPct(): number {
+    if (this._scrubPct !== null) return this._scrubPct;
+    if (this._duration <= 0) return 0;
+    return Math.max(0, Math.min(100, (this._currentPosition / this._duration) * 100));
+  }
+
+  private get _volumePct(): number {
+    if (this._volPct !== null) return this._volPct;
+    const v = this._entity?.attributes.volume_level;
+    return typeof v === 'number' ? Math.round(v * 100) : 0;
+  }
+
+  private _call(service: string, data: Record<string, unknown> = {}, targetId?: string): void {
+    const eid = targetId || this.entityId;
+    if (!this.hass || !eid) return;
+    this.hass.callService('media_player', service, { entity_id: eid, ...data });
+  }
+
+  private _openMoreInfo(view?: 'info' | 'history' | 'settings'): void {
+    const eid = this.entityId;
+    if (!eid) return;
+    this.forceClose();
+    this.dispatchEvent(
+      new CustomEvent('hass-more-info', {
+        detail: view ? { entityId: eid, view } : { entityId: eid },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _cycleRepeat(): void {
+    const cur = String(this._entity?.attributes.repeat ?? 'off').toLowerCase();
+    const next = cur === 'off' ? 'all' : cur === 'all' ? 'one' : 'off';
+    this._pending.start('repeat', String(this._entity?.attributes.repeat ?? 'off'));
+    this._call('repeat_set', { repeat: next });
+  }
+
+  private _toggleShuffle(): void {
+    const cur = Boolean(this._entity?.attributes.shuffle);
+    this._pending.start('shuffle', String(cur));
+    this._call('shuffle_set', { shuffle: !cur });
+  }
+
+  /* Seek slider pointer handlers */
+  private _pctFromX(clientX: number, el: HTMLElement): number {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+  }
+
+  private _onSeekDown = (e: PointerEvent): void => {
+    if (this._duration <= 0 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._scrubbing = true;
+    this._scrubPct = this._pctFromX(e.clientX, el);
+  };
+
+  private _onSeekMove = (e: PointerEvent): void => {
+    if (!this._scrubbing) return;
+    e.preventDefault();
+    this._scrubPct = this._pctFromX(e.clientX, e.currentTarget as HTMLElement);
+  };
+
+  private _onSeekUp = (e: PointerEvent): void => {
+    if (!this._scrubbing) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    const pct = this._scrubPct;
+    this._scrubbing = false;
+    this._scrubPct = null;
+    if (pct !== null && this._duration > 0) {
+      this._call('media_seek', { seek_position: Math.round((pct / 100) * this._duration) });
+    }
+  };
+
+  /* Volume pill slider pointer handlers */
+  private _onVolDown = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    if (this._volPendingTimer !== null) {
+      window.clearTimeout(this._volPendingTimer);
+      this._volPendingTimer = null;
+    }
+    this._volDragging = true;
+    this._volPct = Math.round(this._pctFromX(e.clientX, el));
+  };
+
+  private _onVolMove = (e: PointerEvent): void => {
+    if (!this._volDragging) return;
+    e.preventDefault();
+    const nextPct = Math.round(this._pctFromX(e.clientX, e.currentTarget as HTMLElement));
+    this._volPct = nextPct;
+    const now = Date.now();
+    if (now - this._lastVolSentAt >= 120) {
+      this._lastVolSentAt = now;
+      this._call('volume_set', { volume_level: Number((nextPct / 100).toFixed(2)) });
+    }
+  };
+
+  private _onVolUp = (e: PointerEvent): void => {
+    if (!this._volDragging) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    const pct = this._volPct ?? this._volumePct;
+    this._volDragging = false;
+    this._call('volume_set', { volume_level: Number((pct / 100).toFixed(2)) });
+    this._volPendingTimer = window.setTimeout(() => {
+      this._volPct = null;
+      this._volPendingTimer = null;
+    }, 800);
+  };
+
+  private _selectPlayer(id: string): void {
+    this.entityId = id;
+    this.dispatchEvent(
+      new CustomEvent('m3e-player-selected', {
+        detail: { entityId: id },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _selectSource(source: string): void {
+    const current = String(this._entity?.attributes.source ?? '');
+    if (source !== current) {
+      this._clearPendingSource();
+      this._pendingSource = source;
+      this._pendingSourceTimer = window.setTimeout(() => {
+        this._pendingSourceTimer = null;
+        this._pendingSource = null;
+      }, 6000);
+    }
+    this._call('select_source', { source });
+  }
+
+  private _renderAppBadge(entity?: HassEntity) {
+    return renderMediaBrandBadge(this.hass, entity);
+  }
+
+  protected render() {
+    const entity = this._entity;
+    const stateStr = String(entity?.state ?? 'off').toLowerCase();
+    const isPlaying = stateStr === 'playing';
+    const isMuted = Boolean(entity?.attributes.is_volume_muted);
+    const deviceName =
+      (entity?.attributes.friendly_name as string | undefined) || this.entityId || 'Media';
+    const mediaTitle = String(entity?.attributes.media_title ?? '').trim() || deviceName;
+    const mediaArtist =
+      String(entity?.attributes.media_artist ?? '').trim() ||
+      String(entity?.attributes.media_album_name ?? '').trim() ||
+      (isPlaying ? 'In riproduzione' : stateStr.charAt(0).toUpperCase() + stateStr.slice(1));
+    const artwork = String(
+      entity?.attributes.entity_picture_local || entity?.attributes.entity_picture || '',
+    ).trim();
+
+    const duration = this._duration;
+    const pct = this._progressPct;
+    const displaySec = this._scrubPct !== null ? (this._scrubPct / 100) * duration : this._currentPosition;
+    const isWavy = isPlaying && !this._scrubbing && duration > 0;
+    const vol = this._volumePct;
+    const shuffleOn = Boolean(entity?.attributes.shuffle);
+    const repeatMode = String(entity?.attributes.repeat ?? 'off').toLowerCase();
+
+    const allPlayers = Array.from(
+      new Set([this.entityId, ...(this.playerIds ?? [])].filter(Boolean)),
+    );
+    const sourceList = Array.isArray(entity?.attributes.source_list)
+      ? Array.from(
+          new Set(
+            (entity!.attributes.source_list as unknown[])
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean),
+          ),
+        )
+      : [];
+    const currentSource = String(entity?.attributes.source ?? '');
+    const isUnavailable = !entity || stateStr === 'unavailable' || stateStr === 'unknown';
+    const features = Number(entity?.attributes.supported_features ?? 0);
+    const supportsVolume =
+      !isUnavailable &&
+      (features === 0 ||
+        (features & SUPPORT_VOLUME_SET) !== 0 ||
+        typeof entity?.attributes.volume_level === 'number');
+    const hasCastOptions = sourceList.length > 0 || allPlayers.length > 1;
+    const displayVol = isMuted ? 0 : vol;
+    const paletteVars = this._palette
+      ? `--mp-accent: ${this._palette.accent}; --mp-on-accent: ${this._palette.onAccent};`
+      : '';
+
+    return html`
+      <dialog
+        class="media-dialog"
+        style=${paletteVars}
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this.close();
+        }}
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          if (this._castSheetOpen) {
+            this._closeCastSheet();
+          } else {
+            this.close();
+          }
+        }}
+        @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+      >
+        ${this._open
+          ? html`
+              <div class="dialog-surface">
+                <!-- Header: X Left, Now playing Center, App Badge + More Right -->
+                <header class="dialog-header">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    @click=${() => this.close()}
+                    aria-label="Chiudi"
+                  >
+                    <svg viewBox="0 0 24 24">
+                      <path
+                        fill="currentColor"
+                        d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                      />
+                    </svg>
+                  </button>
+
+                  <span class="dialog-title">${t(this.hass, 'now_playing')}</span>
+
+                  <div class="header-right">
+                    ${this._renderAppBadge(entity)}
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      @click=${() => this._openMoreInfo('history')}
+                      aria-label=${t(this.hass, 'history')}
+                      title=${t(this.hass, 'history_tooltip')}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      @click=${() => this._openMoreInfo()}
+                      aria-label=${t(this.hass, 'more_options')}
+                      title=${t(this.hass, 'ha_details')}
+                    >
+                      <svg viewBox="0 0 24 24">
+                        <path
+                          fill="currentColor"
+                          d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                </header>
+
+                <!-- Centered Squircle Artwork -->
+                <div class="artwork-stage">
+                  <div class="artwork-frame">
+                    ${artwork
+                      ? html`<img class="artwork-img" src=${artwork} alt="" />`
+                      : html`
+                          <svg viewBox="0 0 24 24" class="artwork-fallback" aria-hidden="true">
+                            <path fill="currentColor" d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z" />
+                          </svg>
+                        `}
+                  </div>
+                </div>
+
+                <!-- Centered Track Title & Artist -->
+                <div class="meta-block">
+                  <div class="meta-title">${mediaTitle}</div>
+                  <div class="meta-artist">${mediaArtist}</div>
+                </div>
+
+                <!-- M3 Expressive Wavy Progress Slider + Clocks -->
+                <div class="progress-block">
+                  <div
+                    class="wavy-slider ${isWavy ? 'is-wavy' : 'is-flat'} ${this._scrubbing ? 'is-scrubbing' : ''} ${duration > 0 ? 'is-seekable' : ''}"
+                    role="slider"
+                    aria-label="Avanzamento"
+                    aria-valuemin="0"
+                    aria-valuemax=${duration}
+                    aria-valuenow=${Math.round(displaySec)}
+                    @pointerdown=${this._onSeekDown}
+                    @pointermove=${this._onSeekMove}
+                    @pointerup=${this._onSeekUp}
+                    @pointercancel=${this._onSeekUp}
+                  >
+                    <div class="wavy-active-wrap" style="width: max(0px, calc(${pct}% - 7px));">
+                      <div class="wavy-svg-scroller">
+                        <svg class="wavy-svg" aria-hidden="true">
+                          <defs>
+                            <pattern
+                              id="m3e-popup-wave"
+                              width="28"
+                              height="14"
+                              patternUnits="userSpaceOnUse"
+                            >
+                              <path
+                                class="wavy-path"
+                                d="M 0 7 Q 7 2, 14 7 T 28 7"
+                              />
+                            </pattern>
+                          </defs>
+                          <rect width="100%" height="14" fill="url(#m3e-popup-wave)" />
+                        </svg>
+                      </div>
+                      <div class="flat-active-line"></div>
+                    </div>
+                    <div class="wavy-thumb" style="left: ${pct}%;"></div>
+                    <div class="wavy-inactive-line" style="left: calc(${pct}% + 7px);"></div>
+                  </div>
+
+                  <div class="time-row">
+                    <span>${formatClock(displaySec)}</span>
+                    <span>${formatClock(duration)}</span>
+                  </div>
+                </div>
+
+                <!-- M3 Expressive 5-Button Transport Cluster (Toggle Squircle Morph + Tonal Skip + Filled Hero Play) -->
+                <div class="transport-row">
+                  <button
+                    type="button"
+                    class="ctrl-btn toggle-ctrl ${shuffleOn ? 'is-active' : ''}"
+                    aria-label=${t(this.hass, 'shuffle')}
+                    aria-pressed=${String(shuffleOn)}
+                    title=${shuffleOn ? 'Casuale attivo' : 'Attiva casuale'}
+                    @click=${() => this._toggleShuffle()}
+                  >
+                    ${this._pending.isPending('shuffle')
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : html`
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41ZM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5Zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13Z"
+                            />
+                          </svg>
+                        `}
+                  </button>
+
+                  <button
+                    type="button"
+                    class="ctrl-btn skip-ctrl is-prev"
+                    aria-label=${t(this.hass, 'previous')}
+                    @click=${() => this._skipTrack('prev')}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
+                    </svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="play-hero ${isPlaying ? 'is-playing' : 'is-paused'}"
+                    aria-label=${isPlaying ? t(this.hass, 'pause') : t(this.hass, 'play')}
+                    @click=${() => {
+                      this._pending.start('play', String(entity?.state ?? ''));
+                      this._call('media_play_pause');
+                    }}
+                  >
+                    ${this._pending.isPending('play')
+                      ? html`<m3e-loading-indicator size="28"></m3e-loading-indicator>`
+                      : isPlaying
+                        ? html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                              <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                            </svg>
+                          `
+                        : html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                              />
+                            </svg>
+                          `}
+                  </button>
+
+                  <button
+                    type="button"
+                    class="ctrl-btn skip-ctrl is-next"
+                    aria-label=${t(this.hass, 'next')}
+                    @click=${() => this._skipTrack('next')}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
+                    </svg>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="ctrl-btn toggle-ctrl ${repeatMode !== 'off' ? 'is-active' : ''}"
+                    aria-label=${t(this.hass, 'repeat')}
+                    aria-pressed=${String(repeatMode !== 'off')}
+                    title=${repeatMode === 'one'
+                      ? 'Ripeti brano'
+                      : repeatMode === 'all'
+                        ? 'Ripeti tutto'
+                        : 'Ripetizione spenta'}
+                    @click=${() => this._cycleRepeat()}
+                  >
+                    ${this._pending.isPending('repeat')
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : html`
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d=${repeatMode === 'one'
+                                ? 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Zm-4-2V9h-1l-2 1v1h1.5v4H13Z'
+                                : 'M7 7h10v3l4-4-4-4v3H5v6h2V7Zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4Z'}
+                            />
+                          </svg>
+                        `}
+                  </button>
+                </div>
+
+                <!-- Google Home Native Full-Pill Volume Slider (with Mute button preserved on the left) -->
+                ${supportsVolume
+                  ? html`
+                      <div
+                        class="gh-vol-pill ${this._volDragging ? 'is-dragging' : ''} ${isMuted ? 'is-muted' : ''}"
+                        role="slider"
+                        aria-label="Volume"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow=${displayVol}
+                        @pointerdown=${this._onVolDown}
+                        @pointermove=${this._onVolMove}
+                        @pointerup=${this._onVolUp}
+                        @pointercancel=${this._onVolUp}
+                      >
+                        <div class="gh-vol-fill" style="width: ${displayVol}%;"></div>
+                        <div class="gh-vol-content">
+                          <button
+                            type="button"
+                            class="gh-vol-mute-btn ${isMuted ? 'is-muted' : ''}"
+                            aria-label=${isMuted ? t(this.hass, 'unmute') : t(this.hass, 'mute')}
+                            @pointerdown=${(e: Event) => e.stopPropagation()}
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              this._pending.start('mute', String(isMuted));
+                              this._call('volume_mute', { is_volume_muted: !isMuted });
+                            }}
+                          >
+                            ${this._pending.isPending('mute')
+                              ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                              : html`
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                      fill="currentColor"
+                                      d=${isMuted || vol === 0
+                                        ? 'M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63Zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71ZM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3ZM12 4 9.91 6.09 12 8.18V4Z'
+                                        : vol < 50
+                                          ? 'M5 9v6h4l5 5V4L9 9H5Zm11.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z'
+                                          : 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z'}
+                                    />
+                                  </svg>
+                                `}
+                          </button>
+                          <span class="gh-vol-readout">
+                            ${isMuted ? t(this.hass, 'muted') : `${displayVol}%`}
+                          </span>
+                        </div>
+                      </div>
+                    `
+                  : nothing}
+
+                <!-- Google Home Native Centered Dynamic-Width Source / Output Pill -->
+                <div class="cast-pill-wrap">
+                  <button
+                    type="button"
+                    class="cast-pill-btn ${isUnavailable ? 'is-disabled' : ''}"
+                    ?disabled=${isUnavailable}
+                    @click=${() => {
+                      if (hasCastOptions) {
+                        this._openCastSheet();
+                      } else {
+                        this._openMoreInfo();
+                      }
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" class="cast-pill-icon" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
+                      />
+                    </svg>
+                    <span class="cast-pill-label">
+                      ${currentSource || deviceName}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Cast / Source Bottom Sheet (direct sibling of .dialog-surface so height is independent of parent popup) -->
+              ${this._castSheetOpen
+                  ? html`
+                      <div
+                        class="cast-sheet-backdrop ${this._castSheetClosing ? 'is-closing' : ''}"
+                        @click=${() => this._closeCastSheet()}
+                      >
+                        <div
+                          class="cast-sheet ${this._castSheetClosing ? 'is-closing' : ''}"
+                          @click=${(e: Event) => e.stopPropagation()}
+                        >
+                          <div
+                            class="sheet-handle-zone"
+                            role="button"
+                            tabindex="0"
+                            aria-label="Chiudi Cast"
+                            @pointerdown=${(e: PointerEvent) => {
+                              const sheetEl = (e.currentTarget as HTMLElement).closest(
+                                '.cast-sheet',
+                              ) as HTMLElement | null;
+                              startSheetDrag(e, sheetEl, () => this._closeCastSheet());
+                            }}
+                            @keydown=${(e: KeyboardEvent) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                this._closeCastSheet();
+                              }
+                            }}
+                          >
+                            <div class="sheet-handle" aria-hidden="true"></div>
+                          </div>
+
+                          <div class="cast-sheet-header">
+                            <button
+                              type="button"
+                              class="icon-btn"
+                              @click=${() => this._closeCastSheet()}
+                              aria-label="Chiudi Cast"
+                            >
+                              <svg viewBox="0 0 24 24">
+                                <path
+                                  fill="currentColor"
+                                  d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"
+                                />
+                              </svg>
+                            </button>
+                            <span class="cast-sheet-title">Cast</span>
+                          </div>
+
+                          <div class="cast-sheet-body">
+                            <!-- Mini Now Playing Preview -->
+                            <div class="cast-now-preview">
+                              <div class="cast-mini-art">
+                                ${artwork
+                                  ? html`<img src=${artwork} alt="" />`
+                                  : html`
+                                      <svg viewBox="0 0 24 24">
+                                        <path
+                                          fill="currentColor"
+                                          d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z"
+                                        />
+                                      </svg>
+                                    `}
+                              </div>
+                              <div class="cast-mini-meta">
+                                <div class="cast-mini-top">${this._renderAppBadge(entity)}</div>
+                                <div class="cast-mini-title">${mediaTitle}</div>
+                                <div class="cast-mini-artist">${mediaArtist}</div>
+                              </div>
+                            </div>
+
+                            <!-- Output Devices (M3 Expressive Pill = Selected, 20px = Unselected) -->
+                            <div class="cast-list" role="radiogroup" aria-label="Dispositivi Cast">
+                            ${allPlayers.map((pid) => {
+                              const st = this.hass?.states[pid];
+                              const selected = pid === this.entityId;
+                              const friendlyName =
+                                (st?.attributes.friendly_name as string | undefined) || pid;
+                              const activeSrc = String(st?.attributes.source ?? '').trim();
+                              const name = activeSrc || friendlyName;
+                              const pVol =
+                                typeof st?.attributes.volume_level === 'number'
+                                  ? Math.round(st.attributes.volume_level * 100)
+                                  : null;
+                              const isTv =
+                                st?.attributes.device_class === 'tv' ||
+                                pid.toLowerCase().includes('tv') ||
+                                pid.toLowerCase().includes('chromecast') ||
+                                activeSrc.toLowerCase().includes('tv') ||
+                                activeSrc.toLowerCase().includes('chromecast');
+
+                              return html`
+                                <button
+                                  type="button"
+                                  class="cast-row ${selected ? 'is-selected' : ''}"
+                                  role="radio"
+                                  aria-checked=${String(selected)}
+                                  @click=${() => this._selectPlayer(pid)}
+                                >
+                                  ${selected && pVol !== null
+                                    ? html`<span class="cast-row-fill" style="width: ${pVol}%;"></span>`
+                                    : nothing}
+                                  <span class="cast-row-inner">
+                                    <span class="cast-row-left">
+                                      <svg viewBox="0 0 24 24" class="cast-dev-icon" aria-hidden="true">
+                                        <path
+                                          fill="currentColor"
+                                          d=${isTv
+                                            ? 'M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Zm0 14H3V5h18v12Z'
+                                            : 'M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02Z'}
+                                        />
+                                      </svg>
+                                      <span class="cast-row-text">
+                                        <span class="cast-row-name">${name}</span>
+                                        ${selected && pVol !== null
+                                          ? html`<span class="cast-row-sub">${pVol}%</span>`
+                                          : nothing}
+                                      </span>
+                                    </span>
+                                    <span class="cast-check ${selected ? 'checked' : ''}" aria-hidden="true">
+                                      ${selected
+                                        ? html`
+                                            <svg viewBox="0 0 24 24">
+                                              <path
+                                                fill="currentColor"
+                                                d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z"
+                                              />
+                                            </svg>
+                                          `
+                                        : nothing}
+                                    </span>
+                                  </span>
+                                </button>
+                              `;
+                            })}
+                          </div>
+
+                          <!-- Sources (Unified M3 Option Selector - Variant A Standard) -->
+                          ${sourceList.length > 0
+                            ? html`
+                                <div class="cast-section-label">${t(this.hass, 'sources')}</div>
+                                <m3e-option-selector
+                                  variant="standard"
+                                  .ariaLabel=${t(this.hass, 'sources')}
+                                  .caseInsensitive=${false}
+                                  .options=${sourceList.map((src) => ({ value: src, label: src }))}
+                                  .selectedValue=${currentSource}
+                                  .pendingValue=${this._pendingSource ?? ''}
+                                  @m3e-select=${(e: CustomEvent<{ value: string }>) =>
+                                    this._selectSource(e.detail.value)}
+                                ></m3e-option-selector>
+                              `
+                            : nothing}
+                          </div>
+
+                          <!-- Bottom Actions: Stop casting + Done -->
+                          <div class="cast-sheet-footer">
+                            <button
+                              type="button"
+                              class="stop-cast-btn"
+                              @click=${() => {
+                                this._call('media_stop');
+                                this._closeCastSheet();
+                              }}
+                            >
+                              ${t(this.hass, 'stop_casting')}
+                            </button>
+                            <button
+                              type="button"
+                              class="done-cast-btn"
+                              @click=${() => this._closeCastSheet()}
+                            >
+                              ${t(this.hass, 'done')}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    `
+                  : nothing}
+            `
+          : nothing}
+      </dialog>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: contents;
+        --m3e-spring-bouncy: 520ms linear(
+          0, 0.168 7%, 0.618 18%, 0.962 31%, 1.072 43%,
+          1.038 56%, 0.992 71%, 1.005 86%, 1
+        );
+      }
+
+      dialog.media-dialog {
+        margin: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        overflow: visible;
+        max-width: min(440px, calc(100vw - 24px));
+        max-height: calc(100dvh - 24px);
+        width: 100%;
+        overscroll-behavior: contain;
+        touch-action: none;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      dialog.media-dialog::backdrop {
+        background: color-mix(in srgb, var(--md-sys-color-scrim, #000000) 58%, transparent);
+      }
+
+      .dialog-surface {
+        position: relative;
+        isolation: isolate;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        max-height: calc(100dvh - 24px);
+        background: var(--md-sys-color-surface, #131316);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        border-radius: 32px;
+        clip-path: inset(0 round 32px);
+        padding: 18px 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.36);
+      }
+
+      @media (max-width: 600px) {
+        dialog.media-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
+          margin: auto 0 0 0;
+          max-width: 100vw;
+          max-height: 100dvh;
+          border-radius: 0;
+          overflow: visible;
+        }
+
+        .dialog-surface {
+          border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
+          padding: 16px 18px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.media-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(16px + env(safe-area-inset-top, 0px));
+        }
+      }
+
+      /* Header */
+      .dialog-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .dialog-title {
+        flex: 1 1 auto;
+        font-size: 19px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .icon-btn:hover {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+
+      .icon-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .app-badge {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        overflow: hidden;
+      }
+
+      .app-badge .brand-icon-img {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+        display: block;
+        border-radius: 6px;
+      }
+
+      .app-badge .brand-fallback-svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .app-badge svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .app-badge.is-tonal {
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dce2ff);
+      }
+
+      .app-badge.is-tonal svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      /* Centered Squircle Artwork */
+      .artwork-stage {
+        display: flex;
+        justify-content: center;
+        padding: 4px 0;
+      }
+
+      .artwork-frame {
+        width: clamp(168px, 48vw, 204px);
+        height: clamp(168px, 48vw, 204px);
+        border-radius: 36px;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-highest, #2a2b34);
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      }
+
+      .artwork-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .artwork-fallback {
+        width: 64px;
+        height: 64px;
+      }
+
+      /* Meta */
+      .meta-block {
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 0 8px;
+      }
+
+      .meta-title {
+        font-size: 24px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .meta-artist {
+        font-size: 15px;
+        font-weight: 400;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      /* Wavy Progress Slider */
+      .progress-block {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .wavy-slider {
+        position: relative;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        touch-action: none;
+        user-select: none;
+      }
+
+      .wavy-slider.is-seekable {
+        cursor: pointer;
+      }
+
+      .wavy-active-wrap {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 14px;
+        overflow: hidden;
+        pointer-events: none;
+      }
+
+      .wavy-svg-scroller {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transform: scaleY(0.15);
+        transition:
+          opacity 220ms ease,
+          transform 360ms var(--m3e-spring-spatial-default);
+      }
+
+      .wavy-slider.is-wavy .wavy-svg-scroller {
+        opacity: 1;
+        transform: scaleY(1);
+      }
+
+      .wavy-svg {
+        width: calc(100% + 28px);
+        height: 14px;
+        display: block;
+        will-change: transform;
+        animation: m3e-wave-flow 1.4s linear infinite;
+      }
+
+      .wavy-slider.is-flat .wavy-svg {
+        animation-play-state: paused;
+      }
+
+      .wavy-path {
+        fill: none;
+        stroke: var(--md-sys-color-primary, #4285f4);
+        stroke-width: 3.2;
+        stroke-linecap: round;
+      }
+
+      @keyframes m3e-wave-flow {
+        from {
+          transform: translateX(0px);
+        }
+        to {
+          transform: translateX(-28px);
+        }
+      }
+
+      .flat-active-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        border-radius: 9999px;
+        transform: translateY(-50%);
+        background: var(--md-sys-color-primary, #4285f4);
+        opacity: 1;
+        transition: opacity 200ms ease;
+      }
+
+      .wavy-slider.is-wavy .flat-active-line {
+        opacity: 0;
+      }
+
+      .wavy-thumb {
+        position: absolute;
+        top: 50%;
+        width: 4px;
+        height: 18px;
+        border-radius: 9999px;
+        transform: translate(-50%, -50%);
+        background: var(--md-sys-color-primary, #4285f4);
+        pointer-events: none;
+        transition: height var(--m3e-spring-spatial-fast);
+      }
+
+      .wavy-slider.is-scrubbing .wavy-thumb {
+        height: 24px;
+      }
+
+      .wavy-inactive-line {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        border-radius: 9999px;
+        transform: translateY(-50%);
+        background: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.28));
+        pointer-events: none;
+      }
+
+      .time-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      /* 5-Button Transport Row */
+      .transport-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 6px;
+      }
+
+      /* =====================================================================
+         M3 EXPRESSIVE TRANSPORT ROW (Toggle Squircle + Tonal Skip + Filled Hero)
+         ===================================================================== */
+      .ctrl-btn {
+        position: relative;
+        overflow: hidden;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 22px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          transform var(--m3e-spring-spatial-fast),
+          color var(--m3e-spring-effects-fast),
+          background-color var(--m3e-spring-effects-fast);
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .ctrl-btn::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: currentColor;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .ctrl-btn:hover::before {
+        opacity: 0.08;
+      }
+
+      .ctrl-btn:active::before {
+        opacity: 0.12;
+      }
+
+      .ctrl-btn svg {
+        position: relative;
+        z-index: 1;
+        width: 22px;
+        height: 22px;
+      }
+
+      /* Toggle Icon Buttons (Shuffle & Repeat): Round (off) -> Squircle 12px + Tonal Fill (on) */
+      .ctrl-btn.toggle-ctrl.is-active {
+        border-radius: 12px;
+        background: var(--md-sys-color-tertiary-container, #573e5c);
+        color: var(--md-sys-color-on-tertiary-container, #fad8fd);
+      }
+
+      .ctrl-btn.toggle-ctrl:active {
+        border-radius: 10px;
+        transform: scale(0.9);
+      }
+
+      /* Tonal Medium-Emphasis Skip Buttons (Previous / Next) */
+      .ctrl-btn.skip-ctrl {
+        width: 52px;
+        height: 52px;
+        border-radius: 26px;
+        background: var(--md-sys-color-secondary-container, #3b4858);
+        color: var(--md-sys-color-on-secondary-container, #d7e3f7);
+      }
+
+      .ctrl-btn.skip-ctrl svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .ctrl-btn.is-prev:active {
+        border-radius: 14px;
+        transform: translateX(-4px) scale(0.92);
+      }
+
+      .ctrl-btn.is-next:active {
+        border-radius: 14px;
+        transform: translateX(4px) scale(0.92);
+      }
+
+      /* High-Emphasis Filled Hero Play/Pause (Circle when paused -> Squircle when playing) */
+      .play-hero {
+        position: relative;
+        overflow: hidden;
+        width: 72px;
+        height: 72px;
+        border: 0;
+        border-radius: 36px;
+        background: var(--mp-accent, var(--md-sys-color-primary, #a8c7fa));
+        color: var(--mp-on-accent, var(--md-sys-color-on-primary, #062e6f));
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .play-hero.is-playing {
+        border-radius: 22px;
+      }
+
+      .play-hero:active {
+        border-radius: 16px;
+        transform: scale(0.93);
+      }
+
+      .play-hero svg {
+        width: 30px;
+        height: 30px;
+      }
+
+      /* =====================================================================
+         GOOGLE HOME NATIVE FULL-PILL VOLUME SLIDER (Mute preserved on left)
+         ===================================================================== */
+      .gh-vol-pill {
+        position: relative;
+        width: 100%;
+        height: 60px;
+        border-radius: 9999px;
+        overflow: hidden;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-primary-container, #284777) 42%,
+          var(--md-sys-color-surface-container-high, #24252d)
+        );
+        color: var(--md-sys-color-on-primary-container, #d6e3ff);
+        cursor: ew-resize;
+        touch-action: pan-y;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .gh-vol-pill.is-muted {
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .gh-vol-fill {
+        position: absolute;
+        inset-block: 0;
+        left: 0;
+        border-radius: 0;
+        background: var(--md-sys-color-primary-container, #284777);
+        pointer-events: none;
+        transition: width 140ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .gh-vol-pill.is-dragging .gh-vol-fill {
+        transition: none;
+      }
+
+      .gh-vol-content {
+        position: relative;
+        z-index: 1;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 18px 0 8px;
+        pointer-events: none;
+      }
+
+      .gh-vol-mute-btn {
+        pointer-events: auto;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: inherit;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .gh-vol-mute-btn:hover {
+        background: color-mix(in srgb, currentColor 12%, transparent);
+      }
+
+      .gh-vol-mute-btn:active {
+        transform: scale(0.9);
+      }
+
+      .gh-vol-mute-btn.is-muted {
+        color: var(--md-sys-color-error, #ffb4ab);
+      }
+
+      .gh-vol-mute-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .gh-vol-readout {
+        font-size: 15px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: inherit;
+      }
+
+      /* =====================================================================
+         GOOGLE HOME NATIVE CENTERED DYNAMIC-WIDTH SOURCE / OUTPUT PILL
+         ===================================================================== */
+      .cast-pill-wrap {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+      }
+
+      .cast-pill-btn {
+        width: fit-content;
+        max-width: 100%;
+        height: 52px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        font: inherit;
+        font-size: 15px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .cast-pill-btn:hover:not(:disabled) {
+        background: color-mix(in srgb, currentColor 8%, var(--md-sys-color-surface-container-high, #24252d));
+      }
+
+      .cast-pill-btn:active:not(:disabled) {
+        border-radius: 16px;
+        transform: scale(0.97);
+      }
+
+      .cast-pill-btn.is-disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .cast-pill-icon {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .cast-pill-label {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* =====================================================================
+         INLINE CAST / OUTPUT BOTTOM SHEET (Screen 2)
+         ===================================================================== */
+      .cast-sheet-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.48);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        z-index: 20;
+        animation: m3e-fade-in 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .cast-sheet-backdrop.is-closing {
+        pointer-events: none;
+        animation: m3e-fade-out 280ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
+      .cast-sheet {
+        width: 100%;
+        max-width: 460px;
+        max-height: 85dvh;
+        overflow: hidden;
+        isolation: isolate;
+        background: var(--md-sys-color-surface-container-low, #1b1c22);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        border-radius: 28px 28px 0 0;
+        clip-path: inset(0 round 28px 28px 0 0);
+        padding: 12px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        touch-action: pan-y;
+        animation: m3e-sheet-up 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
+      }
+
+      @media (max-width: 600px) {
+        .cast-sheet {
+          max-width: 100%;
+        }
+      }
+
+      .cast-sheet.is-closing {
+        animation: m3e-sheet-down 320ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      }
+
+      .sheet-handle-zone {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 4px 0 8px;
+        cursor: grab;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .sheet-handle-zone:active {
+        cursor: grabbing;
+      }
+
+      .sheet-handle {
+        width: 36px;
+        height: 4px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-outline-variant, #44464f);
+      }
+
+      .cast-sheet-header {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .cast-sheet-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-bottom: 4px;
+      }
+
+      .cast-sheet-body m3e-option-selector {
+        max-height: none;
+        overflow: visible;
+      }
+
+      @keyframes m3e-fade-out {
+        from {
+          opacity: 1;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+
+      @keyframes m3e-sheet-down {
+        from {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+        to {
+          transform: translate3d(0, 100%, 0);
+          opacity: 0;
+        }
+      }
+
+      .cast-sheet-title {
+        font-size: 20px;
+        font-weight: 500;
+      }
+
+      .cast-now-preview {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .cast-mini-art {
+        width: 56px;
+        height: 56px;
+        border-radius: 16px;
+        overflow: hidden;
+        flex-shrink: 0;
+        background: var(--md-sys-color-surface-container-highest, #2d2e38);
+        display: grid;
+        place-items: center;
+      }
+
+      .cast-mini-art img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .cast-mini-art svg {

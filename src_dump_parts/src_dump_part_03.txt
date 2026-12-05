@@ -1,0 +1,4818 @@
+      avgPct = typeof b === 'number' ? Math.max(1, Math.round((b / 255) * 100)) : 100;
+    }
+
+    const isOn =
+      this._popupDragging && this._popupDragPct !== null
+        ? this._popupDragPct > 0
+        : this._dragging && this._dragPct !== null
+          ? this._dragPct > 0
+          : onCount > 0;
+    const isUnavailable =
+      !group || group.state === 'unavailable' || group.state === 'unknown';
+
+    return { onCount, totalCount: children.length, avgPct, isOn, isUnavailable };
+  }
+
+  private _computeAccentCss(): string {
+    if (this._config?.use_light_color === false) {
+      return '--m3e-group-accent: var(--md-sys-color-primary, #4c5c92);';
+    }
+    const rgb = this._groupEntity?.attributes.rgb_color;
+    if (Array.isArray(rgb) && rgb.length === 3) {
+      const hex =
+        '#' +
+        rgb
+          .map((v) => Math.max(0, Math.min(255, Math.round(Number(v)))).toString(16).padStart(2, '0'))
+          .join('');
+      return `--m3e-group-accent: ${hex};`;
+    }
+    return '--m3e-group-accent: #ffe066;';
+  }
+
+  private _computeHorizontalPct(clientX: number, el: HTMLElement): number {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.round(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * 100);
+  }
+
+  private _emitGroupBrightness(pct: number): void {
+    if (!this.hass || !this._config) return;
+    if (pct <= 0) {
+      this.hass.callService('light', 'turn_off', { entity_id: this._config.entity });
+    } else {
+      this.hass.callService('light', 'turn_on', {
+        entity_id: this._config.entity,
+        brightness_pct: pct,
+      });
+    }
+  }
+
+  private _onHeaderPointerDown = (e: PointerEvent): void => {
+    if (e.button !== 0 || this._aggregateStats.isUnavailable) return;
+    const el = e.currentTarget as HTMLElement;
+    this._pointerId = e.pointerId;
+    this._pointerStartX = e.clientX;
+    this._pointerStartY = e.clientY;
+    this._hasMoved = false;
+    this._pressed = true;
+    el.setPointerCapture(e.pointerId);
+  };
+
+  private _onHeaderPointerMove = (e: PointerEvent): void => {
+    if (this._pointerId !== e.pointerId) return;
+    const dx = Math.abs(e.clientX - this._pointerStartX);
+    const dy = Math.abs(e.clientY - this._pointerStartY);
+
+    if (!this._hasMoved) {
+      if (dx < DRAG_THRESHOLD_PX && dy < DRAG_THRESHOLD_PX) return;
+      if (dy > dx) {
+        this._resetPointer(e.currentTarget as HTMLElement);
+        return;
+      }
+      this._hasMoved = true;
+      this._dragging = true;
+    }
+
+    const pct = this._computeHorizontalPct(e.clientX, e.currentTarget as HTMLElement);
+    if (pct !== this._dragPct) {
+      this._dragPct = pct;
+    }
+  };
+
+  private _onHeaderPointerUp = (e: PointerEvent): void => {
+    if (this._pointerId !== e.pointerId) return;
+    const el = e.currentTarget as HTMLElement;
+    if (this._hasMoved && this._dragPct !== null) {
+      this._emitGroupBrightness(this._dragPct);
+    } else if (this.hass && this._config) {
+      this._pending.start('group', `${this._groupEntity?.state ?? ''}|${this._aggregateStats.onCount}`);
+      this.hass.callService('light', 'toggle', { entity_id: this._config.entity });
+    }
+    this._resetPointer(el);
+  };
+
+  private _resetPointer(el?: HTMLElement): void {
+    if (el && this._pointerId !== null && el.hasPointerCapture(this._pointerId)) {
+      el.releasePointerCapture(this._pointerId);
+    }
+    this._pointerId = null;
+    this._dragging = false;
+    this._pressed = false;
+    this._hasMoved = false;
+    this._dragPct = null;
+  }
+
+  private _toggleExpand = (e: Event): void => {
+    e.stopPropagation();
+    if (this._config?.compact) {
+      void this._openPopup();
+      return;
+    }
+    this._expanded = !this._expanded;
+  };
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    const surface =
+      this._dialogSurfaceEl ??
+      (this.shadowRoot?.querySelector('.dialog-surface') as HTMLElement | null);
+    forceCloseDialog(this._dialogEl, surface, () => {
+      this._popupOpen = false;
+    });
+  }
+
+  private async _openPopup(): Promise<void> {
+    if (this._popupOpen && this._dialogEl?.open) {
+      let isModal = true;
+      try {
+        isModal = this._dialogEl.matches(':modal');
+      } catch {
+        // ignore
+      }
+      if (isModal) return;
+      this._popupOpen = false;
+    }
+    const tileRect = this._headerEl?.getBoundingClientRect() ?? null;
+    this._popupOpen = true;
+    await this.updateComplete;
+    const dialog = this._dialogEl;
+    if (!dialog) {
+      this._popupOpen = false;
+      return;
+    }
+    const surface =
+      this._dialogSurfaceEl ??
+      (this.shadowRoot?.querySelector('.dialog-surface') as HTMLElement | null);
+    openModalDialog(dialog, surface, {
+      originRect: tileRect,
+      onRequestClose: () => this._closePopup(),
+      onForceReset: () => {
+        this._popupOpen = false;
+      },
+    });
+  }
+
+  private _closePopup(): void {
+    const surface =
+      this._dialogSurfaceEl ??
+      (this.shadowRoot?.querySelector('.dialog-surface') as HTMLElement | null);
+    closeModalDialog(this._dialogEl, surface, () => {
+      this._popupOpen = false;
+    });
+  }
+
+  private _toggleGroupMaster(turnOn: boolean): void {
+    if (!this.hass || !this._config) return;
+    this._pending.start('group', `${this._groupEntity?.state ?? ''}|${this._aggregateStats.onCount}`);
+    this.hass.callService('light', turnOn ? 'turn_on' : 'turn_off', {
+      entity_id: this._config.entity,
+    });
+  }
+
+  private _computeVerticalPct(clientY: number, el: HTMLElement): number {
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= 0) return 0;
+    const raw = (rect.bottom - clientY) / rect.height;
+    const pct = Math.round(Math.max(0, Math.min(1, raw)) * 100);
+    return Math.max(1, pct);
+  }
+
+  private _onCapsulePointerDown = (e: PointerEvent): void => {
+    if (this._aggregateStats.isUnavailable || (e.pointerType === 'mouse' && e.button !== 0)) {
+      return;
+    }
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._popupDragging = true;
+    this._popupDragPct = this._computeVerticalPct(e.clientY, el);
+  };
+
+  private _onCapsulePointerMove = (e: PointerEvent): void => {
+    if (!this._popupDragging) return;
+    e.preventDefault();
+    const pct = this._computeVerticalPct(e.clientY, e.currentTarget as HTMLElement);
+    if (pct !== this._popupDragPct) {
+      this._popupDragPct = pct;
+    }
+  };
+
+  private _onCapsulePointerUp = (e: PointerEvent): void => {
+    if (!this._popupDragging) return;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+    if (this._popupDragPct !== null) {
+      this._emitGroupBrightness(this._popupDragPct);
+    }
+    this._popupDragging = false;
+    this._popupDragPct = null;
+  };
+
+  private _onCapsuleKeyDown = (e: KeyboardEvent): void => {
+    const { isUnavailable, isOn, avgPct } = this._aggregateStats;
+    if (isUnavailable) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      this._toggleGroupMaster(!isOn);
+    } else {
+      const step = e.shiftKey ? 10 : 5;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        this._emitGroupBrightness(Math.min(100, avgPct + step));
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        this._emitGroupBrightness(Math.max(0, avgPct - step));
+      }
+    }
+  };
+
+  private _renderSunIcon() {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm-1-5h2v3h-2V2Zm0 17h2v3h-2v-3ZM2 11h3v2H2v-2Zm17 0h3v2h-3v-2ZM4.93 6.34l1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12Zm10.61 10.61 1.41-1.41 2.12 2.12-1.41 1.41-2.12-2.12ZM17.66 4.93l1.41 1.41-2.12 2.12-1.41-1.41 2.12-2.12ZM6.34 19.07l-1.41-1.41 2.12-2.12 1.41 1.41-2.12 2.12Z"
+        />
+      </svg>
+    `;
+  }
+
+  private _renderGroupIcon(customIcon?: string) {
+    if (customIcon && typeof customElements !== 'undefined' && customElements.get('ha-icon')) {
+      return html`<ha-icon .icon=${customIcon}></ha-icon>`;
+    }
+    if (this._config?.use_entity_icon && this._groupEntity && typeof customElements !== 'undefined') {
+      if (customElements.get('ha-state-icon')) {
+        return html`<ha-state-icon .hass=${this.hass} .stateObj=${this._groupEntity}></ha-state-icon>`;
+      }
+      const attrIcon = this._groupEntity.attributes.icon;
+      if (attrIcon && customElements.get('ha-icon')) {
+        return html`<ha-icon .icon=${attrIcon}></ha-icon>`;
+      }
+    }
+    // Google Home multi-light group icon (floor lamp + pendant)
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M5 11h4.5l-1.2-5H6.2L5 11Zm2.25 1v6H5v2h6.5v-2H9.25v-6h-2ZM15 4v3.2a3.5 3.5 0 0 0-2.5 3.3h7A3.5 3.5 0 0 0 17 7.2V4h-2Zm-1.2 8a2.2 2.2 0 0 0 4.4 0h-4.4Z"
+        />
+      </svg>
+    `;
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const group = this._groupEntity;
+    const name = resolveEntityName(this.hass, group, this._config.name, this._config.entity);
+    const customIcon = this._config.icon?.trim() || undefined;
+    const childIds = this._childEntityIds;
+    const { onCount, totalCount, avgPct, isOn, isUnavailable } = this._aggregateStats;
+
+    const baseSubtitle = isUnavailable
+      ? 'Offline'
+      : this._dragging
+        ? `${avgPct}%`
+        : isOn
+          ? totalCount > 1
+            ? `${onCount} on · ${avgPct}%`
+            : `On · ${avgPct}%`
+          : 'Off';
+    const hideState = Boolean(this._config.hide_state);
+    const stateContentVal =
+      !hideState && !this._dragging
+        ? resolveStateContent(this.hass, group, this._config.state_content, baseSubtitle)
+        : null;
+    const subtitle = hideState && !this._dragging ? '' : (stateContentVal ?? baseSubtitle);
+
+    const styleClass = `style-${this._config.card_style ?? 'default'}`;
+    const accentCss = this._computeAccentCss();
+    const isCompact = Boolean(this._config.compact);
+
+    return html`
+      <div class="group-wrapper ${isCompact ? 'is-compact' : ''}">
+        <ha-card
+          class="group-header ${styleClass} ${isCompact ? 'is-compact' : ''} ${isOn ? 'is-on' : 'is-off'} ${this._dragging ? 'is-dragging' : ''} ${this._pressed ? 'is-pressed' : ''} ${isUnavailable ? 'is-unavailable' : ''}"
+          style="${accentCss} --fill-pct: ${isOn ? avgPct : 0}%;"
+          role="slider"
+          tabindex="0"
+          aria-label=${name}
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow=${avgPct}
+          aria-valuetext=${subtitle}
+          @pointerdown=${this._onHeaderPointerDown}
+          @pointermove=${this._onHeaderPointerMove}
+          @pointerup=${this._onHeaderPointerUp}
+          @pointercancel=${(e: PointerEvent) => this._resetPointer(e.currentTarget as HTMLElement)}
+        >
+          <div class="header-track" aria-hidden="true">
+            <div class="header-fill"></div>
+          </div>
+          <div class="state-layer" aria-hidden="true"></div>
+
+          <div class="header-content">
+            <span class="group-icon">
+              ${this._pending.isPending('group')
+                ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+                : this._renderGroupIcon(customIcon)}
+            </span>
+            <div class="meta">
+              <span class="title">${name}</span>
+              ${subtitle ? html`<span class="subtitle">${subtitle}</span>` : nothing}
+            </div>
+
+            ${isUnavailable
+              ? html`
+                  <span class="offline-badge" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path
+                        fill="currentColor"
+                        d="M4.47 21h15.06c1.54 0 2.5-1.67 1.73-3L13.73 4.99c-.77-1.33-2.69-1.33-3.46 0L2.74 18c-.77 1.33.19 3 1.73 3ZM12 14a1 1 0 0 1-1-1v-2a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1Zm1 4h-2v-2h2v2Z"
+                      />
+                    </svg>
+                  </span>
+                `
+              : childIds.length > 0
+                ? html`
+                    <button
+                      type="button"
+                      class="expand-btn ${isCompact ? 'is-compact-chevron' : ''} ${!isCompact && this._expanded ? 'is-expanded' : ''}"
+                      aria-expanded=${isCompact ? String(this._popupOpen) : String(this._expanded)}
+                      aria-label=${isCompact
+                        ? 'Apri luci del gruppo'
+                        : this._expanded
+                          ? 'Collapse lights'
+                          : 'Expand lights'}
+                      @pointerdown=${(e: Event) => e.stopPropagation()}
+                      @pointermove=${(e: Event) => e.stopPropagation()}
+                      @pointerup=${(e: Event) => e.stopPropagation()}
+                      @click=${this._toggleExpand}
+                    >
+                      ${isCompact
+                        ? html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M9.29 6.71a1 1 0 0 0 0 1.41L13.17 12l-3.88 3.88a1 1 0 1 0 1.41 1.41l4.59-4.59a1 1 0 0 0 0-1.41L10.7 6.7a1 1 0 0 0-1.41.01Z"
+                              />
+                            </svg>
+                          `
+                        : html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"
+                              />
+                            </svg>
+                          `}
+                    </button>
+                  `
+                : nothing}
+          </div>
+        </ha-card>
+
+        ${!isCompact && childIds.length > 0
+          ? html`
+              <div class="group-grid-collapse ${this._expanded ? 'is-open' : ''}">
+                <div class="group-grid-inner">
+                  <div class="child-grid">
+                    ${childIds.map(
+                      (childId) => html`
+                        <m3e-light-card
+                          .hass=${this.hass}
+                          ${ref(this._attachChildConfig(childId))}
+                        ></m3e-light-card>
+                      `,
+                    )}
+                  </div>
+                </div>
+              </div>
+            `
+          : nothing}
+      </div>
+
+      ${isCompact
+        ? html`
+            <dialog
+              class="group-dialog"
+              style=${accentCss}
+              @click=${(e: MouseEvent) => {
+                if (e.target === this._dialogEl) this._closePopup();
+              }}
+              @cancel=${(e: Event) => {
+                e.preventDefault();
+                this._closePopup();
+              }}
+              @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+            >
+              ${this._popupOpen
+                ? html`
+                    <div class="dialog-surface">
+                      <header class="dialog-header">
+                        <button
+                          type="button"
+                          class="icon-btn"
+                          @click=${() => this._closePopup()}
+                          aria-label="Chiudi"
+                        >
+                          <svg viewBox="0 0 24 24">
+                            <path
+                              fill="currentColor"
+                              d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                            />
+                          </svg>
+                        </button>
+
+                        <div class="dialog-title-wrap">
+                          <span class="dialog-title">${name}</span>
+                          <span class="dialog-sub">${subtitle}</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          class="m3-header-switch ${isOn ? 'is-on' : ''}"
+                          role="switch"
+                          aria-checked=${String(isOn)}
+                          aria-label=${isOn ? 'Spegni tutte le luci' : 'Accendi tutte le luci'}
+                          @click=${() => this._toggleGroupMaster(!isOn)}
+                        >
+                          <span class="m3-header-switch-thumb" aria-hidden="true"></span>
+                        </button>
+                      </header>
+
+                      <div class="capsule-stage">
+                        <div
+                          class="capsule-wrapper ${isOn ? 'is-on' : 'is-off'} ${this._popupDragging ? 'is-dragging' : ''}"
+                          style="--fill-pct: ${isOn ? avgPct : 0}%;"
+                        >
+                          <div
+                            class="drag-tooltip ${this._popupDragging ? 'visible' : ''}"
+                            aria-hidden="true"
+                          >
+                            ${avgPct}%
+                          </div>
+
+                          <div
+                            class="capsule-slider"
+                            role="slider"
+                            tabindex="0"
+                            aria-label="${name} brightness"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow=${avgPct}
+                            aria-valuetext=${isOn ? `${avgPct}%` : 'Off'}
+                            @pointerdown=${this._onCapsulePointerDown}
+                            @pointermove=${this._onCapsulePointerMove}
+                            @pointerup=${this._onCapsulePointerUp}
+                            @pointercancel=${this._onCapsulePointerUp}
+                            @keydown=${this._onCapsuleKeyDown}
+                          >
+                            <div class="capsule-fill"></div>
+
+                            <div class="sun-layer sun-base" aria-hidden="true">
+                              ${this._renderSunIcon()}
+                            </div>
+
+                            ${isOn
+                              ? html`
+                                  <div class="sun-layer sun-filled" aria-hidden="true">
+                                    ${this._renderSunIcon()}
+                                  </div>
+                                `
+                              : nothing}
+                          </div>
+                        </div>
+
+                        <div class="readout">
+                          <span class="readout-value">${isOn ? `${avgPct}%` : 'Off'}</span>
+                          <span class="readout-label ${isOn ? '' : 'hidden'}">Brightness</span>
+                        </div>
+                      </div>
+
+                      <div class="popup-child-grid">
+                        ${childIds.map(
+                          (childId) => html`
+                            <m3e-light-card
+                              .hass=${this.hass}
+                              ${ref(this._attachChildConfig(childId))}
+                            ></m3e-light-card>
+                          `,
+                        )}
+                      </div>
+                    </div>
+                  `
+                : nothing}
+            </dialog>
+          `
+        : nothing}
+    `;
+  }
+
+  private _attachChildConfig(childId: string) {
+    return (el: Element | undefined) => {
+      if (!el || !(el instanceof HTMLElement)) return;
+      const card = el as HTMLElement & {
+        setConfig: (c: unknown) => void;
+        _m3eBoundId?: string;
+        _m3eBoundStyle?: string;
+        _m3eBoundColor?: boolean;
+      };
+      const style = this._config?.card_style ?? 'default';
+      const useColor = this._config?.use_light_color ?? true;
+      if (
+        card._m3eBoundId !== childId ||
+        card._m3eBoundStyle !== style ||
+        card._m3eBoundColor !== useColor
+      ) {
+        card._m3eBoundId = childId;
+        card._m3eBoundStyle = style;
+        card._m3eBoundColor = useColor;
+        card.setConfig({
+          type: 'custom:m3e-light-card',
+          entity: childId,
+          use_light_color: useColor,
+          card_style: style,
+        });
+      }
+    };
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      .group-wrapper {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .group-header {
+        min-height: 76px;
+        cursor: pointer;
+        touch-action: pan-y;
+        outline: none;
+        border-radius: var(--m3e-card-border-radius, 28px);
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-default),
+          border-color var(--m3e-spring-effects-default);
+      }
+
+      .group-header.is-on {
+        background: color-mix(
+          in srgb,
+          var(--m3e-group-accent) 16%,
+          var(--ha-card-background, var(--md-sys-color-surface-container-low, #1f1f24))
+        );
+      }
+
+      .group-header.is-pressed:not(.is-dragging) {
+        transform: scale(var(--m3e-press-scale-card, 0.978));
+      }
+
+      .group-header.is-compact.is-pressed:not(.is-dragging) {
+        transform: scale(var(--m3e-press-scale-tile, 0.965));
+      }
+
+      .header-track {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+
+      .header-fill {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        width: var(--fill-pct, 0%);
+        background: color-mix(
+          in srgb,
+          var(--m3e-group-accent) 34%,
+          var(--ha-card-background, var(--md-sys-color-surface-container-low, #1f1f24))
+        );
+        transition:
+          width var(--m3e-spring-spatial-default),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .group-header.is-dragging .header-fill {
+        transition: background-color var(--m3e-spring-effects-default);
+      }
+
+      .state-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: currentColor;
+        opacity: 0;
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .group-header:hover .state-layer {
+        opacity: 0.05;
+      }
+
+      .header-content {
+        position: relative;
+        z-index: 1;
+        min-height: 76px;
+        padding: 12px 12px 12px 14px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .group-icon {
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        display: grid;
+        place-items: center;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        pointer-events: none;
+      }
+
+      .group-header.is-on .group-icon {
+        color: color-mix(
+          in srgb,
+          var(--m3e-group-accent) 65%,
+          var(--md-sys-color-on-surface, #ffffff)
+        );
+      }
+
+      .group-icon ha-icon,
+      .group-icon svg {
+        width: 24px;
+        height: 24px;
+        --mdc-icon-size: 24px;
+      }
+
+      .meta {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        pointer-events: none;
+      }
+
+      .title {
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 20px;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .subtitle {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 18px;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .group-header.is-on .title,
+      .group-header.is-on .subtitle {
+        color: color-mix(
+          in srgb,
+          var(--m3e-group-accent) 55%,
+          var(--md-sys-color-on-surface, #ffffff)
+        );
+      }
+
+      .expand-btn {
+        position: relative;
+        flex: 0 0 36px;
+        width: 36px;
+        height: 36px;
+        border: 0;
+        border-radius: var(--m3e-corner-full);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container-lowest, #ffffff) 78%,
+          transparent
+        );
+        color: var(--md-sys-color-on-surface, #1c1b18);
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      /* Generous invisible touch hit-zone so tapping near the arrow never toggles the light */
+      .expand-btn::before {
+        content: '';
+        position: absolute;
+        inset: -16px -12px -16px -10px;
+      }
+
+      .expand-btn svg {
+        width: 22px;
+        height: 22px;
+        transition: transform 320ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .expand-btn.is-expanded svg {
+        transform: rotate(180deg);
+      }
+
+      .expand-btn:active {
+        transform: scale(0.9);
+      }
+
+      /* Compact half-width tile variant (matches Google Home tile spacing) */
+      .group-wrapper.is-compact {
+        height: 100%;
+      }
+
+      .group-header.is-compact {
+        height: 100%;
+        min-height: 84px;
+      }
+
+      .group-header.is-compact .header-content {
+        height: 100%;
+        min-height: 84px;
+        padding: 12px 10px 12px 14px;
+        gap: 8px;
+      }
+
+      .group-header.is-compact .title {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        line-height: 18px;
+      }
+
+      .expand-btn.is-compact-chevron {
+        flex: 0 0 36px;
+        width: 36px;
+        height: 36px;
+      }
+
+      .expand-btn.is-compact-chevron::before {
+        inset: -24px -10px -24px -10px;
+      }
+
+      .expand-btn.is-compact-chevron svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      /* Smooth Expandable 2-Column Grid (with shadow breathing room at bottom & sides) */
+      .group-grid-collapse {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition:
+          grid-template-rows 340ms cubic-bezier(0.2, 0, 0, 1),
+          opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .group-grid-collapse.is-open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+
+      .group-grid-inner {
+        overflow: hidden;
+        margin-inline: -4px;
+      }
+
+      .child-grid {
+        padding: 10px 4px 10px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      /* =====================================================================
+         COMPACT MODE POPUP DIALOG (Matches M3E Power Strip Popup)
+         ===================================================================== */
+      dialog.group-dialog {
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        max-width: 100vw;
+        max-height: calc(100dvh - 24px);
+        width: min(440px, calc(100vw - 24px));
+        margin: auto;
+        overflow: visible;
+        overscroll-behavior: contain;
+        touch-action: none;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      dialog.group-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.48);
+      }
+
+      .dialog-surface {
+        position: relative;
+        isolation: isolate;
+        background: var(--md-sys-color-surface, #131316);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        border-radius: 32px;
+        clip-path: inset(0 round 32px);
+        padding: 20px 20px 24px;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.36);
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      .icon-btn {
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .icon-btn:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.92);
+      }
+
+      .icon-btn svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .dialog-title-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .dialog-title {
+        font-size: 20px;
+        font-weight: 500;
+        line-height: 26px;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .dialog-sub {
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .m3-header-switch {
+        position: relative;
+        flex: 0 0 52px;
+        width: 52px;
+        height: 32px;
+        padding: 0;
+        border-radius: 9999px;
+        border: 2px solid var(--md-sys-color-outline, #8e9099);
+        background: var(--md-sys-color-surface-container-highest, #33353b);
+        cursor: pointer;
+        transition:
+          background-color 220ms cubic-bezier(0.2, 0, 0, 1),
+          border-color 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-header-switch.is-on {
+        border-color: var(--md-sys-color-primary, #bac3ff);
+        background: var(--md-sys-color-primary, #bac3ff);
+      }
+
+      .m3-header-switch-thumb {
+        position: absolute;
+        top: 50%;
+        left: 6px;
+        width: 16px;
+        height: 16px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-outline, #8e9099);
+        transform: translateY(-50%);
+        transition:
+          left 260ms var(--m3e-spring-spatial-fast),
+          width 220ms cubic-bezier(0.2, 0, 0, 1),
+          height 220ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-header-switch.is-on .m3-header-switch-thumb {
+        left: 22px;
+        width: 24px;
+        height: 24px;
+        background: var(--md-sys-color-on-primary, #1f2b5a);
+      }
+
+      /* Vertical Capsule Brightness Slider (identical to m3e-light-card) */
+      .capsule-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        padding-block: 4px;
+      }
+
+      .capsule-wrapper {
+        position: relative;
+        width: clamp(148px, 42vw, 176px);
+        height: clamp(230px, 38dvh, 320px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .drag-tooltip {
+        position: absolute;
+        right: calc(100% + 14px);
+        bottom: clamp(8px, calc(var(--fill-pct, 0%) - 19px), calc(100% - 44px));
+        padding: 9px 16px;
+        border-radius: var(--m3e-corner-full);
+        background: var(--md-sys-color-inverse-surface, #f2f0f4);
+        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
+        font-size: 14px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+        pointer-events: none;
+        opacity: 0;
+        transform: scale(0.75) translateX(6px);
+        transition:
+          opacity var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .drag-tooltip.visible {
+        opacity: 1;
+        transform: scale(1) translateX(0);
+      }
+
+      .capsule-slider {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        cursor: ns-resize;
+        user-select: none;
+        touch-action: none;
+        outline: none;
+        border-radius: 88px;
+        transform: scale(1);
+        background: color-mix(
+          in srgb,
+          var(--m3e-group-accent, #ffe066) 22%,
+          var(--md-sys-color-surface-container-highest, #303036)
+        );
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          transform var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .capsule-wrapper.is-off .capsule-slider {
+        border-radius: 28px;
+        transform: scale(0.94, 0.96);
+        background: var(--md-sys-color-surface-container-highest, #303036);
+        cursor: pointer;
+      }
+
+      .capsule-slider:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #4c5c92);
+        outline-offset: 4px;
+      }
+
+      .capsule-fill {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 0;
+        height: var(--fill-pct, 0%);
+        background: var(--m3e-group-accent, #ffe066);
+        opacity: 1;
+        transition:
+          height var(--m3e-spring-spatial-default),
+          opacity var(--m3e-spring-effects-fast),
+          background-color var(--m3e-spring-effects-default);
+      }
+
+      .capsule-wrapper.is-off .capsule-fill {
+        opacity: 0;
+      }
+
+      .capsule-wrapper.is-dragging .capsule-fill,
+      .capsule-wrapper.is-dragging .sun-filled {
+        transition: background-color var(--m3e-spring-effects-default);
+      }
+
+      .sun-layer {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-bottom: 24px;
+        pointer-events: none;
+      }
+
+      .sun-layer svg {
+        width: 28px;
+        height: 28px;
+      }
+
+      .sun-base {
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        opacity: 0.85;
+      }
+
+      .sun-filled {
+        color: #3d2f00;
+        clip-path: inset(calc(100% - var(--fill-pct, 0%)) 0 0 0);
+        transition: clip-path var(--m3e-spring-spatial-default);
+      }
+
+      .readout {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        min-height: 48px;
+      }
+
+      .readout-value {
+        font-size: 24px;
+        font-weight: 500;
+        line-height: 30px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .readout-label {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .readout-label.hidden {
+        opacity: 0;
+      }
+
+      .popup-child-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        --ha-card-background: var(--md-sys-color-surface-container-high, #24252d);
+        --ha-card-box-shadow: none;
+        --ha-card-border-width: 0px;
+        --m3e-card-border-radius: 24px;
+      }
+
+      @media (max-width: 600px) {
+        dialog.group-dialog {
+          position: fixed;
+          inset: auto 0 0 0;
+          width: 100vw;
+          max-width: 100vw;
+          max-height: 100dvh;
+          margin: auto 0 0 0;
+          border-radius: 0;
+          overflow: visible;
+        }
+
+        .dialog-surface {
+          border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+          max-height: 100dvh;
+          box-shadow: none;
+          padding: 18px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+
+        dialog.group-dialog.is-fullscreen-sheet .dialog-surface {
+          border-radius: 0;
+          clip-path: none;
+          padding-top: calc(18px + env(safe-area-inset-top, 0px));
+        }
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-light-group-card': M3ELightGroupCard;
+  }
+}
+
+
+===== src/cards/m3e-media-bar-card.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3EMediaBarCardConfig,
+} from '../types/home-assistant';
+import type { M3EMediaPopup } from '../components/m3e-media-popup';
+import '../components/m3e-media-popup';
+import '../components/m3e-loading-indicator';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+
+const SUPPORT_SELECT_SOURCE = 2048;
+
+@customElement('m3e-media-bar-card')
+export class M3EMediaBarCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EMediaBarCardConfig;
+  @state() private _selectedEntityId?: string;
+  @state() private _marqueeActive = false;
+  @state() private _marqueeDuration = 12;
+  @state() private _pressed = false;
+
+  @query('.media-bar') private _barEl?: HTMLElement;
+  @query('.marquee-viewport') private _marqueeViewport?: HTMLDivElement;
+  @query('.marquee-measure') private _marqueeMeasure?: HTMLSpanElement;
+  @query('m3e-media-popup') private _popupEl?: M3EMediaPopup;
+
+  private _resizeObserver?: ResizeObserver;
+  private _prevStates: Record<string, HassEntity | undefined> = {};
+  private readonly _pending = new PendingActionController(this);
+
+  public setConfig(config: M3EMediaBarCardConfig): void {
+    if (!config || !config.entity) {
+      throw new Error('m3e-media-bar-card: devi specificare un’entità media_player.*');
+    }
+    this._config = {
+      ...config,
+      show_cast: config.show_cast !== false,
+      hide_when_inactive: Boolean(config.hide_when_inactive),
+      tap_action: config.tap_action ?? 'popup',
+    };
+  }
+
+  public getCardSize(): number {
+    return 2;
+  }
+
+  public getGridOptions() {
+    return {
+      rows: 'auto' as const,
+      min_rows: 1,
+      columns: 12,
+      min_columns: 6,
+    };
+  }
+
+  public static getStubConfig(hass?: HomeAssistant): M3EMediaBarCardConfig {
+    const mpId = Object.keys(hass?.states ?? {}).find((id) => id.startsWith('media_player.'));
+    return {
+      type: 'custom:m3e-media-bar-card',
+      entity: mpId ?? 'media_player.salotto_speaker',
+      show_cast: true,
+      hide_when_inactive: false,
+      tap_action: 'popup',
+    };
+  }
+
+  public static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: 'entity',
+          required: true,
+          selector: { entity: { domain: 'media_player' } },
+        },
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          icon: 'mdi:text-short',
+          title: 'Content',
+          schema: [
+            { name: 'name', selector: { text: {} } },
+            {
+              name: 'entities',
+              selector: { entity: { domain: 'media_player', multiple: true } },
+            },
+            {
+              type: 'grid',
+              name: '',
+              schema: [
+                { name: 'show_cast', selector: { boolean: {} } },
+                { name: 'hide_when_inactive', selector: { boolean: {} } },
+              ],
+            },
+          ],
+        },
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          icon: 'mdi:gesture-tap',
+          title: 'Interactions',
+          schema: [
+            {
+              name: 'tap_action',
+              selector: {
+                select: {
+                  mode: 'dropdown',
+                  options: [
+                    { value: 'popup', label: 'Apri popup Now Playing M3E' },
+                    { value: 'more-info', label: 'Apri dettagli nativi HA (More-info)' },
+                    { value: 'none', label: 'Nessuna azione' },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      computeLabel: (schema: { name: string }) => {
+        const labels: Record<string, string> = {
+          entity: 'Media player principale',
+          entities: 'Media player aggiuntivi (switch automatico su quello in riproduzione)',
+          name: 'Nome personalizzato (opzionale)',
+          show_cast: 'Mostra pulsante Cast / Sorgenti',
+          hide_when_inactive: 'Nascondi barra quando spento / inattivo',
+          tap_action: 'Azione al tap sulla barra',
+        };
+        return labels[schema.name] ?? schema.name;
+      },
+    };
+  }
+
+  private get _allEntityIds(): string[] {
+    if (!this._config) return [];
+    const list = [this._config.entity, ...(this._config.entities ?? [])].filter(Boolean);
+    return Array.from(new Set(list));
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (!this._config) return false;
+    if (changedProps.has('hass') && this.hass) {
+      const act = this._activeEntity;
+      this._pending.sync('play', String(act?.state ?? ''));
+    }
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_selectedEntityId') ||
+      changedProps.has('_marqueeActive') ||
+      changedProps.has('_marqueeDuration') ||
+      changedProps.has('_pressed') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
+
+    if (changedProps.has('hass') && this.hass) {
+      let changed = false;
+      for (const id of this._allEntityIds) {
+        const next = this.hass.states[id];
+        if (next !== this._prevStates[id]) {
+          this._prevStates[id] = next;
+          changed = true;
+        }
+      }
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+      if (oldHass?.themes?.darkMode !== this.hass.themes?.darkMode) {
+        changed = true;
+      }
+      return changed;
+    }
+
+    return false;
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(() => this._measureMarquee());
+    }
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._resizeObserver?.disconnect();
+    this._popupEl?.forceClose();
+  }
+
+  protected updated(): void {
+    if (this._marqueeViewport && this._resizeObserver) {
+      this._resizeObserver.disconnect();
+      this._resizeObserver.observe(this._marqueeViewport);
+    }
+    this._measureMarquee();
+  }
+
+  private get _activeEntity(): HassEntity | undefined {
+    if (!this.hass || !this._config) return undefined;
+    const ids = this._allEntityIds;
+
+    // 1. Respect manual selection from Cast picker if it's still valid
+    if (this._selectedEntityId && ids.includes(this._selectedEntityId)) {
+      const manual = this.hass.states[this._selectedEntityId];
+      if (manual) return manual;
+    }
+
+    // 2. Auto-prefer any currently playing player, then paused
+    for (const id of ids) {
+      if (this.hass.states[id]?.state === 'playing') return this.hass.states[id];
+    }
+    for (const id of ids) {
+      if (this.hass.states[id]?.state === 'paused') return this.hass.states[id];
+    }
+
+    return this.hass.states[this._config.entity];
+  }
+
+  private _getMetadataText(entity?: HassEntity): string {
+    if (!entity) return 'Offline';
+    const state = String(entity.state ?? '').toLowerCase();
+    if (state === 'unavailable' || state === 'unknown') return 'Offline';
+    if (state === 'off') return 'Off';
+    if (state === 'idle' || state === 'standby') return 'Idle';
+
+    const title = String(entity.attributes.media_title ?? '').trim();
+    const artist = String(entity.attributes.media_artist ?? '').trim();
+    const album = String(entity.attributes.media_album_name ?? '').trim();
+    const app = String(entity.attributes.app_name ?? '').trim();
+
+    if (title && artist) return `${title} · ${artist}`;
+    if (title && album) return `${title} · ${album}`;
+    if (title) return title;
+    if (artist) return artist;
+    if (app) return app;
+    return state === 'paused' ? 'Paused' : state === 'playing' ? 'Playing' : state;
+  }
+
+  private _measureMarquee(): void {
+    const vp = this._marqueeViewport;
+    const meas = this._marqueeMeasure;
+    if (!vp || !meas) {
+      if (this._marqueeActive) this._marqueeActive = false;
+      return;
+    }
+
+    const entity = this._activeEntity;
+    const st = String(entity?.state ?? '').toLowerCase();
+    const isActiveMedia = st === 'playing' || st === 'paused' || st === 'buffering';
+    if (!isActiveMedia) {
+      if (this._marqueeActive) this._marqueeActive = false;
+      return;
+    }
+
+    const textW = meas.scrollWidth;
+    const boxW = vp.clientWidth;
+    const shouldScroll = boxW > 0 && textW > boxW + 4;
+
+    if (shouldScroll !== this._marqueeActive) {
+      this._marqueeActive = shouldScroll;
+    }
+    if (shouldScroll) {
+      // Smooth reading speed (~36 px/sec), minimum 9s loop
+      const dur = Math.max(9, Math.round((textW + 48) / 36));
+      if (dur !== this._marqueeDuration) {
+        this._marqueeDuration = dur;
+      }
+    }
+  }
+
+  private _togglePlayPause(e: Event): void {
+    e.stopPropagation();
+    const entity = this._activeEntity;
+    if (!this.hass || !entity) return;
+    const st = entity.state;
+    if (st === 'unavailable' || st === 'unknown') return;
+    this._pending.start('play', String(st));
+    this.hass.callService('media_player', 'media_play_pause', {
+      entity_id: entity.entity_id,
+    });
+  }
+
+  private _onBarClick(): void {
+    const entity = this._activeEntity;
+    if (!entity || this._config?.tap_action === 'none') return;
+    if (this._config?.tap_action === 'more-info') {
+      this.dispatchEvent(
+        new CustomEvent('hass-more-info', {
+          detail: { entityId: entity.entity_id },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      return;
+    }
+    void this._popupEl?.open(this._barEl?.getBoundingClientRect(), false);
+  }
+
+  private _openCastDialog(e: Event): void {
+    e.stopPropagation();
+    void this._popupEl?.open(this._barEl?.getBoundingClientRect(), true);
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const entity = this._activeEntity;
+    const stateStr = String(entity?.state ?? 'unavailable').toLowerCase();
+    const isUnavailable = !entity || stateStr === 'unavailable' || stateStr === 'unknown';
+    const isPlaying = stateStr === 'playing';
+    const isInactive = isUnavailable || stateStr === 'off' || stateStr === 'idle' || stateStr === 'standby';
+
+    if (this._config.hide_when_inactive && isInactive) {
+      return nothing;
+    }
+
+    const title =
+      this._config.name?.trim() ||
+      (entity?.attributes.friendly_name as string | undefined) ||
+      this._config.entity;
+    const meta = this._getMetadataText(entity);
+    const artwork = !isInactive
+      ? String(entity?.attributes.entity_picture_local || entity?.attributes.entity_picture || '').trim()
+      : '';
+
+    const sourceList = Array.isArray(entity?.attributes.source_list)
+      ? Array.from(
+          new Set(
+            (entity!.attributes.source_list as unknown[])
+              .map((s) => String(s ?? '').trim())
+              .filter(Boolean),
+          ),
+        )
+      : [];
+    const features = Number(entity?.attributes.supported_features ?? 0);
+    const supportsSource = (features & SUPPORT_SELECT_SOURCE) !== 0 || sourceList.length > 0;
+    const hasMultiplePlayers = this._allEntityIds.length > 1;
+    const showCast =
+      this._config.show_cast !== false &&
+      !isUnavailable &&
+      (supportsSource || hasMultiplePlayers);
+
+    return html`
+      <ha-card
+        class="media-bar is-wide-card ${isPlaying ? 'is-playing' : ''} ${this._pressed ? 'is-pressed' : ''} ${isUnavailable ? 'is-unavailable' : ''}"
+        role="button"
+        tabindex="0"
+        aria-label="${title}, ${meta}"
+        @pointerdown=${(e: PointerEvent) => {
+          if (isUnavailable || (e.pointerType === 'mouse' && e.button !== 0)) return;
+          if ((e.target as HTMLElement | null)?.closest('button')) return;
+          this._pressed = true;
+        }}
+        @pointerup=${() => (this._pressed = false)}
+        @pointerleave=${() => (this._pressed = false)}
+        @pointercancel=${() => (this._pressed = false)}
+        @click=${() => this._onBarClick()}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this._onBarClick();
+          }
+        }}
+      >
+        <div class="state-layer" aria-hidden="true"></div>
+
+        <div class="bar-inner">
+          <!-- Left Slot: Squircle Artwork or Tonal Media Icon -->
+          <div class="artwork-box" aria-hidden="true">
+            ${artwork
+              ? html`<img class="artwork-img" src=${artwork} alt="" loading="lazy" />`
+              : html`
+                  <svg viewBox="0 0 24 24" class="artwork-fallback">
+                    <path
+                      fill="currentColor"
+                      d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6Z"
+                    />
+                  </svg>
+                `}
+          </div>
+
+          <!-- Center Slot: Player Name + Auto-Marquee Metadata -->
+          <div class="text-col">
+            <span class="player-title">${title}</span>
+            <div class="marquee-viewport ${this._marqueeActive ? 'is-scrolling' : ''}">
+              <span class="marquee-measure" aria-hidden="true">${meta}</span>
+              ${this._marqueeActive
+                ? html`
+                    <div
+                      class="marquee-track"
+                      style="--marquee-dur: ${this._marqueeDuration}s;"
+                    >
+                      <span class="marquee-copy">${meta}</span>
+                      <span class="marquee-copy" aria-hidden="true">${meta}</span>
+                    </div>
+                  `
+                : html`<span class="meta-static">${meta}</span>`}
+            </div>
+          </div>
+
+          <!-- Right Slot: Cast / Output + Squircle Play/Pause (or Offline Badge) -->
+          <div class="actions-col">
+            ${isUnavailable
+              ? html`
+                  <span class="offline-badge" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path
+                        fill="currentColor"
+                        d="M4.47 21h15.06c1.54 0 2.5-1.67 1.73-3L13.73 4.99c-.77-1.33-2.69-1.33-3.46 0L2.74 18c-.77 1.33.19 3 1.73 3ZM12 14a1 1 0 0 1-1-1v-2a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1Zm1 4h-2v-2h2v2Z"
+                      />
+                    </svg>
+                  </span>
+                `
+              : html`
+                  ${showCast
+                    ? html`
+                        <button
+                          type="button"
+                          class="cast-btn"
+                          aria-label="Sorgente o dispositivo"
+                          title="Sorgente / Output"
+                          @click=${(e: Event) => this._openCastDialog(e)}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
+                            />
+                          </svg>
+                        </button>
+                      `
+                    : nothing}
+
+                  <button
+                    type="button"
+                    class="play-btn ${isPlaying ? 'is-playing' : ''}"
+                    aria-label=${isPlaying ? 'Pausa' : 'Riproduci'}
+                    @click=${(e: Event) => this._togglePlayPause(e)}
+                  >
+                    ${this._pending.isPending('play')
+                      ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                      : isPlaying
+                        ? html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                              <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                            </svg>
+                          `
+                        : html`
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                              />
+                            </svg>
+                          `}
+                  </button>
+                `}
+          </div>
+        </div>
+      </ha-card>
+
+      <!-- Shared Material 3 Expressive Now Playing & Cast Popup -->
+      <m3e-media-popup
+        .hass=${this.hass}
+        .entityId=${entity?.entity_id ?? this._config.entity}
+        .playerIds=${this._allEntityIds}
+        @m3e-player-selected=${(e: CustomEvent<{ entityId: string }>) => {
+          this._selectedEntityId = e.detail.entityId;
+        }}
+      ></m3e-media-popup>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+        --m3e-spring-bouncy: 480ms linear(
+          0, 0.168 7%, 0.618 18%, 0.962 31%, 1.072 43%,
+          1.038 56%, 0.992 71%, 1.005 86%, 1
+        );
+      }
+
+      /* =====================================================================
+         1. FOOTER MEDIA BAR (Google Home Pill Bar)
+         ===================================================================== */
+      .media-bar {
+        border-radius: 28px;
+        --ha-card-border-radius: 28px;
+        background: var(
+          --ha-card-background,
+          var(--md-sys-color-surface-container, #ececef)
+        );
+        box-shadow: var(--ha-card-box-shadow, var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.08)));
+        cursor: pointer;
+        outline: none;
+        transition:
+          background-color var(--m3e-spring-effects-default),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .media-bar:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #4c5c92);
+        outline-offset: 2px;
+      }
+
+      .state-layer {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: currentColor;
+        opacity: 0;
+        transition: opacity var(--m3e-spring-effects-fast);
+      }
+
+      .media-bar:hover .state-layer {
+        opacity: 0.04;
+      }
+
+      .media-bar.is-pressed .state-layer {
+        opacity: 0.08;
+      }
+
+      .bar-inner {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 10px 12px;
+      }
+
+      /* Left Slot: Squircle Artwork */
+      .artwork-box {
+        flex: 0 0 52px;
+        width: 52px;
+        height: 52px;
+        border-radius: 15px;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.18));
+        color: var(--md-sys-color-on-surface-variant, #444746);
+        display: grid;
+        place-items: center;
+      }
+
+      .artwork-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        animation: m3e-fade-in 240ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .artwork-fallback {
+        width: 24px;
+        height: 24px;
+      }
+
+      /* Center Slot: Title + Auto-Marquee Metadata */
+      .text-col {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+      }
+
+      .player-title {
+        font-size: 15.5px;
+        font-weight: 600;
+        line-height: 20px;
+        color: var(--md-sys-color-on-surface, var(--primary-text-color));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .marquee-viewport {
+        position: relative;
+        overflow: hidden;
+        height: 20px;
+        line-height: 20px;
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+      }
+
+      .marquee-viewport.is-scrolling {
+        -webkit-mask-image: linear-gradient(
+          90deg,
+          transparent 0%,
+          #000 8%,
+          #000 92%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          90deg,
+          transparent 0%,
+          #000 8%,
+          #000 92%,
+          transparent 100%
+        );
+      }
+
+      .marquee-measure {
+        position: absolute;
+        visibility: hidden;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+
+      .meta-static {
+        display: block;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .marquee-track {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        will-change: transform;
+        animation: m3e-marquee var(--marquee-dur, 12s) linear infinite;
+      }
+
+      .marquee-copy {
+        padding-right: 48px;
+      }
+
+      @keyframes m3e-marquee {
+        0%,
+        12% {
+          transform: translateX(0%);
+        }
+        100% {
+          transform: translateX(-50%);
+        }
+      }
+
+      /* Right Slot: Cast + Squircle Play/Pause */
+      .actions-col {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .cast-btn {
+        width: 42px;
+        height: 42px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant, #444746);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .cast-btn:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+
+      .cast-btn:active {
+        transform: scale(0.92);
+      }
+
+      .cast-btn svg {
+        width: 23px;
+        height: 23px;
+      }
+
+      .play-btn {
+        width: 52px;
+        height: 52px;
+        border: 0;
+        border-radius: 17px;
+        background: var(--md-sys-color-secondary-container, var(--md-sys-color-surface-container-highest, #ffffff));
+        color: var(--md-sys-color-on-secondary-container, var(--md-sys-color-on-surface, #1b1b1f));
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .play-btn:not(.is-playing) {
+        border-radius: 50%;
+      }
+
+      .play-btn:hover:not(:disabled) {
+        background: var(--md-sys-color-secondary-container, var(--md-sys-color-surface-container-lowest, #ffffff));
+        color: var(--md-sys-color-on-secondary-container, var(--md-sys-color-on-surface, #1b1b1f));
+      }
+
+      .play-btn:active:not(:disabled) {
+        transform: scale(0.93);
+      }
+
+      .play-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .play-btn svg {
+        width: 24px;
+        height: 24px;
+        transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      /* =====================================================================
+         2. CAST / SOURCE SELECTOR DIALOG (Consistent M3 Expressive Radio List)
+         ===================================================================== */
+      dialog.cast-dialog {
+        margin: auto;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        max-width: min(410px, calc(100vw - 24px));
+        max-height: calc(100dvh - 24px);
+        width: 100%;
+        overscroll-behavior: contain;
+        touch-action: none;
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+      }
+
+      dialog.cast-dialog::backdrop {
+        background: color-mix(in srgb, var(--md-sys-color-scrim, #000000) 54%, transparent);
+      }
+
+      .dialog-surface {
+        background: var(--md-sys-color-surface, #131316);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        border-radius: 32px;
+        padding: 18px 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-height: calc(100dvh - 24px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        box-shadow: 0 24px 48px rgba(0, 0, 0, 0.32);
+      }
+
+      @media (max-width: 600px) {
+        dialog.cast-dialog {
+          margin: auto 0 0 0;
+          max-width: 100vw;
+          max-height: 88dvh;
+        }
+
+        .dialog-surface {
+          border-radius: 28px 28px 0 0;
+          padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+        }
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .dialog-title {
+        font-size: 18px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .icon-btn {
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+
+      .icon-btn:hover {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+
+      .icon-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .picker-section-label {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        padding: 4px 4px 0;
+      }
+
+      .picker-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .picker-row {
+        width: 100%;
+        min-height: 60px;
+        padding: 12px 18px;
+        border: 0;
+        border-radius: 20px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        font: inherit;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        text-align: left;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .picker-row.is-selected {
+        border-radius: 9999px;
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dce2ff);
+      }
+
+      .picker-row:active {
+        transform: scale(0.98);
+      }
+
+      .picker-row-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .picker-row-title {
+        font-size: 15px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .picker-row.is-selected .picker-row-title {
+        font-weight: 600;
+      }
+
+      .picker-row-sub {
+        font-size: 12.5px;
+        opacity: 0.78;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .m3-radio {
+        flex: 0 0 22px;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--md-sys-color-on-surface-variant, #8e9099);
+        display: grid;
+        place-items: center;
+      }
+
+      .m3-radio.checked {
+        border-color: var(--md-sys-color-on-primary-container, #dce2ff);
+      }
+
+      .m3-radio-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: var(--md-sys-color-on-primary-container, #dce2ff);
+        transform: scale(0);
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .m3-radio.checked .m3-radio-dot {
+        transform: scale(1);
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-media-bar-card': M3EMediaBarCard;
+  }
+}
+
+
+===== src/cards/m3e-media-player-card.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3EMediaPlayerCardConfig,
+} from '../types/home-assistant';
+import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
+import { renderMediaBrandBadge } from '../utils/media-brand';
+import type { M3EMediaPopup } from '../components/m3e-media-popup';
+import '../components/m3e-media-popup';
+import '../components/m3e-loading-indicator';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+
+const SUPPORT_SEEK = 2;
+const SUPPORT_PREVIOUS = 16;
+const SUPPORT_NEXT = 32;
+
+function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const ss = s < 10 ? `0${s}` : String(s);
+  if (h > 0) {
+    const mm = m < 10 ? `0${m}` : String(m);
+    return `${h}:${mm}:${ss}`;
+  }
+  return `${m}:${ss}`;
+}
+
+@customElement('m3e-media-player-card')
+export class M3EMediaPlayerCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EMediaPlayerCardConfig;
+  @state() private _palette: ArtworkPalette | null = null;
+  @state() private _nowTick = Date.now();
+  @state() private _scrubbing = false;
+  @state() private _scrubPct: number | null = null;
+  @state() private _activeEntityId?: string;
+  @state() private _pressed = false;
+
+  @query('.media-player-card') private _cardEl?: HTMLElement;
+  @query('m3e-media-popup') private _popupEl?: M3EMediaPopup;
+  private readonly _pending = new PendingActionController(this);
+
+  private _lastArtworkUrl = '';
+  private _tickTimer: number | null = null;
+  private _prevEntity?: HassEntity;
+
+  @property({ attribute: false })
+  public set config(cfg: M3EMediaPlayerCardConfig | undefined) {
+    if (!cfg || !cfg.entity) return;
+    if (
+      this._config &&
+      this._config.entity === cfg.entity &&
+      this._config.name === cfg.name &&
+      this._config.dynamic_color === (cfg.dynamic_color !== false) &&
+      this._config.show_device_chip === (cfg.show_device_chip !== false) &&
+      this._config.tap_action === (cfg.tap_action ?? 'popup')
+    ) {
+      return;
+    }
+    this.setConfig(cfg);
+  }
+
+  public get config(): M3EMediaPlayerCardConfig | undefined {
+    return this._config;
+  }
+
+  public setConfig(config: M3EMediaPlayerCardConfig): void {
+    if (!config || !config.entity) {
+      throw new Error('m3e-media-player-card: devi specificare un’entità media_player.*');
+    }
+    this._config = {
+      ...config,
+      dynamic_color: config.dynamic_color !== false,
+      show_device_chip: config.show_device_chip !== false,
+      tap_action: config.tap_action ?? 'popup',
+    };
+  }
+
+  public getCardSize(): number {
+    return 4;
+  }
+
+  public getGridOptions() {
+    return {
+      rows: 'auto' as const,
+      min_rows: 3,
+      columns: 12,
+      min_columns: 6,
+    };
+  }
+
+  public static getStubConfig(hass?: HomeAssistant): M3EMediaPlayerCardConfig {
+    const mpId = Object.keys(hass?.states ?? {}).find((id) => id.startsWith('media_player.'));
+    return {
+      type: 'custom:m3e-media-player-card',
+      entity: mpId ?? 'media_player.salotto_speaker',
+      dynamic_color: true,
+      show_device_chip: true,
+      tap_action: 'popup',
+    };
+  }
+
+  public static getConfigForm() {
+    return {
+      schema: [
+        {
+          name: 'entity',
+          required: true,
+          selector: { entity: { domain: 'media_player' } },
+        },
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          icon: 'mdi:text-short',
+          title: 'Content',
+          schema: [
+            { name: 'name', selector: { text: {} } },
+            {
+              name: 'entities',
+              selector: { entity: { domain: 'media_player', multiple: true } },
+            },
+            {
+              type: 'grid',
+              name: '',
+              schema: [
+                { name: 'dynamic_color', selector: { boolean: {} } },
+                { name: 'show_device_chip', selector: { boolean: {} } },
+              ],
+            },
+          ],
+        },
+        {
+          type: 'expandable',
+          name: '',
+          flatten: true,
+          icon: 'mdi:gesture-tap',
+          title: 'Interactions',
+          schema: [
+            {
+              name: 'tap_action',
+              selector: {
+                select: {
+                  mode: 'dropdown',
+                  options: [
+                    { value: 'popup', label: 'Apri popup Now Playing M3E' },
+                    { value: 'more-info', label: 'Apri dettagli nativi HA (More-info)' },
+                    { value: 'none', label: 'Nessuna azione' },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      ],
+      computeLabel: (schema: { name: string }) => {
+        const labels: Record<string, string> = {
+          entity: 'Entità media player',
+          entities: 'Altri media player (selezionabili dal foglio Cast)',
+          name: 'Nome dispositivo personalizzato (opzionale)',
+          dynamic_color: 'Colori dinamici estratti dalla copertina (M3 Expressive)',
+          show_device_chip: 'Mostra chip dispositivo in alto a destra',
+          tap_action: 'Azione al tap sulla card',
+        };
+        return labels[schema.name] ?? schema.name;
+      },
+    };
+  }
+
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (!this._config) return false;
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_palette') ||
+      changedProps.has('_nowTick') ||
+      changedProps.has('_scrubbing') ||
+      changedProps.has('_scrubPct') ||
+      changedProps.has('_activeEntityId') ||
+      changedProps.has('_pressed') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
+
+    if (changedProps.has('hass') && this.hass) {
+      const next = this.hass.states[this._currentEntityId];
+      this._pending.sync('play', String(next?.state ?? ''));
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+      if (next !== this._prevEntity || oldHass?.themes?.darkMode !== this.hass.themes?.darkMode) {
+        this._prevEntity = next;
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._stopTicker();
+    this._popupEl?.forceClose();
+  }
+
+  protected updated(): void {
+    const entity = this._entity;
+    const isPlaying = entity?.state === 'playing';
+    const hasDuration = typeof entity?.attributes.media_duration === 'number' &&
+      (entity.attributes.media_duration as number) > 0;
+
+    if (isPlaying && hasDuration && !this._scrubbing) {
+      this._startTicker();
+    } else {
+      this._stopTicker();
+    }
+
+    const artwork = this._artworkUrl;
+    if (artwork !== this._lastArtworkUrl) {
+      this._lastArtworkUrl = artwork;
+      if (artwork && this._config?.dynamic_color !== false) {
+        void extractArtworkPalette(artwork).then((pal) => {
+          if (this._lastArtworkUrl === artwork) {
+            this._palette = pal;
+          }
+        });
+      } else {
+        this._palette = null;
+      }
+    }
+  }
+
+  private _startTicker(): void {
+    if (this._tickTimer !== null) return;
+    this._tickTimer = window.setInterval(() => {
+      this._nowTick = Date.now();
+    }, 1000);
+  }
+
+  private _stopTicker(): void {
+    if (this._tickTimer !== null) {
+      window.clearInterval(this._tickTimer);
+      this._tickTimer = null;
+    }
+  }
+
+  private get _currentEntityId(): string {
+    return this._activeEntityId || this._config?.entity || '';
+  }
+
+  private get _entity(): HassEntity | undefined {
+    if (!this.hass || !this._currentEntityId) return undefined;
+    return this.hass.states[this._currentEntityId];
+  }
+
+  private get _artworkUrl(): string {
+    const entity = this._entity;
+    const st = String(entity?.state ?? '').toLowerCase();
+    if (!entity || st === 'off' || st === 'idle' || st === 'unavailable' || st === 'unknown') {
+      return '';
+    }
+    return String(
+      entity.attributes.entity_picture_local || entity.attributes.entity_picture || '',
+    ).trim();
+  }
+
+  private get _duration(): number {
+    const d = this._entity?.attributes.media_duration;
+    return typeof d === 'number' && d > 0 ? d : 0;
+  }
+
+  private get _currentPosition(): number {
+    const entity = this._entity;
+    const duration = this._duration;
+    if (!entity || duration <= 0) return 0;
+
+    const basePos =
+      typeof entity.attributes.media_position === 'number' ? entity.attributes.media_position : 0;
+    if (entity.state !== 'playing') {
+      return Math.max(0, Math.min(duration, basePos));
+    }
+
+    const updatedAt = entity.attributes.media_position_updated_at;
+    if (typeof updatedAt === 'string') {
+      const ts = Date.parse(updatedAt);
+      if (!Number.isNaN(ts)) {
+        const elapsed = Math.max(0, (this._nowTick - ts) / 1000);
+        return Math.max(0, Math.min(duration, basePos + elapsed));
+      }
+    }
+    return Math.max(0, Math.min(duration, basePos));
+  }
+
+  private get _progressPct(): number {
+    if (this._scrubPct !== null) return this._scrubPct;
+    const dur = this._duration;
+    if (dur <= 0) return 0;
+    return Math.max(0, Math.min(100, (this._currentPosition / dur) * 100));
+  }
+
+  private _callService(service: string, data: Record<string, unknown> = {}, e?: Event): void {
+    e?.stopPropagation();
+    if (!this.hass || !this._currentEntityId) return;
+    this.hass.callService('media_player', service, {
+      entity_id: this._currentEntityId,
+      ...data,
+    });
+  }
+
+  private _onCardClick(): void {
+    if (!this._config || this._config.tap_action === 'none') return;
+    if (this._config.tap_action === 'more-info') {
+      this.dispatchEvent(
+        new CustomEvent('hass-more-info', {
+          detail: { entityId: this._currentEntityId },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      return;
+    }
+    void this._popupEl?.open(this._cardEl?.getBoundingClientRect(), false);
+  }
+
+  private _onDeviceChipClick(e: Event): void {
+    e.stopPropagation();
+    void this._popupEl?.open(this._cardEl?.getBoundingClientRect(), true);
+  }
+
+  private _pointerToPct(clientX: number, el: HTMLElement): number {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+  }
+
+  private _onSliderPointerDown = (e: PointerEvent): void => {
+    e.stopPropagation();
+    if (this._duration <= 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    this._scrubbing = true;
+    this._scrubPct = this._pointerToPct(e.clientX, el);
+  };
+
+  private _onSliderPointerMove = (e: PointerEvent): void => {
+    if (!this._scrubbing) return;
+    e.stopPropagation();
+    e.preventDefault();
+    this._scrubPct = this._pointerToPct(e.clientX, e.currentTarget as HTMLElement);
+  };
+
+  private _onSliderPointerUp = (e: PointerEvent): void => {
+    if (!this._scrubbing) return;
+    e.stopPropagation();
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+    const pct = this._scrubPct;
+    this._scrubbing = false;
+    this._scrubPct = null;
+
+    if (pct !== null && this._duration > 0) {
+      const targetSec = Math.round((pct / 100) * this._duration);
+      this._callService('media_seek', { seek_position: targetSec });
+    }
+  };
+
+  private _renderAppBadge(entity?: HassEntity) {
+    return renderMediaBrandBadge(this.hass, entity);
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const entity = this._entity;
+    const stateStr = String(entity?.state ?? 'unavailable').toLowerCase();
+    const isUnavailable = !entity || stateStr === 'unavailable' || stateStr === 'unknown';
+    const isPlaying = stateStr === 'playing';
+    const isInactive = isUnavailable || stateStr === 'off' || stateStr === 'idle';
+
+    const deviceName =
+      this._config.name?.trim() ||
+      (entity?.attributes.friendly_name as string | undefined) ||
+      this._config.entity;
+    const activeSource = String(entity?.attributes.source ?? '').trim();
+    const chipLabel = activeSource || deviceName;
+    const mediaTitle =
+      String(entity?.attributes.media_title ?? '').trim() ||
+      (isUnavailable ? 'Offline' : isInactive ? deviceName : 'In riproduzione');
+    const mediaArtist =
+      String(entity?.attributes.media_artist ?? '').trim() ||
+      String(entity?.attributes.media_album_name ?? '').trim() ||
+      (isUnavailable ? 'Non disponibile' : isInactive ? 'Nessuna riproduzione' : deviceName);
+
+    const artwork = this._artworkUrl;
+    const pct = this._progressPct;
+    const duration = this._duration;
+    const features = Number(entity?.attributes.supported_features ?? 0);
+    const canPrev = !isUnavailable && (features === 0 || (features & SUPPORT_PREVIOUS) !== 0);
+    const canNext = !isUnavailable && (features === 0 || (features & SUPPORT_NEXT) !== 0);
+    const canSeek = !isUnavailable && duration > 0 && (features === 0 || (features & SUPPORT_SEEK) !== 0);
+
+    // Wavy active indicator flows only during playing and flattens smoothly when paused or scrubbing
+    const isWavy = isPlaying && !this._scrubbing && duration > 0;
+    const displaySec =
+      this._scrubPct !== null ? (this._scrubPct / 100) * duration : this._currentPosition;
+
+    const paletteStyle = this._palette
+      ? `--mp-scrim: ${this._palette.scrim}; --mp-accent: ${this._palette.accent}; --mp-on-accent: ${this._palette.onAccent};`
+      : '';
+
+    return html`
+      <ha-card
+        class="media-player-card is-wide-card ${isPlaying ? 'is-playing' : 'is-paused'} ${artwork ? 'has-artwork' : 'no-artwork'} ${this._pressed ? 'is-pressed' : ''} ${isUnavailable ? 'is-unavailable' : ''}"
+        style=${paletteStyle}
+        role="button"
+        tabindex="0"
+        aria-label="${mediaTitle}, ${mediaArtist}"
+        @pointerdown=${(e: PointerEvent) => {
+          if (isUnavailable || (e.pointerType === 'mouse' && e.button !== 0)) return;
+          if ((e.target as HTMLElement | null)?.closest('button, [role="slider"]')) return;
+          this._pressed = true;
+        }}
+        @pointerup=${() => (this._pressed = false)}
+        @pointerleave=${() => (this._pressed = false)}
+        @pointercancel=${() => (this._pressed = false)}
+        @click=${() => this._onCardClick()}
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            this._onCardClick();
+          }
+        }}
+      >
+        <!-- Full-bleed Artwork + Tonal Scrim/Vignette -->
+        ${artwork
+          ? html`<img class="bg-artwork" src=${artwork} alt="" loading="lazy" />`
+          : nothing}
+        <div class="bg-scrim" aria-hidden="true"></div>
+
+        <div class="card-content">
+          <!-- Top Row: App Badge + Output Device Chip -->
+          <div class="top-row">
+            ${this._renderAppBadge(entity)}
+            ${this._config.show_device_chip !== false
+              ? html`
+                  <button
+                    type="button"
+                    class="device-chip"
+                    @click=${(e: Event) => this._onDeviceChipClick(e)}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
+                      />
+                    </svg>
+                    <span>${chipLabel}</span>
+                  </button>
+                `
+              : nothing}
+          </div>
+
+          <!-- Middle Row: Bold Typography + Shape-Morphing Play/Pause -->
+          <div class="mid-row">
+            <div class="track-meta">
+              <div class="track-title">${mediaTitle}</div>
+              <div class="track-artist">${mediaArtist}</div>
+            </div>
+
+            <button
+              type="button"
+              class="play-fab ${isPlaying ? 'is-playing' : 'is-paused'}"
+              aria-label=${isPlaying ? 'Pausa' : 'Riproduci'}
+              ?disabled=${isUnavailable}
+              @click=${(e: Event) => {
+                this._pending.start('play', String(entity?.state ?? ''));
+                this._callService('media_play_pause', {}, e);
+              }}
+            >
+              ${this._pending.isPending('play')
+                ? html`<m3e-loading-indicator size="24"></m3e-loading-indicator>`
+                : isPlaying
+                  ? html`
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                        <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                      </svg>
+                    `
+                  : html`
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="currentColor"
+                          d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                        />
+                      </svg>
+                    `}
+            </button>
+          </div>
+
+          <!-- Bottom Row: Prev + M3 Expressive Wavy/Squiggly Progress + Next -->
+          <div class="bottom-row">
+            <button
+              type="button"
+              class="transport-btn is-prev"
+              aria-label="Traccia precedente"
+              ?disabled=${!canPrev}
+              @click=${(e: Event) => this._callService('media_previous_track', {}, e)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
+              </svg>
+            </button>
+
+            <div
+              class="wavy-slider ${isWavy ? 'is-wavy' : 'is-flat'} ${this._scrubbing ? 'is-scrubbing' : ''} ${canSeek ? 'is-seekable' : ''}"
+              role="slider"
+              aria-label="Avanzamento riproduzione"
+              aria-valuemin="0"
+              aria-valuemax=${duration}
+              aria-valuenow=${Math.round(displaySec)}
+              @click=${(e: Event) => e.stopPropagation()}
+              @pointerdown=${this._onSliderPointerDown}
+              @pointermove=${this._onSliderPointerMove}
+              @pointerup=${this._onSliderPointerUp}
+              @pointercancel=${this._onSliderPointerUp}
+            >
+              ${this._scrubbing && duration > 0
+                ? html`
+                    <span class="scrub-badge" style="left: ${pct}%;">
+                      ${formatClock(displaySec)} / ${formatClock(duration)}
+                    </span>
+                  `
+                : nothing}
+
+              <!-- Active Wavy / Flat Segment -->
+              <div class="wavy-active-wrap" style="width: max(0px, calc(${pct}% - 7px));">
+                <div class="wavy-svg-scroller">
+                  <svg class="wavy-svg" aria-hidden="true">
+                    <defs>
+                      <pattern
+                        id="m3e-mp-wave"
+                        width="28"
+                        height="14"
+                        patternUnits="userSpaceOnUse"
+                      >
+                        <path
+                          class="wavy-path"
+                          d="M 0 7 Q 7 2, 14 7 T 28 7"
+                        />
+                      </pattern>
+                    </defs>
+                    <rect width="100%" height="14" fill="url(#m3e-mp-wave)" />
+                  </svg>
+                </div>
+                <div class="flat-active-line"></div>
+              </div>
+
+              <!-- M3 Expressive Vertical Pill Thumb -->
+              <div class="wavy-thumb" style="left: ${pct}%;"></div>
+
+              <!-- Inactive Remaining Track -->
+              <div class="wavy-inactive-line" style="left: calc(${pct}% + 7px);"></div>
+            </div>
+
+            <button
+              type="button"
+              class="transport-btn is-next"
+              aria-label="Traccia successiva"
+              ?disabled=${!canNext}
+              @click=${(e: Event) => this._callService('media_next_track', {}, e)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </ha-card>
+
+      <m3e-media-popup
+        .hass=${this.hass}
+        .entityId=${this._currentEntityId}
+        .playerIds=${[this._config.entity, ...(this._config.entities ?? [])].filter(Boolean)}
+        @m3e-player-selected=${(e: CustomEvent<{ entityId: string }>) => {
+          this._activeEntityId = e.detail.entityId;
+        }}
+      ></m3e-media-popup>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+        --m3e-spring-bouncy: 520ms linear(
+          0, 0.168 7%, 0.618 18%, 0.962 31%, 1.072 43%,
+          1.038 56%, 0.992 71%, 1.005 86%, 1
+        );
+      }
+
+      /* =====================================================================
+         1. FULL-BLEED EXPRESSIVE MEDIA CARD
+         ===================================================================== */
+      .media-player-card {
+        --mp-scrim: #181920;
+        --mp-accent: var(--md-sys-color-primary-container, #e4e0de);
+        --mp-on-accent: var(--md-sys-color-on-primary-container, #1b1b1f);
+        --mp-fg: #ffffff;
+        --mp-fg-muted: rgba(255, 255, 255, 0.84);
+        --mp-track-active: var(--mp-accent, #ffffff);
+        --mp-track-inactive: rgba(255, 255, 255, 0.28);
+
+        position: relative;
+        min-height: 196px;
+        border-radius: 28px;
+        --ha-card-border-radius: 28px;
+        overflow: hidden;
+        cursor: pointer;
+        outline: none;
+        background: var(--mp-scrim);
+        color: var(--mp-fg);
+        transition:
+          background-color 420ms cubic-bezier(0.2, 0, 0, 1),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      /* No-artwork / Standby / Idle: follow M3 theme surface & on-surface tokens
+         so Light Mode and Dark Mode both maintain high WCAG contrast. */
+      .media-player-card.no-artwork {
+        --mp-fg: var(--md-sys-color-on-surface, #1b1b1f);
+        --mp-fg-muted: var(--md-sys-color-on-surface-variant, #444746);
+        --mp-track-active: var(--md-sys-color-primary, #4285f4);
+        --mp-track-inactive: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 18%,
+          transparent
+        );
+        background: var(
+          --ha-card-background,
+          var(--md-sys-color-surface-container-low, #f3f3fa)
+        );
+      }
+
+      .media-player-card.no-artwork.is-unavailable {
+        --mp-fg: color-mix(in srgb, var(--md-sys-color-on-surface, #1b1b1f) 62%, transparent);
+        --mp-fg-muted: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 48%,
+          transparent
+        );
+        --mp-track-active: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 28%,
+          transparent
+        );
+        --mp-track-inactive: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 14%,
+          transparent
+        );
+      }
+
+      .media-player-card:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #bac3ff);
+        outline-offset: 2px;
+      }
+
+      .bg-artwork {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
+        pointer-events: none;
+        animation: m3e-fade-in 380ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      /* Deep tonal vignette + bottom gradient derived from artwork palette */
+      .bg-scrim {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(
+            ellipse 78% 72% at 50% 42%,
+            color-mix(in srgb, var(--mp-scrim) 22%, transparent) 0%,
+            color-mix(in srgb, var(--mp-scrim) 78%, transparent) 100%
+          ),
+          linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--mp-scrim) 46%, transparent) 0%,
+            color-mix(in srgb, var(--mp-scrim) 28%, transparent) 44%,
+            color-mix(in srgb, var(--mp-scrim) 88%, transparent) 100%
+          );
+        transition: background 450ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .media-player-card.no-artwork .bg-scrim {
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--md-sys-color-primary-container, transparent) 26%, transparent) 0%,
+          transparent 100%
+        );
+      }
+
+      .media-player-card.no-artwork.is-unavailable .bg-scrim {
+        display: none;
+      }
+
+      .card-content {
+        position: relative;
+        z-index: 1;
+        min-height: 196px;
+        padding: 16px 20px 18px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      /* =====================================================================
+         2. TOP ROW (App Badge + Output Device Chip)
+         ===================================================================== */
+      .top-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .app-badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        overflow: hidden;
+      }
+
+      .app-badge .brand-icon-img {
+        width: 26px;
+        height: 26px;
+        object-fit: contain;
+        display: block;
+        border-radius: 6px;
+      }
+
+      .app-badge .brand-fallback-svg {
+        width: 17px;
+        height: 17px;
+      }
+
+      .app-badge svg {
+        width: 26px;
+        height: 26px;
+        display: block;
+      }
+
+      .app-badge.is-tonal {
+        background: color-mix(in srgb, var(--mp-accent) 92%, transparent);
+        color: var(--mp-on-accent);
+      }
+
+      .app-badge.is-tonal svg {
+        width: 17px;
+        height: 17px;
+      }
+
+      .device-chip {
+        border: 0;
+        font: inherit;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 68%;
+        padding: 5px 12px;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--mp-scrim) 72%, rgba(0, 0, 0, 0.38));
+        color: rgba(255, 255, 255, 0.94);
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 16px;
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .media-player-card.no-artwork .device-chip {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #1b1b1f) 10%,
+          transparent
+        );
+        color: var(--mp-fg);
+      }
+
+      .device-chip:active {
+        transform: scale(0.95);
+      }
+
+      .device-chip svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+      }
+
+      .device-chip span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* =====================================================================
+         3. MIDDLE ROW (Expressive Typography + Morphing Play/Pause FAB)
+         ===================================================================== */
+      .mid-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-top: 6px;
+      }
+
+      .track-meta {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .track-title {
+        font-size: 21px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+        color: var(--mp-fg);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .track-artist {
+        font-size: 14.5px;
+        font-weight: 400;
+        line-height: 1.28;
+        color: var(--mp-fg-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* M3 Expressive Shape Morphing: Playing = Squircle (18px), Paused = Full Circle (50%) */
+      .play-fab {
+        flex: 0 0 58px;
+        width: 58px;
+        height: 58px;
+        border: 0;
+        border-radius: 50%;
+        background: var(--mp-accent);
+        color: var(--mp-on-accent);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color 360ms cubic-bezier(0.2, 0, 0, 1),
+          color 360ms cubic-bezier(0.2, 0, 0, 1),
+          transform var(--m3e-spring-spatial-fast);
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .play-fab.is-playing {
+        border-radius: 18px;
+      }
+
+      .play-fab:active:not(:disabled) {
+        transform: scale(0.9);
+      }
+
+      .play-fab:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .media-player-card.no-artwork.is-unavailable .play-fab:disabled {
+        opacity: 1;
+        background: color-mix(in srgb, var(--md-sys-color-on-surface, #1b1b1f) 12%, transparent);
+        color: color-mix(in srgb, var(--md-sys-color-on-surface, #1b1b1f) 38%, transparent);
+      }
+
+      .play-fab svg {
+        width: 26px;
+        height: 26px;
+      }
+
+      /* =====================================================================
+         4. BOTTOM ROW (Prev + M3 Expressive Wavy Slider + Next)
+         ===================================================================== */
+      .bottom-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .transport-btn {
+        flex: 0 0 38px;
+        width: 38px;
+        height: 38px;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--mp-fg);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .transport-btn:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--mp-fg) 12%, transparent);
+      }
+
+      .transport-btn.is-prev:active:not(:disabled) {
+        transform: translateX(-3px) scale(0.92);
+      }
+
+      .transport-btn.is-next:active:not(:disabled) {
+        transform: translateX(3px) scale(0.92);
+      }
+
+      .transport-btn:disabled {
+        opacity: 0.35;
+        cursor: not-allowed;
+      }
+
+      .transport-btn svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      /* Squiggly / Wavy Slider */
+      .wavy-slider {
+        position: relative;
+        flex: 1 1 auto;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        touch-action: none;
+        user-select: none;
+      }
+
+      .wavy-slider.is-seekable {
+        cursor: pointer;
+      }
+
+      .wavy-active-wrap {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        transform: translateY(-50%);
+        height: 14px;
+        min-width: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+
+      .wavy-svg-scroller {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        transform: scaleY(0.15);
+        transition:
+          opacity 240ms cubic-bezier(0.2, 0, 0, 1),
+          transform 380ms var(--m3e-spring-spatial-default);
+      }
+
+      .wavy-slider.is-wavy .wavy-svg-scroller {
+        opacity: 1;
+        transform: scaleY(1);
+      }
+
+      .wavy-svg {
+        width: calc(100% + 28px);
+        height: 14px;
+        display: block;
+        will-change: transform;
+        animation: m3e-wave-flow 1.4s linear infinite;
+      }
+
+      .wavy-slider.is-flat .wavy-svg {
+        animation-play-state: paused;
+      }
+
+      .wavy-path {
+        fill: none;
+        stroke: var(--mp-track-active);
+        stroke-width: 3.2;
+        stroke-linecap: round;
+        transition: stroke 360ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      @keyframes m3e-wave-flow {
+        from {
+          transform: translateX(0px);
+        }
+        to {
+          transform: translateX(-28px);
+        }
+      }
+
+      .flat-active-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        border-radius: 9999px;
+        transform: translateY(-50%);
+        background: var(--mp-track-active);
+        opacity: 1;
+        transition:
+          opacity 200ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 360ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .wavy-slider.is-wavy .flat-active-line {
+        opacity: 0;
+      }
+
+      /* Vertical Pill Thumb (M3 Expressive Media Handle) */
+      .wavy-thumb {
+        position: absolute;
+        top: 50%;
+        width: 4px;
+        height: 18px;
+        border-radius: 9999px;
+        transform: translate(-50%, -50%);
+        background: var(--mp-track-active);
+        pointer-events: none;
+        transition:
+          height var(--m3e-spring-spatial-fast),
+          width var(--m3e-spring-spatial-fast),
+          background-color 360ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .wavy-slider.is-scrubbing .wavy-thumb {
+        width: 5px;
+        height: 24px;
+      }
+
+      .wavy-inactive-line {
+        position: absolute;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        border-radius: 9999px;
+        transform: translateY(-50%);
+        background: var(--mp-track-inactive);
+        pointer-events: none;
+      }
+
+      .scrub-badge {
+        position: absolute;
+        bottom: 100%;
+        margin-bottom: 6px;
+        transform: translateX(-50%);
+        padding: 4px 10px;
+        border-radius: 9999px;
+        background: var(--mp-accent, #ffffff);
+        color: var(--mp-on-accent, #1b1b1f);
+        font-size: 11.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        pointer-events: none;
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-media-player-card': M3EMediaPlayerCard;
+  }
+}
+
+
+===== src/cards/m3e-people-card.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3EPeopleCardConfig,
+  M3EPeopleItemConfig,
+} from '../types/home-assistant';
+import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
+import { executeNavigationTarget } from '../utils/navigation';
+import {
+  closeModalDialog,
+  forceCloseDialog,
+  openModalDialog,
+} from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
+import '../components/m3e-loading-indicator';
+import '../editors/m3e-people-card-editor';
+
+interface ResolvedPersonCoords {
+  lat: number;
+  lon: number;
+  mapEntityId: string;
+}
+
+@customElement('m3e-people-card')
+export class M3EPeopleCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EPeopleCardConfig;
+  @state() private _popupOpen = false;
+  @state() private _activeItem: M3EPeopleItemConfig | null = null;
+  @state() private _haMapReady =
+    typeof customElements !== 'undefined' && Boolean(customElements.get('ha-map'));
+  @state() private _haMapChecked = false;
+  @state() private _mapTilesLoaded = false;
+  @state() private _toastMsg: string | null = null;
+
+  @query('.people-container') private _containerEl?: HTMLDivElement;
+  @query('dialog.people-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.people-dialog-surface') private _dialogSurfaceEl?: HTMLDivElement;
+
+  private readonly _pending = new PendingActionController(this);
+  private _toastTimer: number | null = null;
+  private _mapPollTimer: number | null = null;
+  private _mapFallbackTimer: number | null = null;
+  private _isMouseDragging = false;
+  private _dragMoved = false;
+  private _dragStartX = 0;
+  private _dragScrollLeft = 0;
+
+  public setConfig(config: M3EPeopleCardConfig): void {
+    if (!config) {
+      throw new Error('m3e-people-card: configurazione mancante');
+    }
+    this._config = {
+      ...config,
+      layout: config.layout ?? 'scroll',
+      size: config.size ?? 'default',
+      transparent: config.transparent !== false,
+      show_presence_indicator: config.show_presence_indicator !== false,
+      items: Array.isArray(config.items) ? config.items : [],
+    };
+  }
+
+  public getCardSize(): number {
+    if (this._config?.layout === 'list') {
+      const count = this._config.items?.length ?? 1;
+      return Math.max(2, Math.ceil((count * 64 + 16) / 50));
+    }
+    return 2;
+  }
+
+  public getGridOptions() {
+    return {
+      rows: 'auto' as const,
+      min_rows: 2,
+      columns: 12,
+      min_columns: 6,
+    };
+  }
+
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-people-card-editor');
+  }
+
+  public static getStubConfig(hass?: HomeAssistant): M3EPeopleCardConfig {
+    const states = hass?.states ?? {};
+    const peopleIds = Object.keys(states)
+      .filter((id) => id.startsWith('person.'))
+      .slice(0, 6);
+
+    const items: M3EPeopleItemConfig[] =
+      peopleIds.length > 0
+        ? peopleIds.map((entity) => ({ entity, tap_action: 'popup' }))
+        : [{ entity: 'person.home', tap_action: 'popup' }];
+
+    return {
+      type: 'custom:m3e-people-card',
+      layout: 'scroll',
+      size: 'default',
+      transparent: true,
+      show_presence_indicator: true,
+      items,
+    };
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._clearMapTimers();
+    if (this._toastTimer !== null) {
+      window.clearTimeout(this._toastTimer);
+      this._toastTimer = null;
+    }
+    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._activeItem = null;
+      this._mapTilesLoaded = false;
+    });
+  }
+
+  protected shouldUpdate(changedProps: Map<string, unknown>): boolean {
+    if (!this._config) return false;
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_popupOpen') ||
+      changedProps.has('_activeItem') ||
+      changedProps.has('_haMapReady') ||
+      changedProps.has('_haMapChecked') ||
+      changedProps.has('_mapTilesLoaded') ||
+      changedProps.has('_toastMsg') ||
+      changedProps.has(PENDING_PROP)
+    ) {
+      return true;
+    }
+    if (changedProps.has('hass')) {
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+      if (!oldHass || !this.hass) return true;
+      for (const item of this._config.items) {
+        if (!item.entity) continue;
+        if (oldHass.states[item.entity] !== this.hass.states[item.entity]) {
+          return true;
+        }
+        const src = this.hass.states[item.entity]?.attributes.source;
+        if (typeof src === 'string' && oldHass.states[src] !== this.hass.states[src]) {
+          return true;
+        }
+      }
+      return oldHass.themes?.darkMode !== this.hass.themes?.darkMode;
+    }
+    return true;
+  }
+
+  private _formatLocation(entity?: HassEntity): string {
+    if (!entity) return 'Offline';
+    const raw = String(entity.state ?? '').trim();
+    const low = raw.toLowerCase();
+
+    if (!raw || low === 'unavailable' || low === 'unknown') return 'Offline';
+    if (low === 'home') return 'Home';
+    if (low === 'not_home') {
+      const lang = (this.hass?.language ?? 'it').toLowerCase();
+      return lang.startsWith('it') ? 'Fuori casa' : 'Away';
+    }
+    return raw;
+  }
+
+  private _onMouseDown(ev: MouseEvent): void {
+    if (this._config?.layout !== 'scroll' || !this._containerEl || ev.button !== 0) return;
+    this._isMouseDragging = true;
+    this._dragMoved = false;
+    this._dragStartX = ev.pageX - this._containerEl.offsetLeft;
+    this._dragScrollLeft = this._containerEl.scrollLeft;
+  }
+
+  private _onMouseMove(ev: MouseEvent): void {
+    if (!this._isMouseDragging || !this._containerEl) return;
+    const x = ev.pageX - this._containerEl.offsetLeft;
+    const walk = x - this._dragStartX;
+    if (Math.abs(walk) > 6) {
+      this._dragMoved = true;
+      ev.preventDefault();
+      this._containerEl.scrollLeft = this._dragScrollLeft - walk;
+    }
+  }
+
+  private _onMouseUpOrLeave(): void {
+    this._isMouseDragging = false;
+  }
+
+  private get _isIt(): boolean {
+    return (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+  }
+
+  private _resolvePersonCoords(entity?: HassEntity): ResolvedPersonCoords | null {
+    if (!entity) return null;
+    const lat = Number(entity.attributes.latitude);
+    const lon = Number(entity.attributes.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return { lat, lon, mapEntityId: entity.entity_id };
+    }
+    const sourceId = typeof entity.attributes.source === 'string' ? entity.attributes.source : '';
+    if (sourceId && this.hass?.states[sourceId]) {
+      const src = this.hass.states[sourceId];
+      const slat = Number(src.attributes.latitude);
+      const slon = Number(src.attributes.longitude);
+      if (Number.isFinite(slat) && Number.isFinite(slon)) {
+        return { lat: slat, lon: slon, mapEntityId: sourceId };
+      }
+    }
+    // Fallback for Home / named Zone persons whose tracker doesn't publish raw GPS (e.g. Wi-Fi/router)
+    const stateRaw = String(entity.state ?? '').trim();
+    const stateLow = stateRaw.toLowerCase();
+    if (
+      stateRaw &&
+      stateLow !== 'unavailable' &&
+      stateLow !== 'unknown' &&
+      stateLow !== 'not_home' &&
+      stateLow !== 'away' &&
+      this.hass?.states
+    ) {
+      let zoneEnt: HassEntity | undefined;
+      if (stateLow === 'home') {
+        zoneEnt = this.hass.states['zone.home'];
+      } else {
+        const slug = `zone.${stateLow.replace(/\s+/g, '_')}`;
+        zoneEnt = this.hass.states[slug];
+        if (!zoneEnt) {
+          for (const [id, st] of Object.entries(this.hass.states)) {
+            if (!id.startsWith('zone.')) continue;
+            const fn = String(st.attributes.friendly_name ?? '').trim().toLowerCase();
+            if (fn === stateLow) {
+              zoneEnt = st;
+              break;
+            }
+          }
+        }
+      }
+      if (zoneEnt) {
+        const zlat = Number(zoneEnt.attributes.latitude);
+        const zlon = Number(zoneEnt.attributes.longitude);
+        if (Number.isFinite(zlat) && Number.isFinite(zlon)) {
+          return { lat: zlat, lon: zlon, mapEntityId: zoneEnt.entity_id };
+        }
+      }
+    }
+    return null;
+  }
+
+  private _clearMapTimers(): void {
+    if (this._mapPollTimer !== null) {
+      window.clearInterval(this._mapPollTimer);
+      this._mapPollTimer = null;
+    }
+    if (this._mapFallbackTimer !== null) {
+      window.clearTimeout(this._mapFallbackTimer);
+      this._mapFallbackTimer = null;
+    }
+  }
+
+  private _nudgeHaMap(): void {
+    window.dispatchEvent(new Event('resize'));
+    const haMap = this.renderRoot.querySelector('ha-map') as
+      | (HTMLElement & {
+          leafletMap?: { invalidateSize?: (animate?: boolean) => void };
+          fitMap?: (opts?: unknown) => void;
+        })
+      | null;
+    try {
+      haMap?.leafletMap?.invalidateSize?.(false);
+      haMap?.fitMap?.();
+    } catch {
+      // ignore internal Leaflet timing errors
+    }
+  }
+
+  private _watchMapReady(): void {
+    this._clearMapTimers();
+    this._mapTilesLoaded = false;
+
+    const checkLoaded = (): boolean => {
+      const haMap = this.renderRoot.querySelector('ha-map');
+      const root = haMap?.shadowRoot;
+      if (root) {
+        const loadedTile = root.querySelector('.leaflet-tile-loaded');
+        if (loadedTile) {
+          this._mapTilesLoaded = true;
+          this._clearMapTimers();
+          return true;
+        }
+      }
+      return false;
+    };
+
+    window.setTimeout(() => this._nudgeHaMap(), 120);
+    window.setTimeout(() => this._nudgeHaMap(), 360);
+
+    this._mapPollTimer = window.setInterval(() => {
+      checkLoaded();
+    }, 120);
+
+    // Safety fallback so the loading indicator never stays stuck
+    this._mapFallbackTimer = window.setTimeout(() => {
+      this._mapTilesLoaded = true;
+      this._clearMapTimers();
+    }, 1800);
+  }
+
+  private async _ensureHaMapLoaded(): Promise<void> {
+    if (typeof customElements === 'undefined') return;
+    if (customElements.get('ha-map')) {
+      this._haMapReady = true;
+      this._haMapChecked = true;
+      return;
+    }
+    try {
+      const loadHelpers = (
+        window as unknown as {
+          loadCardHelpers?: () => Promise<{
+            createCardElement?: (cfg: Record<string, unknown>) => unknown;
+          }>;
+        }
+      ).loadCardHelpers;
+      if (typeof loadHelpers === 'function') {
+        const helpers = await loadHelpers();
+        if (typeof helpers?.createCardElement === 'function') {
+          helpers.createCardElement({ type: 'map', entities: [] });
+        }
+        await Promise.race([
+          customElements.whenDefined('ha-map'),
+          new Promise((resolve) => window.setTimeout(resolve, 2500)),
+        ]);
+        if (customElements.get('ha-map')) {
+          this._haMapReady = true;
+        }
+      }
+    } catch {
+      // Fallback to OpenStreetMap embed if ha-map is unavailable
+    } finally {
+      this._haMapChecked = true;
+    }
+  }
+
+  private _dispatchMoreInfo(entityId: string): void {
+    this.dispatchEvent(
+      new CustomEvent('hass-more-info', {
+        detail: { entityId },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private async _openMapPopup(item: M3EPeopleItemConfig, originRect?: DOMRect): Promise<void> {
+    this._activeItem = item;
+    this._popupOpen = true;
+    this._mapTilesLoaded = false;
+    this._toastMsg = null;
+    void this._ensureHaMapLoaded();
+    await this.updateComplete;
+    const dialog = this._dialogEl;
+    if (!dialog) {
+      this._popupOpen = false;
+      this._activeItem = null;
+      return;
+    }
+    openModalDialog(dialog, this._dialogSurfaceEl ?? null, {
+      originRect,
+      onRequestClose: () => this._closeMapPopup(),
+      onForceReset: () => {
+        this._clearMapTimers();
+        this._popupOpen = false;
+        this._activeItem = null;
+        this._mapTilesLoaded = false;
+      },
+    });
+    this._watchMapReady();
+  }
+
+  private _closeMapPopup(): void {
+    this._clearMapTimers();
+    closeModalDialog(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
+      this._popupOpen = false;
+      this._activeItem = null;
+      this._mapTilesLoaded = false;
+      this._toastMsg = null;
+    });
+  }
+
+  private _showToast(msg: string): void {
+    this._toastMsg = msg;
+    if (this._toastTimer !== null) window.clearTimeout(this._toastTimer);
+    this._toastTimer = window.setTimeout(() => {
+      this._toastMsg = null;
+      this._toastTimer = null;
+    }, 2600);
+  }
+
+  private _hasPopupAction(item: M3EPeopleItemConfig): boolean {
+    return Boolean(
+      item.popup_action_entity?.trim() ||
+        item.popup_action_service?.trim() ||
+        item.popup_action_navigation?.trim(),
+    );
+  }
+
+  private _resolvePopupActionLabel(item: M3EPeopleItemConfig): string {
+    if (item.popup_action_label?.trim()) return item.popup_action_label.trim();
+    if (item.popup_action_entity?.trim()) {
+      const ent = this.hass?.states[item.popup_action_entity.trim()];
+      if (ent?.attributes.friendly_name) return String(ent.attributes.friendly_name);
+    }
+    return this._isIt ? 'Esegui azione' : 'Run action';
+  }
+
+  private async _executePopupAction(item: M3EPeopleItemConfig): Promise<void> {
+    if (!this.hass) return;
+    const nav = item.popup_action_navigation?.trim();
+    if (nav) {
+      this._closeMapPopup();
+      window.setTimeout(() => {
+        if (this.hass) executeNavigationTarget(this, this.hass, nav);
+      }, 180);
+      return;
+    }
+
+    this._pending.triggerStateless('popup_cta', 1200);
+    try {
+      const svcRaw = item.popup_action_service?.trim();
+      const targetEnt = item.popup_action_entity?.trim();
+
+      if (svcRaw && svcRaw.includes('.')) {
+        const [domain, service] = svcRaw.split('.', 2);
+        const data: Record<string, unknown> = { ...(item.popup_action_data ?? {}) };
+        if (targetEnt && !data.entity_id) data.entity_id = targetEnt;
+        await this.hass.callService(domain, service, data);
+      } else if (targetEnt) {
+        const domain = targetEnt.split('.')[0];
+        if (domain === 'button' || domain === 'input_button') {
+          await this.hass.callService(domain, 'press', { entity_id: targetEnt });
+        } else if (domain === 'script' || domain === 'scene') {
+          await this.hass.callService(domain, 'turn_on', { entity_id: targetEnt });
+        } else if (domain === 'automation') {
+          await this.hass.callService('automation', 'trigger', { entity_id: targetEnt });
+        } else {
+          await this.hass.callService('homeassistant', 'toggle', { entity_id: targetEnt });
+        }
+      }
+      this._showToast(this._isIt ? 'Azione eseguita' : 'Action executed');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this._showToast(`${this._isIt ? 'Errore' : 'Error'}: ${msg}`);
+    } finally {
+      this._pending.clear('popup_cta');
+    }
+  }
+
+  private _onItemTap(item: M3EPeopleItemConfig, ev?: Event): void {
+    if (this._dragMoved) {
+      this._dragMoved = false;
+      return;
+    }
+    if (!this.hass || !item.entity) return;
+
+    const action = item.tap_action ?? 'popup';
+    if (action === 'none') return;
+
+    if (action === 'navigate' && item.navigation_path) {
+      executeNavigationTarget(this, this.hass, item.navigation_path);
+      return;
+    }
+
+    if (action === 'popup') {
+      const entity = this.hass.states[item.entity];
+      const coords = this._resolvePersonCoords(entity);
+      if (coords) {
+        const targetEl = ev?.currentTarget as HTMLElement | null;
+        void this._openMapPopup(item, targetEl?.getBoundingClientRect());
+        return;
+      }
+    }
+
+    this._dispatchMoreInfo(item.entity);
+  }
+
+  private _renderAvatar(item: M3EPeopleItemConfig, entity?: HassEntity, isHome = false) {
+    if (item.icon) {
+      return html`<ha-icon .icon=${item.icon}></ha-icon>`;
+    }
+
+    const picture =
+      item.image?.trim() || (entity?.attributes.entity_picture as string | undefined) || '';
+
+    if (picture) {
+      return html`<img class="avatar-img" src=${picture} alt="" loading="lazy" />`;
+    }
+
+    // Standard Material 3 Person SVG (filled when Home, outlined when away)
+    return isHome
+      ? html`
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.33 0-8 1.67-8 5v1h16v-1c0-3.33-4.67-5-8-5Z"
+            />
+          </svg>
+        `
+      : html`
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 6a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm0 10c2.7 0 5.8 1.29 6 2H6c.23-.72 3.31-2 6-2Zm0-12a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm0 10c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4Z"
+            />
+          </svg>
+        `;
+  }
+
+  protected render() {
+    if (!this._config) return nothing;
+    const items = this._config.items ?? [];
+    const layout = this._config.layout ?? 'scroll';
+    const size = this._config.size ?? 'default';
+    const transparent = this._config.transparent !== false;
+    const showPresence = this._config.show_presence_indicator !== false;
+
+    const content = html`
+      <div
+        class="people-container layout-${layout} size-${size} ${transparent ? 'is-transparent' : 'is-card'}"
+        @mousedown=${this._onMouseDown}
+        @mousemove=${this._onMouseMove}
+        @mouseup=${this._onMouseUpOrLeave}
+        @mouseleave=${this._onMouseUpOrLeave}
+      >
+        ${items.length === 0
+          ? html`<div class="empty-hint">Aggiungi persone dalla configurazione della card</div>`
+          : items.map((item) => {
+              const entity = item.entity ? this.hass?.states[item.entity] : undefined;
+              const isUnavailable =
+                !entity || entity.state === 'unavailable' || entity.state === 'unknown';
+              const isHome = !isUnavailable && String(entity.state ?? '').toLowerCase() === 'home';
+              const name =
+                item.name ||
+                (entity?.attributes.friendly_name as string | undefined) ||
+                item.entity ||
+                'Persona';
+              const location = this._formatLocation(entity);
+              const clickable = (item.tap_action ?? 'popup') !== 'none' && Boolean(item.entity);
+              const hasPicture =
+                !item.icon &&
+                Boolean(
+                  item.image?.trim() ||
+                    (entity?.attributes.entity_picture as string | undefined)?.trim(),
+                );
+              const isLight = this.hass?.themes?.darkMode === false;
+
+              return html`
+                <button
+                  type="button"
+                  class="person-item ${isUnavailable ? 'is-dimmed' : ''} ${clickable ? 'is-clickable' : ''}"
+                  @click=${(ev: Event) => this._onItemTap(item, ev)}
+                >
+                  <span class="avatar-wrap" aria-hidden="true">
+                    <span
+                      class="avatar-circle ${isHome ? 'is-home' : ''} ${hasPicture ? 'has-picture' : ''} ${isLight ? 'is-light' : 'is-dark'}"
+                    >
+                      ${this._renderAvatar(item, entity, isHome)}
+                    </span>
+                    ${showPresence && isHome
+                      ? html`<span class="presence-dot"></span>`
+                      : nothing}
+                  </span>
+
+                  <span class="text-col">
+                    <span class="primary-name">${name}</span>
+                    <span class="secondary-location">${location}</span>
+                  </span>
+                </button>
+              `;
+            })}
+      </div>
+    `;
+
+    const dialog = this._renderMapPopup();
+
+    if (transparent) {
+      return html`${content}${dialog}`;
+    }
+
+    return html`<ha-card>${content}</ha-card>${dialog}`;
+  }
+
+  private _renderMapPopup() {
+    const item = this._activeItem;
+    const entity = item?.entity ? this.hass?.states[item.entity] : undefined;
+    const coords = this._resolvePersonCoords(entity);
+    const isIt = this._isIt;
+    const name = item
+      ? item.name ||
+        (entity?.attributes.friendly_name as string | undefined) ||
+        item.entity ||
+        (isIt ? 'Persona' : 'Person')
+      : '';
+    const location = this._formatLocation(entity);
+    const hasAction = item ? this._hasPopupAction(item) : false;
+    const darkMode = this.hass?.themes?.darkMode ?? false;
+
+    const osmDelta = 0.006;
+    const osmUrl = coords
+      ? `https://www.openstreetmap.org/export/embed.html?bbox=${coords.lon - osmDelta}%2C${coords.lat - osmDelta}%2C${coords.lon + osmDelta}%2C${coords.lat + osmDelta}&layer=mapnik&marker=${coords.lat}%2C${coords.lon}`
+      : '';
+
+    return html`
+      <dialog
+        class="m3e-dialog people-dialog"
+        @click=${(e: MouseEvent) => {
+          if (e.target === this._dialogEl) this._closeMapPopup();
+        }}
+        @cancel=${(e: Event) => {
+          e.preventDefault();
+          this._closeMapPopup();
+        }}
+        @touchmove=${(e: TouchEvent) => guardDialogTouchMove(e, this._dialogEl)}
+      >
+        ${this._popupOpen && item && coords
+          ? html`
+              <div class="m3e-dialog-surface people-dialog-surface">
+                <div class="map-stage">
+                  ${this._haMapReady
+                    ? html`
+                        <ha-map
+                          class="native-ha-map"
+                          .hass=${this.hass}
+                          .entities=${[coords.mapEntityId]}
+                          .zoom=${15}
+                          .autoFit=${true}
+                          .fitZones=${false}
+                          .darkMode=${darkMode}
+                          .interactiveZones=${false}
+                        ></ha-map>
+                      `
+                    : this._haMapChecked
+                      ? html`
+                          <iframe
+                            class="fallback-map-frame"
+                            src=${osmUrl}
+                            title=${name}
+                            loading="lazy"
+                            referrerpolicy="no-referrer"
+                            @load=${() => {
+                              this._mapTilesLoaded = true;
+                              this._clearMapTimers();
+                            }}
+                          ></iframe>
+                        `
+                      : nothing}
+                  ${!this._mapTilesLoaded
+                    ? html`
+                        <div class="map-loading-overlay" aria-hidden="true">
+                          <m3e-loading-indicator size="42" variant="contained"></m3e-loading-indicator>
+                        </div>
+                      `
+                    : nothing}
+                </div>
+
+                <header class="popup-header">
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label=${isIt ? 'Chiudi' : 'Close'}
+                    @click=${() => this._closeMapPopup()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                      />
+                    </svg>
+                  </button>
+
+                  <div class="popup-title-wrap">
+                    <span class="popup-title">${name}</span>
+                    <span class="popup-sub">${location}</span>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    aria-label=${isIt ? 'Dettagli' : 'More info'}
+                    title=${isIt ? 'Dettagli' : 'More info'}
+                    @click=${() => {
+                      const id = item.entity;
+                      this._closeMapPopup();
+                      window.setTimeout(() => this._dispatchMoreInfo(id), 180);
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M11 7h2v2h-2V7Zm0 4h2v6h-2v-6Zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8Z"
+                      />
+                    </svg>
+                  </button>
+                </header>
+
+                ${this._toastMsg || hasAction
+                  ? html`
+                      <footer class="popup-footer">
+                        ${this._toastMsg
+                          ? html`<div class="popup-toast" role="status">${this._toastMsg}</div>`
+                          : nothing}
+                        ${hasAction
+                          ? html`
+                              <div class="popup-cta-row">
+                                <button
+                                  type="button"
+                                  class="m3-filled-btn"
+                                  ?disabled=${this._pending.isBusy('popup_cta')}
+                                  @click=${() => this._executePopupAction(item)}
+                                >
+                                  ${this._pending.isPending('popup_cta')
+                                    ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                                    : item.popup_action_icon?.trim()
+                                      ? html`<ha-icon .icon=${item.popup_action_icon.trim()}></ha-icon>`
+                                      : html`
+                                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                                            <path
+                                              fill="currentColor"
+                                              d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.05.88-3.9 2.29-5.19L5.87 5.39A8.932 8.932 0 0 0 3 12c0 4.97 4.03 9 9 9s9-4.03 9-9c0-2.74-1.23-5.18-3.17-6.83Z"
+                                            />
+                                          </svg>
+                                        `}
+                                  <span>${this._resolvePopupActionLabel(item)}</span>
+                                </button>
+                              </div>
+                            `
+                          : nothing}
+                      </footer>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+      </dialog>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    m3eDialogStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+      }
+
+      ha-card {
+        border-radius: var(--m3e-shape-card, 28px);
+        overflow: hidden;
+      }
+
+      /* =====================================================================
+         LAYOUT MODES: scroll | row | list
+         ===================================================================== */
+      .people-container.is-transparent {
+        padding: 4px 2px;
+      }
+
+      .people-container.is-card {
+        padding: 14px 18px;
+      }
+
+      /* 1. Horizontal Scrollable (At a Glance mirror) */
+      .people-container.layout-scroll {
+        display: flex;
+        align-items: center;
+        gap: 26px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        scroll-snap-type: x proximity;
+        touch-action: pan-x;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .people-container.layout-scroll::-webkit-scrollbar {
+        display: none;
+      }
+
+      .people-container.layout-scroll.size-compact {
+        gap: 18px;
+      }
+
+      .people-container.layout-scroll .person-item {
+        flex: 0 0 auto;
+        scroll-snap-align: start;
+      }
+
+      /* 2. Full-Row Adaptive Grid (no horizontal scroll, occupies full width) */
+      .people-container.layout-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+        gap: 14px 16px;
+        align-items: center;
+      }
+
+      .people-container.layout-row.size-compact {
+        grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+        gap: 10px 12px;
+      }
+
+      .people-container.layout-row .person-item {
+        width: 100%;
+        min-width: 0;
+      }
+
+      /* 3. Vertical Full-Width List */
+      .people-container.layout-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .people-container.layout-list.size-compact {
+        gap: 6px;
+      }
+
+      .people-container.layout-list .person-item {
+        width: 100%;
+        padding: 8px 12px;
+        border-radius: 20px;
+        background: var(--md-sys-color-surface-container-low, transparent);
+      }
+
+      .people-container.layout-list .person-item.is-clickable:hover {
+        background: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.1));
+      }
+
+      /* =====================================================================
+         PERSON ITEM (Image -> Name -> Location)
+         ===================================================================== */
+      .person-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        border: none;
+        background: transparent;
+        padding: 4px 6px 4px 2px;
+        margin: 0;
+        border-radius: 9999px;
+        text-align: left;
+        font-family: inherit;
+        color: inherit;
+        transition:
+          transform 200ms var(--m3e-spring-fast, cubic-bezier(0.2, 0, 0, 1)),
+          background-color 180ms ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .size-compact .person-item {
+        gap: 10px;
+        padding: 2px 4px 2px 2px;
+      }
+
+      .person-item.is-clickable {
+        cursor: pointer;
+      }
+
+      .person-item.is-clickable:active {
+        transform: scale(0.96);
+      }
+
+      .person-item.is-dimmed {
+        opacity: 0.6;
+      }
+
+      .avatar-wrap {
+        position: relative;
+        flex-shrink: 0;
+        display: inline-flex;
+      }
+
+      .avatar-circle {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(
+          --md-sys-color-surface-container-highest,
+          var(--secondary-background-color, rgba(128, 128, 128, 0.16))
+        );
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color, #444746));
+        transition: background-color 180ms ease;
+      }
+
+      .size-compact .avatar-circle {
+        width: 36px;
+        height: 36px;
+      }
+
+      .avatar-circle.is-home {
+        background: var(
+          --md-sys-color-primary-container,
+          var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.2))
+        );
+        color: var(--md-sys-color-on-primary-container, var(--primary-text-color));
+      }
+
+      /* Light mode: ensure transparent light-colored silhouette PNGs keep crisp contrast
+         without affecting opaque user photos (which fully cover the circle background). */
+      .avatar-circle.has-picture.is-light {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface-variant, #444746) 72%,
+          var(--md-sys-color-surface, #ffffff)
+        );
+      }
+
+      .avatar-circle.has-picture.is-light.is-home {
+        background: var(--md-sys-color-primary, #4285f4);
+      }
+
+      .avatar-img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .avatar-circle svg {
+        width: 24px;
+        height: 24px;
+        display: block;
+      }
+
+      .size-compact .avatar-circle svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      .avatar-circle ha-icon {
+        --mdc-icon-size: 23px;
+        line-height: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .size-compact .avatar-circle ha-icon {
+        --mdc-icon-size: 19px;
+      }
+
+      .presence-dot {
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--md-sys-color-primary, #4285f4);
+        border: 2px solid var(--md-sys-color-surface, var(--lovelace-background, #141416));
+        box-sizing: border-box;
+      }
+
+      .size-compact .presence-dot {
+        width: 10px;
+        height: 10px;
+      }
+
+      .text-col {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2px;
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      .size-compact .text-col {
+        gap: 1px;
+      }
+
+      .primary-name {
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 1.2;
+        letter-spacing: -0.005em;
+        color: var(--md-sys-color-on-surface, var(--primary-text-color));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .size-compact .primary-name {
+        font-size: 14px;
+      }
+
+      .secondary-location {
+        font-size: 13.5px;
+        font-weight: 400;
+        line-height: 1.22;
+        letter-spacing: 0.01em;
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .size-compact .secondary-location {
+        font-size: 12px;
+      }
+
+      .empty-hint {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        padding: 10px 6px;
+      }
+
+      /* =====================================================================
+         FULL-BLEED MAP POPUP (Zero bands, identical edge-to-edge M3E geometry)
+         ===================================================================== */
+      .m3e-dialog-surface.people-dialog-surface {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0;
+        padding: 0;
+        overflow: hidden;
+        max-width: 560px;
+        width: 100%;
+        height: min(76dvh, 620px);
+        min-height: 420px;
+        background: var(--md-sys-color-surface-container, #1d2026);
+        touch-action: none;
+      }
+
+      .map-stage {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        z-index: 0;
+      }
+
+      .native-ha-map,
+      .fallback-map-frame {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+
+      .map-loading-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-surface-container, #1d2026) 72%,
+          transparent
+        );
+        pointer-events: none;
+      }
+
+      .popup-header {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 16px 30px;
+        background: linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0.54) 0%,
+          rgba(0, 0, 0, 0.22) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      .icon-btn {
+        pointer-events: auto;
+        width: 42px;
+        height: 42px;
+        border: 0;
+        border-radius: 50%;
+        background: rgba(18, 20, 24, 0.52);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        color: #ffffff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.92);
+      }
+
+      .icon-btn svg {
+        width: 22px;
+        height: 22px;
+      }
+
+      .popup-title-wrap {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .popup-title {
+        font-size: 16px;
+        font-weight: 600;
+        color: #ffffff;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .popup-sub {
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.88);
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      }
+
+      .popup-footer {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 32px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        background: linear-gradient(
+          to top,
+          rgba(0, 0, 0, 0.56) 0%,
+          rgba(0, 0, 0, 0.22) 62%,
+          transparent 100%
+        );
+        pointer-events: none;
+      }
+
+      .popup-toast {
+        align-self: center;
+        padding: 6px 14px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-inverse-surface, #e2e2e9);
+        color: var(--md-sys-color-inverse-on-surface, #1b1b1f);
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      .popup-cta-row {
+        display: flex;
+        justify-content: center;
+        width: 100%;
+      }
+
+      .m3-filled-btn {
+        pointer-events: auto;
+        height: 48px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 24px;
+        background: var(--md-sys-color-primary, #a8c7fa);
+        color: var(--md-sys-color-on-primary, #062e6f);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.1px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          border-radius var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast),
+          opacity 150ms ease;
+      }
+
+      .m3-filled-btn:active:not(:disabled) {
+        border-radius: 12px;
+        transform: scale(0.97);
+      }
+
+      .m3-filled-btn:disabled {
+        opacity: 0.65;
+        cursor: default;
+      }
+
+      .m3-filled-btn svg,
+      .m3-filled-btn ha-icon {
+        width: 20px;
+        height: 20px;
+        --mdc-icon-size: 20px;
+        flex-shrink: 0;
+      }
+
+      @media (max-width: 600px) {
+        .m3e-dialog-surface.people-dialog-surface {
+          padding: 0;
+          max-width: 100%;
+          height: min(78dvh, 640px);
+        }
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-people-card': M3EPeopleCard;
+  }
+}
+
+
+===== src/cards/m3e-popup-card.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import '../editors/m3e-popup-card-editor';
+import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
+import type {
+  HassEntity,
+  HomeAssistant,
+  LovelaceCardConfig,
+  M3EPopupCardConfig,
+} from '../types/home-assistant';
+import { renderM3EntityIcon } from '../utils/icons';
+import { resolveEntityName } from '../utils/entity-display';
+import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import { guardDialogTouchMove } from '../utils/scroll-lock';
+import {
+  normalizePopupTarget,
+  registerPopupTarget,
+  unregisterPopupTarget,
+} from '../utils/navigation';
+import {
+  registerM3EPopupForPicker,
+  unregisterM3EPopupForPicker,
+} from '../utils/navigation-picker-bridge';
+import {
+  findMatchingPopupEditor,
+  readDashboardCardClipboard,
+  writeDashboardCardClipboard,
+} from '../utils/popup-editor-bridge';
+
+interface HACardElement extends HTMLElement {
+  hass?: HomeAssistant;
+  setConfig?: (config: LovelaceCardConfig) => void;
+  getGridOptions?: () => { columns?: number | 'full'; rows?: number | 'auto' };
+}
+
+interface HACardEditModeElement extends HTMLElement {
+  hass?: HomeAssistant;
+  lovelace?: { editMode: boolean; saveConfig: () => Promise<void> };
+  path?: [number, number, number];
+  hiddenOverlay?: boolean;
+}
+
+interface HASortableElement extends HTMLElement {
+  disabled?: boolean;
+  draggableSelector?: string;
+  rollback?: boolean;
+  invertSwap?: boolean;
+  options?: Record<string, unknown>;
+}
+
+interface HACardHelpers {
+  createCardElement: (config: LovelaceCardConfig) => Promise<HACardElement> | HACardElement;
+}
+
+interface EnclosingContainer {
+  kind: 'section' | 'stack';
+  container: HTMLElement;
+  cardWrapper: HTMLElement;
+  outerSection?: HTMLElement;
+}
+
+const ACTIVE_STATES = new Set([
+  'on',
+  'open',
+  'opening',
+  'unlocked',
+  'playing',
+  'heat',
+  'heating',
+  'cool',
+  'cooling',
+  'home',
+  'active',
+  'true',
+]);
+
+let cachedHelpersPromise: Promise<HACardHelpers | undefined> | null = null;
+function getCardHelpersCached(): Promise<HACardHelpers | undefined> {
+  if (!cachedHelpersPromise) {
+    const loader = (window as unknown as { loadCardHelpers?: () => Promise<HACardHelpers> })
+      .loadCardHelpers;
+    cachedHelpersPromise = loader ? loader() : Promise.resolve(undefined);
+  }
+  return cachedHelpersPromise;
+}
+
+function resolveCardGridSpan(
+  cfg: LovelaceCardConfig,
+  cardEl?: HACardElement,
+): { cols: number; rows?: number } {
+  const cfgGrid = (cfg.grid_options ?? {}) as { columns?: number | 'full'; rows?: number | 'auto' };
+  const defGrid = cardEl?.getGridOptions?.();
+  const rawCols = cfgGrid.columns ?? defGrid?.columns ?? 12;
+  const cols =
+    rawCols === 'full'
+      ? 12
+      : typeof rawCols === 'number' && Number.isFinite(rawCols)
+        ? Math.max(1, Math.min(12, Math.round(rawCols)))
+        : 12;
+
+  const rawRows = cfgGrid.rows;
+  const rows =
+    typeof rawRows === 'number' && Number.isFinite(rawRows) && rawRows > 0
+      ? Math.round(rawRows)
+      : undefined;
+
+  return { cols, rows };
+}
+
+@customElement('m3e-popup-card')
+export class M3EPopupCard extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EPopupCardConfig;
+  @state() private _isOpen = false;
+  @state() private _isEditMode = false;
+  @state() private _isDialogPreview = false;
+  @state() private _isSectionGrid = false;
+
+  @query('dialog.m3e-popup-dialog') private _dialogEl?: HTMLDialogElement;
+  @query('.dialog-surface') private _surfaceEl?: HTMLElement;
+  @query('.cards-host') private _cardsHostEl?: HTMLElement;
+  @query('.preview-cards-host') private _previewHostEl?: HTMLElement;
+  @query('.stack-portal') private _stackPortalEl?: HTMLElement;
+
+  private _registeredTarget = '';
+  private _prevHeaderEntity?: HassEntity;
+  private _cardElements: HACardElement[] = [];
+  private _cardWrappers: HTMLElement[] = [];
+  private _editModeElements: HACardEditModeElement[] = [];
+  private _lastCardsRef?: LovelaceCardConfig[];
+  private _lastCardsJson = '';
+  private _lastBuildWasPreview = false;
+  private _prewarmHandle: number | null = null;
+
+  private _adoptedSiblings: Array<{
+    el: HTMLElement;
+    parent: Node;
+    nextSibling: Node | null;
+    prevGridColumn: string;
+  }> = [];
+  private _hiddenSiblings: HTMLElement[] = [];
+  private _collapsedSection?: HTMLElement;
+
+  public static getStubConfig(): M3EPopupCardConfig {
+    return {
+      type: 'custom:m3e-popup-card',
+      hash: '#popup',
+      name: 'Pop-up',
+      show_header_button: true,
+      show_state: true,
+      cards: [],
+    };
+  }
+
+  public static getConfigElement(): HTMLElement {
+    return document.createElement('m3e-popup-card-editor');
+  }
+
+  public setConfig(config: M3EPopupCardConfig): void {
+    if (!config) {
+      throw new Error('m3e-popup-card: invalid configuration');
+    }
+    this._config = {
+      show_header_button: true,
+      show_state: true,
+      ...config,
+      hash: config.hash || '#popup',
+    };
+    this._syncRegistration();
+    this._schedulePrewarm();
+  }
+
+  public getCardSize(): number {
+    return this._isEditMode ? 1 : 0;
+  }
+
+  public getGridOptions() {
+    if (this._isEditMode) {
+      return { columns: 12, min_columns: 6, rows: 1 };
+    }
+    return { columns: 12, rows: 0 };
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this._syncRegistration();
+    this._checkEditMode();
+    window.addEventListener('hashchange', this._onLocationChange);
+    window.addEventListener('popstate', this._onLocationChange);
+    window.addEventListener('location-changed', this._onLocationChange);
+    window.addEventListener('m3e-popup-open', this._onPopupOpenEvent as EventListener);
+    requestAnimationFrame(() => {
+      this._checkEditMode();
+      this._syncContainerLayout();
+      this._checkTriggerMatch();
+      if (this._isDialogPreview) {
+        void this._syncEmbeddedCards();
+      } else {
+        this._schedulePrewarm();
+      }
+    });
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    forceCloseDialog(this._dialogEl, this._surfaceEl, () => {
+      this._isClosing = false;
+      this._isOpen = false;
+    });
+    if (this._prewarmHandle !== null) {
+      if ('cancelIdleCallback' in window) {
+        window.cancelIdleCallback(this._prewarmHandle);
+      } else {
+        clearTimeout(this._prewarmHandle);
+      }
+      this._prewarmHandle = null;
+    }
+    unregisterPopupTarget(this._registeredTarget);
+    unregisterM3EPopupForPicker(this);
+    this._registeredTarget = '';
+    this._restoreAdoptedSiblings();
+    this._restoreContainerStyles();
+    window.removeEventListener('hashchange', this._onLocationChange);
+    window.removeEventListener('popstate', this._onLocationChange);
+    window.removeEventListener('location-changed', this._onLocationChange);
+    window.removeEventListener('m3e-popup-open', this._onPopupOpenEvent as EventListener);
+  }
+
+  /**
+   * Hass Gate:
+   * - While closed on the dashboard, skip ALL Lit re-renders unless the header entity's own
+   *   object reference changed (so navigation picker metadata stays fresh at near-zero cost).
+   * - While open or in preview, propagate `hass` directly to child cards without re-rendering
+   *   the outer popup shell unless the header entity or theme changed.
+   */
+  protected shouldUpdate(changedProps: PropertyValues): boolean {
+    if (
+      changedProps.has('_config') ||
+      changedProps.has('_isOpen') ||
+      changedProps.has('_isEditMode') ||
+      changedProps.has('_isDialogPreview') ||
+      changedProps.has('_isSectionGrid')
+    ) {
+      return true;
+    }
+
+    if (changedProps.has('hass') && this.hass) {
+      if (this._isClosing) return false;
+      if (this._isOpen || this._isDialogPreview) {
+        for (const el of this._cardElements) el.hass = this.hass;
+        for (const em of this._editModeElements) em.hass = this.hass;
+      }
+
+      const nextHeaderEnt = this._config?.entity
+        ? this.hass.states[this._config.entity]
+        : undefined;
+      const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
+
+      if (nextHeaderEnt !== this._prevHeaderEntity) {
+        this._prevHeaderEntity = nextHeaderEnt;
+        this._syncRegistration();
+        return this._isOpen || this._isEditMode;
+      }
+
+      if (oldHass?.themes?.darkMode !== this.hass.themes?.darkMode) {
+        return this._isOpen || this._isEditMode;
+      }
+
+      return false;
+    }
+
+    return false;
+  }
+
+  private _schedulePrewarm(): void {
+    if (this._isEditMode || this._isOpen || (this._config?.cards?.length ?? 0) === 0) return;
+    if (this._prewarmHandle !== null) return;
+    const run = () => {
+      this._prewarmHandle = null;
+      if (!this._isEditMode && !this._isOpen) {
+        void this._ensureCardInstances(this._config?.cards ?? []);
+      }
+    };
+    if ('requestIdleCallback' in window) {
+      this._prewarmHandle = window.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      this._prewarmHandle = setTimeout(run, 250) as unknown as number;
+    }
+  }
+
+  private _syncRegistration(): void {
+    const next = normalizePopupTarget(this._config?.hash);
+    if (next !== this._registeredTarget) {
+      unregisterPopupTarget(this._registeredTarget);
+      this._registeredTarget = registerPopupTarget(next);
+    }
+    const resolvedName = resolveEntityName(this.hass, this._entity, this._config?.name);
+    registerM3EPopupForPicker(this, this._config?.hash, {
+      name: resolvedName || undefined,
+      icon: this._config?.icon,
+    });
+  }
+
+  private _checkEditMode(): void {
+    const urlEdit = window.location.search.includes('edit=1');
+    let domEdit = false;
+    let inPreviewDialog = false;
+    let node: Node | null = this;
+    while (node) {
+      if (node instanceof HTMLElement) {
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'hui-card-preview' || tag === 'hui-dialog-edit-card') {
+          inPreviewDialog = true;
+          domEdit = true;
+        } else if (tag === 'hui-card-edit-mode' || node.classList.contains('edit-mode')) {
+          domEdit = true;
+        }
+      }
+      node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
+    }
+
+    const nextEdit = urlEdit || domEdit;
+    if (nextEdit !== this._isEditMode || inPreviewDialog !== this._isDialogPreview) {
+      this._isEditMode = nextEdit;
+      this._isDialogPreview = inPreviewDialog;
+      if (nextEdit) {
+        if (this._isOpen) this.closePopup(false);
+        this._restoreAdoptedSiblings();
+        this._restoreContainerStyles();
+      } else {
+        this._syncContainerLayout();
+      }
+    }
+  }
+
+  private _findEnclosingContainer(): EnclosingContainer | null {
+    if (this._isDialogPreview) return null;
+    let cardWrapper: HTMLElement | null = this.parentElement;
+    while (cardWrapper && cardWrapper.parentElement) {
+      const container = cardWrapper.parentElement;
+      const rootNode = container.getRootNode();
+      if (rootNode instanceof ShadowRoot && rootNode.host) {
+        const hostTag = rootNode.host.tagName.toLowerCase();
+        if (hostTag === 'hui-grid-section') {
+          if (container.firstElementChild === cardWrapper) {
+            let outerSection: HTMLElement | undefined;
+            const gridHost = rootNode.host as HTMLElement;
+            const gridRoot = gridHost.getRootNode();
+            if (
+              gridRoot instanceof ShadowRoot &&
+              gridRoot.host?.tagName.toLowerCase() === 'hui-section'
+            ) {
+              outerSection = gridRoot.host as HTMLElement;
+            } else {
+              outerSection = gridHost;
+            }
+            return { kind: 'section', container, cardWrapper, outerSection };
+          }
+          return null;
+        }
+        if (hostTag === 'hui-vertical-stack-card') {
+          if (container.firstElementChild === cardWrapper) {
+            return { kind: 'stack', container, cardWrapper };
+          }
+          return null;
+        }
+      }
+      cardWrapper = container;
+    }
+    return null;
+  }
+
+  private _syncContainerLayout(): void {
+    const enc = this._findEnclosingContainer();
+    this._isSectionGrid = enc?.kind === 'section';
+
+    if (this._isEditMode || this._isOpen || !enc) {
+      this._restoreContainerStyles();
+      return;
+    }
+
+    const siblings = Array.from(enc.container.children).filter(
+      (el) => el !== enc.cardWrapper,
+    ) as HTMLElement[];
+    this._hiddenSiblings = siblings;
+    for (const el of siblings) {
+      el.style.display = 'none';
+    }
+
+    if (enc.outerSection) {
+      this._collapsedSection = enc.outerSection;
+      enc.outerSection.style.position = 'fixed';
+      enc.outerSection.style.width = '0';
+      enc.outerSection.style.height = '0';
+      enc.outerSection.style.overflow = 'visible';
+      enc.outerSection.style.margin = '0';
+      enc.outerSection.style.padding = '0';
+      enc.outerSection.style.pointerEvents = 'none';
+    }
+  }
+
+  private _restoreContainerStyles(): void {
+    for (const el of this._hiddenSiblings) {
+      el.style.display = '';
+    }
+    this._hiddenSiblings = [];
+    if (this._collapsedSection) {
+      this._collapsedSection.style.position = '';
+      this._collapsedSection.style.width = '';
+      this._collapsedSection.style.height = '';
+      this._collapsedSection.style.overflow = '';
+      this._collapsedSection.style.margin = '';
+      this._collapsedSection.style.padding = '';
+      this._collapsedSection.style.pointerEvents = '';
+      this._collapsedSection = undefined;
+    }
+  }
+
+  private _adoptContainerSiblings(): void {

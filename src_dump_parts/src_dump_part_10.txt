@@ -1,0 +1,4800 @@
+        width: 24px;
+        height: 24px;
+      }
+
+      .cast-mini-meta {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .cast-mini-top .app-badge {
+        width: 18px;
+        height: 18px;
+      }
+
+      .cast-mini-top .app-badge .brand-icon-img,
+      .cast-mini-top .app-badge svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .cast-mini-title {
+        font-size: 15.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .cast-mini-artist {
+        font-size: 13.5px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .cast-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .cast-row {
+        position: relative;
+        width: 100%;
+        min-height: 66px;
+        padding: 0;
+        border: 0;
+        border-radius: 20px;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-high, #25262e);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        font: inherit;
+        cursor: pointer;
+        text-align: left;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-default),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .cast-row.is-selected {
+        border-radius: 9999px;
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dce2ff);
+      }
+
+      .cast-row:active {
+        transform: scale(0.98);
+      }
+
+      .cast-row-fill {
+        position: absolute;
+        inset-block: 0;
+        left: 0;
+        background: color-mix(in srgb, currentColor 12%, transparent);
+        pointer-events: none;
+      }
+
+      .cast-row-inner {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+      }
+
+      .cast-row-left {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .cast-dev-icon {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+      }
+
+      .cast-row-text {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+        min-width: 0;
+      }
+
+      .cast-row-name {
+        font-size: 15px;
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .cast-row.is-selected .cast-row-name {
+        font-weight: 600;
+      }
+
+      .cast-row-sub {
+        font-size: 13px;
+        opacity: 0.8;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cast-check {
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2px solid var(--md-sys-color-on-surface-variant, #8e9099);
+        display: grid;
+        place-items: center;
+      }
+
+      .cast-check.checked {
+        border-color: transparent;
+        background: var(--md-sys-color-on-primary-container, #1b1b1f);
+        color: var(--md-sys-color-primary-container, #dce2ff);
+      }
+
+      .cast-check svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      .cast-section-label {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .source-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .source-chip {
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 12px;
+        border: 1px solid var(--md-sys-color-outline-variant, #44464f);
+        background: transparent;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .source-chip.is-selected {
+        border-radius: 9999px;
+        border-color: transparent;
+        background: var(--md-sys-color-secondary-container, #364067);
+        color: var(--md-sys-color-on-secondary-container, #dce2ff);
+      }
+
+      .source-chip:active {
+        transform: scale(0.95);
+      }
+
+      .chip-check {
+        width: 16px;
+        height: 16px;
+        flex-shrink: 0;
+      }
+
+      .cast-sheet-footer {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-top: 6px;
+      }
+
+      .stop-cast-btn {
+        border: 0;
+        background: transparent;
+        color: var(--md-sys-color-primary, #8ab4f8);
+        font: inherit;
+        font-size: 14.5px;
+        font-weight: 600;
+        padding: 10px 14px;
+        border-radius: 9999px;
+        cursor: pointer;
+      }
+
+      .stop-cast-btn:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+      }
+
+      .done-cast-btn {
+        border: 0;
+        background: var(--md-sys-color-primary, #4285f4);
+        color: var(--md-sys-color-on-primary, #ffffff);
+        font: inherit;
+        font-size: 14.5px;
+        font-weight: 600;
+        padding: 11px 26px;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .done-cast-btn:active {
+        transform: scale(0.95);
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-media-popup': M3EMediaPopup;
+  }
+}
+
+
+===== src/components/m3e-option-selector.ts =====
+import { LitElement, css, html, nothing, TemplateResult } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import { startSheetDrag } from '../utils/sheet-drag';
+import './m3e-loading-indicator';
+
+export type M3EOptionSelectorVariant = 'standard' | 'climate';
+
+export interface M3EOptionItem {
+  value: string;
+  label: string;
+  /** Optional leading icon template (auto-provided for 'climate' variant) */
+  icon?: TemplateResult | typeof nothing;
+  /** Optional HVAC mode key for 'climate' semantic tinting (defaults to value.toLowerCase()) */
+  hvacMode?: string;
+}
+
+const CHEVRON_DOWN_SVG = html`
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"
+    />
+  </svg>
+`;
+
+const CHECK_SVG = html`
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"
+    />
+  </svg>
+`;
+
+function renderClimateModeIcon(modeRaw: string): TemplateResult {
+  const mode = modeRaw.trim().toLowerCase();
+  if (mode === 'heat') {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M7 19c1.4-2 1.4-4 0-6s-1.4-4 0-6M12 19c1.4-2 1.4-4 0-6s-1.4-4 0-6M17 19c1.4-2 1.4-4 0-6s-1.4-4 0-6"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          fill="none"
+        />
+      </svg>
+    `;
+  }
+  if (mode === 'cool') {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M11 2h2v4.17l2.59-2.58L17 5l-4 4v2h2l4-4 1.41 1.41L17.83 11H22v2h-4.17l2.58 2.59L19 17l-4-4h-2v2l4 4-1.41 1.41L13 17.83V22h-2v-4.17l-2.59 2.58L7 19l4-4v-2H9l-4 4-1.41-1.41L6.17 13H2v-2h4.17L3.59 8.41 5 7l4 4h2V9L7 5l1.41-1.41L11 6.17V2Z"
+        />
+      </svg>
+    `;
+  }
+  if (mode === 'off') {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.21 1.03-4.18 2.63-5.46L6.21 5.12A8.95 8.95 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+        />
+      </svg>
+    `;
+  }
+  if (mode === 'fan_only' || mode === 'fan') {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 11a1 1 0 1 0 1 1 1 1 0 0 0-1-1Zm.5-9C17 2 17.1 5.57 14.73 6.75a3.36 3.36 0 0 0-1.62 2.47 3.17 3.17 0 0 1 1.23.91C18 8.13 22 8.92 22 12.5c0 4.5-3.58 4.6-4.75 2.23a3.44 3.44 0 0 0-2.5-1.62 3.24 3.24 0 0 1-.91 1.23c2 3.69 1.2 7.66-2.38 7.66C7 22 6.89 18.42 9.26 17.24a3.46 3.46 0 0 0 1.62-2.45 3.17 3.17 0 0 1-1.25-.92C5.94 15.85 2 15.07 2 11.5 2 7 5.54 6.89 6.72 9.26a3.39 3.39 0 0 0 2.48 1.61 3.24 3.24 0 0 1 .92-1.22C8.16 5.95 8.92 2 12.5 2Z"
+        />
+      </svg>
+    `;
+  }
+  if (mode === 'dry') {
+    return html`
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12 2.69 6.34 8.35a8 8 0 1 0 11.32 0L12 2.69Zm0 16.81a6 6 0 0 1-4.24-10.24L12 5.02l4.24 4.24A6 6 0 0 1 12 19.5Zm-3-5.2c.8-.55 1.7-.55 2.5 0 .6.42 1.2.42 1.8 0 .55-.38 1.15-.48 1.7-.28v1.45c-.45-.1-.9.02-1.35.33-.85.58-1.85.58-2.7 0-.55-.38-1.15-.38-1.7 0l-.25.17V14.3Z"
+        />
+      </svg>
+    `;
+  }
+  // Auto / heat_cool: circled A
+  return html`
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9" />
+      <path
+        fill="currentColor"
+        d="M11.15 7.5h1.7l3.05 8.5h-1.75l-.62-1.9h-3.06L9.85 16H8.1l3.05-8.5Zm-.18 5.15h2.06L12 9.45l-1.03 3.2Z"
+      />
+    </svg>
+  `;
+}
+
+function resolveClimateToneClass(modeRaw: string): string {
+  const mode = modeRaw.trim().toLowerCase();
+  if (mode === 'heat') return 'tone-heat';
+  if (mode === 'cool') return 'tone-cool';
+  if (mode === 'auto' || mode === 'heat_cool') return 'tone-auto';
+  if (mode === 'dry') return 'tone-dry';
+  if (mode === 'fan_only' || mode === 'fan') return 'tone-fan';
+  return 'tone-off';
+}
+
+/**
+ * Unified Material 3 Expressive Option Selector (Lists, Popups & Bottom Sheets).
+ *
+ * - Variant A (`standard`): 66px rows, 16px inactive -> exact half-height (33px) active pill,
+ *   left-aligned label (+ optional icon), right-aligned Material 3 Radio Button.
+ * - Variant B (`climate`, exclusively for `hvac_modes`): 66px rows, 16px inactive -> 33px active
+ *   pill, leading HVAC mode icon, semantic HA climate container tinting, trailing checkmark on active.
+ * - Mandatory morph transition: `320ms cubic-bezier(0.2, 0, 0, 1)`.
+ */
+@customElement('m3e-option-selector')
+export class M3EOptionSelector extends LitElement {
+  @property({ attribute: false }) public options: M3EOptionItem[] = [];
+  @property({ type: String }) public selectedValue = '';
+  /** Option value currently awaiting Home Assistant confirmation (renders M3E loading indicator) */
+  @property({ type: String }) public pendingValue = '';
+  @property({ type: String }) public variant: M3EOptionSelectorVariant = 'standard';
+  @property({ type: String }) public sheetTitle = '';
+  @property({ type: Boolean }) public showHandle = true;
+  @property({ type: Boolean }) public caseInsensitive = true;
+  @property({ type: String }) public ariaLabel = 'Select option';
+
+  private _isSelected(val: string): boolean {
+    if (this.caseInsensitive) {
+      return val.trim().toLowerCase() === this.selectedValue.trim().toLowerCase();
+    }
+    return val === this.selectedValue;
+  }
+
+  private _onSelect(value: string): void {
+    navigator.vibrate?.(8);
+    this.dispatchEvent(
+      new CustomEvent<{ value: string }>('m3e-select', {
+        detail: { value },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onClose(): void {
+    navigator.vibrate?.(6);
+    this.dispatchEvent(
+      new CustomEvent('m3e-close', {
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onHandlePointerDown(e: PointerEvent): void {
+    const sheetEl =
+      (this.closest(
+        '.mode-sheet, .scenes-sheet, .sub-sheet, .cast-sheet, .m3e-dialog-surface, .dialog-surface',
+      ) as HTMLElement | null) ?? this.parentElement;
+    startSheetDrag(e, sheetEl, () => this._onClose());
+  }
+
+  protected render() {
+    const isClimate = this.variant === 'climate';
+
+    return html`
+      ${this.sheetTitle
+        ? html`
+            ${this.showHandle
+              ? html`
+                  <div
+                    class="sheet-handle-zone"
+                    role="button"
+                    tabindex="0"
+                    aria-label="Close"
+                    @pointerdown=${(e: PointerEvent) => this._onHandlePointerDown(e)}
+                    @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        this._onClose();
+                      }
+                    }}
+                  >
+                    <div class="sheet-handle" aria-hidden="true"></div>
+                  </div>
+                `
+              : nothing}
+            <div class="sheet-header">
+              <button
+                type="button"
+                class="sheet-close-btn"
+                aria-label="Close"
+                @click=${() => this._onClose()}
+              >
+                ${CHEVRON_DOWN_SVG}
+              </button>
+              <span class="sheet-title">${this.sheetTitle}</span>
+            </div>
+          `
+        : nothing}
+
+      <div class="opt-list" role="radiogroup" aria-label=${this.sheetTitle || this.ariaLabel}>
+        ${this.options.map((item) => {
+          const selected = this._isSelected(item.value);
+          const isPending =
+            Boolean(this.pendingValue) &&
+            (this.caseInsensitive
+              ? item.value.trim().toLowerCase() === this.pendingValue.trim().toLowerCase()
+              : item.value === this.pendingValue);
+          const hvacKey = item.hvacMode ?? item.value;
+          const toneCls = isClimate && selected ? resolveClimateToneClass(hvacKey) : '';
+          const leadingIcon = isClimate ? renderClimateModeIcon(hvacKey) : item.icon ?? nothing;
+
+          return html`
+            <button
+              type="button"
+              class="opt-row ${isClimate ? 'is-climate' : 'is-standard'} ${selected ? 'is-selected' : ''} ${isPending ? 'is-pending' : ''} ${toneCls}"
+              role="radio"
+              aria-checked=${String(selected)}
+              @click=${() => this._onSelect(item.value)}
+            >
+              <span class="opt-leading">
+                ${leadingIcon !== nothing
+                  ? html`<span class="opt-icon" aria-hidden="true">${leadingIcon}</span>`
+                  : nothing}
+                <span class="opt-label">${item.label}</span>
+              </span>
+
+              ${isPending
+                ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                : isClimate
+                  ? html`
+                      <span class="opt-check ${selected ? 'is-visible' : ''}" aria-hidden="true">
+                        ${CHECK_SVG}
+                      </span>
+                    `
+                  : html`
+                      <span class="opt-radio ${selected ? 'is-checked' : ''}" aria-hidden="true">
+                        <span class="opt-radio-dot"></span>
+                      </span>
+                    `}
+            </button>
+          `;
+        })}
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      min-width: 0;
+      min-height: 0;
+      max-height: 100%;
+      overflow: hidden;
+      touch-action: pan-y;
+      box-sizing: border-box;
+      --m3e-opt-height: 66px;
+      --m3e-opt-morph: 320ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    /* Sheet Handle & Header */
+    .sheet-handle-zone {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 4px 0 12px;
+      cursor: grab;
+      touch-action: none;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .sheet-handle-zone:active {
+      cursor: grabbing;
+    }
+
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 9999px;
+      background: color-mix(in srgb, var(--md-sys-color-on-surface-variant, #c4c6d0) 42%, transparent);
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      min-height: 40px;
+      flex-shrink: 0;
+    }
+
+    .sheet-close-btn {
+      flex: 0 0 40px;
+      width: 40px;
+      height: 40px;
+      border: 0;
+      padding: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition:
+        background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+        transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .sheet-close-btn:hover {
+      background: color-mix(in srgb, currentColor 8%, transparent);
+    }
+
+    .sheet-close-btn:active {
+      transform: scale(0.92);
+    }
+
+    .sheet-close-btn svg {
+      width: 24px;
+      height: 24px;
+    }
+
+    .sheet-title {
+      font-size: 20px;
+      line-height: 26px;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Vertical Option Stack */
+    .opt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      width: 100%;
+      min-height: 0;
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding-bottom: 4px;
+    }
+
+    .opt-row {
+      flex: 0 0 auto;
+      width: 100%;
+      min-height: var(--m3e-opt-height);
+      padding: 12px 22px;
+      border: 0;
+      border-radius: 16px;
+      background: var(--md-sys-color-surface-container-high, #282930);
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+      font: inherit;
+      font-size: 15.5px;
+      font-weight: 500;
+      line-height: 21px;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      touch-action: pan-y;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      transition:
+        border-radius var(--m3e-opt-morph),
+        background-color var(--m3e-opt-morph),
+        color var(--m3e-opt-morph),
+        transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .opt-row::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: currentColor;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 150ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .opt-row:hover::before {
+      opacity: 0.06;
+    }
+
+    .opt-row:active {
+      transform: scale(0.985);
+    }
+
+    .opt-row:active::before {
+      opacity: 0.1;
+    }
+
+    .opt-row:focus-visible {
+      outline: 2px solid var(--md-sys-color-primary, #b1c5ff);
+      outline-offset: 2px;
+    }
+
+    /* Active Pill Morph: exact half of row height for smooth 320ms interpolation */
+    .opt-row.is-selected {
+      border-radius: calc(var(--m3e-opt-height) / 2);
+      font-weight: 600;
+    }
+
+    /* Variant A (Standard): Dynamic Home Assistant tonal container */
+    .opt-row.is-standard.is-selected {
+      background: var(
+        --md-sys-color-secondary-container,
+        var(--md-sys-color-primary-container, #384359)
+      );
+      color: var(
+        --md-sys-color-on-secondary-container,
+        var(--md-sys-color-on-primary-container, #dce2f9)
+      );
+    }
+
+    /* Variant B (Climate hvac_modes): Semantic HA HVAC colors with adaptive contrast */
+    .opt-row.is-climate.is-selected.tone-heat {
+      background: color-mix(
+        in srgb,
+        var(--state-climate-heat-color, #ff8100) 28%,
+        var(--md-sys-color-surface-container-high, #282930)
+      );
+      color: color-mix(
+        in srgb,
+        var(--state-climate-heat-color, #ff8100) 18%,
+        var(--md-sys-color-on-surface, #e3e2e6)
+      );
+    }
+
+    .opt-row.is-climate.is-selected.tone-cool {
+      background: color-mix(
+        in srgb,
+        var(--state-climate-cool-color, #2b9af9) 28%,
+        var(--md-sys-color-surface-container-high, #282930)
+      );
+      color: color-mix(
+        in srgb,
+        var(--state-climate-cool-color, #2b9af9) 18%,
+        var(--md-sys-color-on-surface, #e3e2e6)
+      );
+    }
+
+    .opt-row.is-climate.is-selected.tone-auto {
+      background: var(--md-sys-color-primary-container, #2e4379);
+      color: var(--md-sys-color-on-primary-container, #dae2ff);
+    }
+
+    .opt-row.is-climate.is-selected.tone-dry {
+      background: color-mix(
+        in srgb,
+        var(--state-climate-dry-color, #efbd07) 26%,
+        var(--md-sys-color-surface-container-high, #282930)
+      );
+      color: color-mix(
+        in srgb,
+        var(--state-climate-dry-color, #efbd07) 16%,
+        var(--md-sys-color-on-surface, #e3e2e6)
+      );
+    }
+
+    .opt-row.is-climate.is-selected.tone-fan {
+      background: var(--md-sys-color-secondary-container, #384359);
+      color: var(--md-sys-color-on-secondary-container, #dce2f9);
+    }
+
+    .opt-row.is-climate.is-selected.tone-off {
+      background: var(--md-sys-color-surface-container-highest, #353740);
+      color: var(--md-sys-color-on-surface, #e3e2e6);
+    }
+
+    .opt-leading {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .opt-icon {
+      flex: 0 0 24px;
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      color: currentColor;
+      --mdc-icon-size: 22px;
+    }
+
+    .opt-icon svg,
+    .opt-icon ha-icon,
+    .opt-icon ha-state-icon {
+      width: 22px;
+      height: 22px;
+    }
+
+    .opt-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      word-break: break-word;
+    }
+
+    /* Variant A Trailing Radio Button */
+    .opt-radio {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid var(--md-sys-color-on-surface-variant, #c4c6d0);
+      display: grid;
+      place-items: center;
+      transition: border-color var(--m3e-opt-morph);
+    }
+
+    .opt-radio.is-checked {
+      border-color: currentColor;
+    }
+
+    .opt-radio-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      transform: scale(0);
+      opacity: 0;
+      transition:
+        transform var(--m3e-opt-morph),
+        opacity var(--m3e-opt-morph);
+    }
+
+    .opt-radio.is-checked .opt-radio-dot {
+      transform: scale(1);
+      opacity: 1;
+    }
+
+    /* Variant B Trailing Checkmark (visible only when active) */
+    .opt-check {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      color: currentColor;
+      opacity: 0;
+      transform: scale(0.6);
+      transition:
+        opacity var(--m3e-opt-morph),
+        transform var(--m3e-opt-morph);
+    }
+
+    .opt-check.is-visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .opt-check svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    @media (max-width: 600px) {
+      :host {
+        --m3e-opt-height: 64px;
+      }
+
+      .opt-row {
+        padding: 10px 20px;
+      }
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-option-selector': M3EOptionSelector;
+  }
+}
+
+
+===== src/components/m3e-timeline-track.ts =====
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { HassEntity, HomeAssistant } from '../types/home-assistant';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import './m3e-loading-indicator';
+
+export type TimelineOrientation = 'horizontal' | 'vertical';
+export type TimelineSegmentKind = 'active' | 'inactive' | 'unavailable' | 'other';
+
+export interface TimelineSegment {
+  start: number;
+  end: number;
+  state: string;
+  kind: TimelineSegmentKind;
+  variantIndex: number;
+}
+
+export interface TimelineSummaryDetail {
+  activeMs: number;
+  totalMs: number;
+  segmentCount: number;
+}
+
+export interface TimelineScrubDetail {
+  stateLabel: string;
+  timeRange: string;
+  duration: string;
+  kind: TimelineSegmentKind;
+  variantIndex: number;
+}
+
+const DEFAULT_ACTIVE_STATES = new Set([
+  'on',
+  'open',
+  'opening',
+  'detected',
+  'home',
+  'playing',
+  'heat',
+  'heating',
+  'cool',
+  'cooling',
+  'auto',
+  'heat_cool',
+  'dry',
+  'fan_only',
+  'unlocked',
+  'occupied',
+  'wet',
+  'problem',
+  'running',
+  'true',
+  'active',
+  'charging',
+  'armed_home',
+  'armed_away',
+  'armed_night',
+  'triggered',
+]);
+
+const DEFAULT_INACTIVE_STATES = new Set([
+  'off',
+  'closed',
+  'closing',
+  'clear',
+  'not_home',
+  'away',
+  'idle',
+  'standby',
+  'paused',
+  'locked',
+  'false',
+  'ok',
+  'discharging',
+  'disarmed',
+]);
+
+const UNAVAILABLE_STATES = new Set(['unavailable', 'unknown', '']);
+
+interface RawHistoryEntry {
+  s?: string;
+  state?: string;
+  lu?: number;
+  last_updated?: string;
+  lc?: number;
+  last_changed?: string;
+}
+
+function parseEntryTime(entry: RawHistoryEntry): number {
+  if (typeof entry.lu === 'number' && Number.isFinite(entry.lu)) {
+    return entry.lu > 1e12 ? entry.lu : entry.lu * 1000;
+  }
+  if (typeof entry.lc === 'number' && Number.isFinite(entry.lc)) {
+    return entry.lc > 1e12 ? entry.lc : entry.lc * 1000;
+  }
+  const iso = entry.last_updated || entry.last_changed;
+  if (iso) {
+    const t = Date.parse(iso);
+    if (Number.isFinite(t)) return t;
+  }
+  return NaN;
+}
+
+function parseEntryState(entry: RawHistoryEntry): string {
+  const raw = entry.s ?? entry.state ?? '';
+  return String(raw).trim();
+}
+
+function formatClock(ms: number): string {
+  const d = new Date(ms);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function formatShortDate(ms: number, isIt: boolean): string {
+  return new Intl.DateTimeFormat(isIt ? 'it-IT' : 'en-US', {
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(ms));
+}
+
+function formatWindowSpan(hours: number, isIt: boolean): string {
+  if (hours >= 24 && hours % 24 === 0) {
+    const days = hours / 24;
+    if (days === 1) return '24h';
+    return `${days}${isIt ? 'g' : 'd'} (${hours}h)`;
+  }
+  return `${hours}h`;
+}
+
+export function formatDurationShort(ms: number, isIt: boolean): string {
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const totalMin = Math.floor(totalSec / 60);
+  if (totalMin < 60) return `${totalMin}m`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hours < 24) {
+    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  const remH = hours % 24;
+  return remH > 0 ? `${days}${isIt ? 'g' : 'd'} ${remH}h` : `${days}${isIt ? 'g' : 'd'}`;
+}
+
+@customElement('m3e-timeline-track')
+export class M3ETimelineTrack extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ type: String }) public entityId = '';
+  @property({ type: Number }) public hoursToShow = 24;
+  @property({ type: String }) public orientation: TimelineOrientation = 'horizontal';
+  @property({ type: Number }) public trackHeight = 14;
+  @property({ type: Number }) public gap = 3.5;
+  @property({ type: Boolean }) public showTimeAxis = true;
+  @property({ type: Boolean }) public compact = false;
+  @property({ type: Boolean }) public navigable = false;
+  @property({ attribute: false }) public activeStates?: string[];
+
+  @state() private _segments: TimelineSegment[] = [];
+  @state() private _loading = false;
+  @state() private _windowStart = Date.now() - 24 * 3600 * 1000;
+  @state() private _windowEnd = Date.now();
+  @state() private _activeIndex: number | null = null;
+  @state() private _offset = 0;
+  @state() private _activeMs = 0;
+
+  private _fetchToken = 0;
+  private _refreshTimer: number | null = null;
+  private _lastFetchedKey = '';
+  private _dragging = false;
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this._startRefreshTimer();
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._refreshTimer !== null) {
+      window.clearInterval(this._refreshTimer);
+      this._refreshTimer = null;
+    }
+  }
+
+  private _startRefreshTimer(): void {
+    if (this._refreshTimer !== null) window.clearInterval(this._refreshTimer);
+    this._refreshTimer = window.setInterval(() => {
+      if (this.hass && this.entityId && this._offset === 0) {
+        void this._fetchHistory(true);
+      }
+    }, 60_000);
+  }
+
+  protected updated(changedProps: PropertyValues): void {
+    if (
+      (changedProps.has('entityId') || changedProps.has('hoursToShow')) &&
+      this._offset !== 0
+    ) {
+      this._offset = 0;
+    }
+    const key = `${this.entityId}|${this.hoursToShow}|${this._offset}|${(this.activeStates ?? []).join(',')}`;
+    if (
+      this.hass &&
+      this.entityId &&
+      (key !== this._lastFetchedKey ||
+        (changedProps.has('hass') && this._segments.length === 0 && !this._loading))
+    ) {
+      this._lastFetchedKey = key;
+      void this._fetchHistory(false);
+    } else if (
+      this._offset === 0 &&
+      changedProps.has('hass') &&
+      this.hass &&
+      this.entityId &&
+      this._segments.length > 0
+    ) {
+      // Live-update the tail segment if the entity's current state changed
+      const curState = String(this.hass.states[this.entityId]?.state ?? '').trim();
+      const last = this._segments[this._segments.length - 1];
+      if (last && last.state !== curState) {
+        void this._fetchHistory(true);
+      }
+    }
+  }
+
+  private get _isIt(): boolean {
+    return (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+  }
+
+  private _classifyState(
+    rawState: string,
+    otherMap: Map<string, number>,
+  ): { kind: TimelineSegmentKind; variantIndex: number } {
+    const low = rawState.toLowerCase();
+    if (UNAVAILABLE_STATES.has(low)) {
+      return { kind: 'unavailable', variantIndex: 0 };
+    }
+    if (this.activeStates && this.activeStates.length > 0) {
+      const match = this.activeStates.some((s) => s.trim().toLowerCase() === low);
+      return { kind: match ? 'active' : 'inactive', variantIndex: 0 };
+    }
+    if (DEFAULT_ACTIVE_STATES.has(low)) {
+      return { kind: 'active', variantIndex: 0 };
+    }
+    if (DEFAULT_INACTIVE_STATES.has(low)) {
+      return { kind: 'inactive', variantIndex: 0 };
+    }
+    let idx = otherMap.get(low);
+    if (idx === undefined) {
+      idx = otherMap.size % 4;
+      otherMap.set(low, idx);
+    }
+    return { kind: 'other', variantIndex: idx };
+  }
+
+  private async _fetchHistory(silent: boolean): Promise<void> {
+    if (!this.hass || !this.entityId) return;
+    const token = ++this._fetchToken;
+    const hours = Math.max(0.5, Math.min(168, Number(this.hoursToShow) || 24));
+    const winMs = hours * 3600 * 1000;
+    const endMs = Date.now() + this._offset * winMs;
+    const startMs = endMs - winMs;
+
+    if (!silent) {
+      this._loading = true;
+    }
+
+    let rawEntries: RawHistoryEntry[] = [];
+    try {
+      const wsResult = await this.hass.callWS?.<Record<string, RawHistoryEntry[]>>({
+        type: 'history/history_during_period',
+        start_time: new Date(startMs).toISOString(),
+        end_time: new Date(endMs).toISOString(),
+        entity_ids: [this.entityId],
+        minimal_response: true,
+        significant_changes_only: false,
+        no_attributes: true,
+      });
+      if (wsResult && Array.isArray(wsResult[this.entityId])) {
+        rawEntries = wsResult[this.entityId];
+      }
+    } catch {
+      try {
+        const restUrl =
+          `history/period/${encodeURIComponent(new Date(startMs).toISOString())}` +
+          `?filter_entity_id=${encodeURIComponent(this.entityId)}` +
+          `&end_time=${encodeURIComponent(new Date(endMs).toISOString())}` +
+          `&minimal_response&no_attributes`;
+        const restRes = await this.hass.callApi?.<RawHistoryEntry[][]>('GET', restUrl);
+        if (Array.isArray(restRes) && Array.isArray(restRes[0])) {
+          rawEntries = restRes[0];
+        }
+      } catch {
+        // Fall through to current entity state fallback
+      }
+    }
+
+    if (token !== this._fetchToken) return;
+
+    const segments = this._buildSegments(rawEntries, startMs, endMs);
+    const activeMs = segments.reduce(
+      (acc, seg) => (seg.kind === 'active' ? acc + (seg.end - seg.start) : acc),
+      0,
+    );
+    this._windowStart = startMs;
+    this._windowEnd = endMs;
+    this._segments = segments;
+    this._activeMs = activeMs;
+    this._loading = false;
+
+    this.dispatchEvent(
+      new CustomEvent<TimelineSummaryDetail>('m3e-timeline-summary', {
+        detail: { activeMs, totalMs: endMs - startMs, segmentCount: segments.length },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _buildSegments(
+    rawEntries: RawHistoryEntry[],
+    startMs: number,
+    endMs: number,
+  ): TimelineSegment[] {
+    const otherMap = new Map<string, number>();
+    const points: Array<{ t: number; state: string }> = [];
+
+    for (const entry of rawEntries) {
+      const t = parseEntryTime(entry);
+      if (!Number.isFinite(t)) continue;
+      points.push({ t, state: parseEntryState(entry) });
+    }
+    points.sort((a, b) => a.t - b.t);
+
+    if (points.length === 0) {
+      const curState = String(this.hass?.states[this.entityId]?.state ?? 'unknown').trim();
+      const { kind, variantIndex } = this._classifyState(curState, otherMap);
+      return [{ start: startMs, end: endMs, state: curState, kind, variantIndex }];
+    }
+
+    const rawSegs: TimelineSegment[] = [];
+    for (let i = 0; i < points.length; i++) {
+      const segStart = Math.max(startMs, i === 0 ? startMs : points[i].t);
+      const segEnd = Math.min(endMs, i + 1 < points.length ? points[i + 1].t : endMs);
+      if (segEnd <= segStart) continue;
+      const st = points[i].state;
+      const { kind, variantIndex } = this._classifyState(st, otherMap);
+      const prev = rawSegs[rawSegs.length - 1];
+      if (prev && prev.state === st) {
+        prev.end = segEnd;
+      } else {
+        rawSegs.push({ start: segStart, end: segEnd, state: st, kind, variantIndex });
+      }
+    }
+
+    if (rawSegs.length === 0) {
+      const st = points[points.length - 1].state;
+      const { kind, variantIndex } = this._classifyState(st, otherMap);
+      return [{ start: startMs, end: endMs, state: st, kind, variantIndex }];
+    }
+
+    // If an ultra-noisy sensor has > 48 transitions, gently absorb sub-0.25% micro-flickers
+    // while keeping genuine active pulses visible
+    if (rawSegs.length > 48) {
+      const totalSpan = endMs - startMs;
+      const minKeep = totalSpan * 0.0025;
+      const compacted: TimelineSegment[] = [];
+      for (const seg of rawSegs) {
+        const dur = seg.end - seg.start;
+        const prev = compacted[compacted.length - 1];
+        if (prev && dur < minKeep && seg.kind !== 'active') {
+          prev.end = seg.end;
+        } else if (prev && prev.state === seg.state) {
+          prev.end = seg.end;
+        } else {
+          compacted.push({ ...seg });
+        }
+      }
+      return compacted;
+    }
+
+    return rawSegs;
+  }
+
+  private _formatStateLabel(stateStr: string): string {
+    const low = stateStr.toLowerCase();
+    const isIt = this._isIt;
+    if (UNAVAILABLE_STATES.has(low)) return isIt ? 'Non disponibile' : 'Unavailable';
+    if (this.hass && typeof this.hass.formatEntityState === 'function' && this.entityId) {
+      const baseEnt = this.hass.states[this.entityId];
+      if (baseEnt) {
+        const synthetic: HassEntity = { ...baseEnt, state: stateStr };
+        const formatted = this.hass.formatEntityState(synthetic);
+        if (formatted) return formatted;
+      }
+    }
+    if (low === 'on') return 'On';
+    if (low === 'off') return 'Off';
+    if (low === 'home') return isIt ? 'In casa' : 'Home';
+    if (low === 'not_home') return isIt ? 'Fuori casa' : 'Away';
+    return stateStr.charAt(0).toUpperCase() + stateStr.slice(1);
+  }
+
+  private _resolveSegmentAtPointer(e: PointerEvent, trackEl: HTMLElement): number | null {
+    if (this._segments.length === 0) return null;
+    const pills = Array.from(trackEl.querySelectorAll<HTMLElement>('.timeline-seg'));
+    const vertical = this.orientation === 'vertical';
+    const coord = vertical ? e.clientY : e.clientX;
+    let nearestIdx = 0;
+    let nearestDist = Infinity;
+
+    for (let i = 0; i < pills.length; i++) {
+      const rect = pills[i].getBoundingClientRect();
+      const start = vertical ? rect.top : rect.left;
+      const end = vertical ? rect.bottom : rect.right;
+      if (coord >= start && coord <= end) return i;
+      const dist = coord < start ? start - coord : coord - end;
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearestIdx = i;
+      }
+    }
+    return nearestIdx;
+  }
+
+  private _setActiveIndex(idx: number | null): void {
+    if (this._activeIndex === idx) return;
+    this._activeIndex = idx;
+    const seg = idx !== null ? this._segments[idx] : undefined;
+    const detail: TimelineScrubDetail | null = seg
+      ? {
+          stateLabel: this._formatStateLabel(seg.state),
+          timeRange: `${formatClock(seg.start)}–${formatClock(seg.end)}`,
+          duration: formatDurationShort(seg.end - seg.start, this._isIt),
+          kind: seg.kind,
+          variantIndex: seg.variantIndex,
+        }
+      : null;
+    this.dispatchEvent(
+      new CustomEvent<TimelineScrubDetail | null>('m3e-timeline-scrub', {
+        detail,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onTrackPointerDown = (e: PointerEvent): void => {
+    const el = e.currentTarget as HTMLElement;
+    e.stopPropagation();
+    this._dragging = true;
+    el.setPointerCapture(e.pointerId);
+    this._setActiveIndex(this._resolveSegmentAtPointer(e, el));
+  };
+
+  private _onTrackPointerMove = (e: PointerEvent): void => {
+    const el = e.currentTarget as HTMLElement;
+    if (this._dragging || (e.pointerType === 'mouse' && !this.navigable)) {
+      this._setActiveIndex(this._resolveSegmentAtPointer(e, el));
+    }
+  };
+
+  private _onTrackPointerUp = (e: PointerEvent): void => {
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) {
+      el.releasePointerCapture(e.pointerId);
+    }
+    this._dragging = false;
+    if (!this.navigable && e.pointerType !== 'mouse') {
+      window.setTimeout(() => {
+        if (!this._dragging) this._setActiveIndex(null);
+      }, 2200);
+    }
+  };
+
+  private _onTrackPointerLeave = (): void => {
+    if (!this._dragging && !this.navigable) {
+      this._setActiveIndex(null);
+    }
+  };
+
+  private _stepOffset(delta: number): void {
+    const next = Math.min(0, this._offset + delta);
+    if (next === this._offset) return;
+    navigator.vibrate?.(4);
+    this._setActiveIndex(null);
+    this._offset = next;
+  }
+
+  private _resetToPresent(): void {
+    if (this._offset === 0) return;
+    navigator.vibrate?.(5);
+    this._setActiveIndex(null);
+    this._offset = 0;
+  }
+
+  private _formatPeriodLabel(): string {
+    const isIt = this._isIt;
+    const hours = Math.max(0.5, Math.min(168, Number(this.hoursToShow) || 24));
+    if (this._offset === 0) {
+      if (hours === 24) return isIt ? 'Oggi' : 'Today';
+      return isIt ? `Ultime ${formatWindowSpan(hours, true)}` : `Last ${formatWindowSpan(hours, false)}`;
+    }
+    if (hours === 24 && this._offset === -1) {
+      return isIt ? 'Ieri' : 'Yesterday';
+    }
+    const startDate = formatShortDate(this._windowStart, isIt);
+    const endDate = formatShortDate(this._windowEnd, isIt);
+    if (startDate === endDate) {
+      return `${startDate} · ${formatClock(this._windowStart)}–${formatClock(this._windowEnd)}`;
+    }
+    return `${startDate} – ${endDate}`;
+  }
+
+  private _buildTimeTicks(): string[] {
+    const isIt = this._isIt;
+    const span = this._windowEnd - this._windowStart;
+    const isMultiDay = span > 26 * 3600 * 1000;
+    const fmt = (ms: number) => (isMultiDay ? formatShortDate(ms, isIt) : formatClock(ms));
+    const endLabel = this._offset === 0 ? (isIt ? 'Ora' : 'Now') : fmt(this._windowEnd);
+    if (this.compact) {
+      return [fmt(this._windowStart), endLabel];
+    }
+    return [fmt(this._windowStart), fmt(this._windowStart + span * 0.5), endLabel];
+  }
+
+  protected render() {
+    const vertical = this.orientation === 'vertical';
+    const thickness = Math.max(8, Math.min(24, Number(this.trackHeight) || 14));
+    const gapPx = Math.max(2, Math.min(6, Number(this.gap) || 3.5));
+    const count = this._segments.length;
+    // Guarantee short pulses stay circular / mini-pill without overflowing on busy histories
+    const minSegPx =
+      count <= 14
+        ? Math.min(thickness, 12)
+        : count <= 28
+          ? Math.min(thickness, 8)
+          : 5;
+    const activeSeg =
+      this._activeIndex !== null ? this._segments[this._activeIndex] : undefined;
+    const isIt = this._isIt;
+    const ticks = this._buildTimeTicks();
+    const hours = Math.max(0.5, Math.min(168, Number(this.hoursToShow) || 24));
+    const windowMeta = isIt
+      ? `Finestra: ${formatWindowSpan(hours, true)}`
+      : `Window: ${formatWindowSpan(hours, false)}`;
+    const activeSummary =
+      this._activeMs > 0
+        ? isIt
+          ? `${formatDurationShort(this._activeMs, true)} attivo`
+          : `${formatDurationShort(this._activeMs, false)} active`
+        : isIt
+          ? 'Nessuna attività'
+          : 'No activity';
+
+    return html`
+      <div
+        class="timeline-root ${vertical ? 'is-vertical' : 'is-horizontal'} ${this.compact ? 'is-compact' : ''} ${this.navigable ? 'is-navigable' : ''}"
+        style="--track-thickness: ${thickness}px; --track-gap: ${gapPx}px; --seg-min: ${minSegPx}px;"
+      >
+        ${this.navigable
+          ? html`
+              <div class="nav-header">
+                <div class="period-info">
+                  ${activeSeg
+                    ? html`
+                        <span class="period-label is-scrubbing">
+                          <span
+                            class="scrub-dot kind-${activeSeg.kind} var-${activeSeg.variantIndex}"
+                          ></span>
+                          <span>${this._formatStateLabel(activeSeg.state)}</span>
+                        </span>
+                        <span class="window-meta">
+                          ${formatClock(activeSeg.start)}–${formatClock(activeSeg.end)}
+                          (${formatDurationShort(activeSeg.end - activeSeg.start, isIt)})
+                        </span>
+                      `
+                    : html`
+                        <span class="period-label">${this._formatPeriodLabel()}</span>
+                        <span class="window-meta">
+                          ${windowMeta}${count > 0 ? html` · ${activeSummary}` : nothing}
+                        </span>
+                      `}
+                </div>
+                <div class="nav-group">
+                  ${activeSeg
+                    ? html`
+                        <button
+                          type="button"
+                          class="nav-btn"
+                          aria-label=${isIt ? 'Chiudi selezione' : 'Clear selection'}
+                          @click=${() => {
+                            navigator.vibrate?.(4);
+                            this._setActiveIndex(null);
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41Z"
+                            />
+                          </svg>
+                        </button>
+                      `
+                    : html`
+                        <button
+                          type="button"
+                          class="nav-btn"
+                          aria-label=${isIt ? 'Periodo precedente' : 'Previous period'}
+                          @click=${() => this._stepOffset(-1)}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12l4.58-4.59Z"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="nav-btn"
+                          ?disabled=${this._offset === 0}
+                          aria-label=${isIt ? 'Periodo successivo' : 'Next period'}
+                          @click=${() => this._stepOffset(1)}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6Z"
+                            />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="nav-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
+                          ?disabled=${this._offset === 0}
+                          aria-label=${isIt ? 'Torna al presente' : 'Jump to present'}
+                          @click=${() => this._resetToPresent()}
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                              fill="currentColor"
+                              d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
+                            />
+                          </svg>
+                        </button>
+                      `}
+                </div>
+              </div>
+            `
+          : nothing}
+
+        <div class="track-and-axis">
+
+          <div
+            class="timeline-track ${this._loading ? 'is-loading' : ''}"
+            role="img"
+            aria-label=${this.entityId}
+            @pointerdown=${this._onTrackPointerDown}
+            @pointermove=${this._onTrackPointerMove}
+            @pointerup=${this._onTrackPointerUp}
+            @pointercancel=${this._onTrackPointerUp}
+            @pointerleave=${this._onTrackPointerLeave}
+            @click=${(e: Event) => e.stopPropagation()}
+          >
+            ${this._loading && count === 0
+              ? html`
+                  <div class="track-loading">
+                    <m3e-loading-indicator size="20"></m3e-loading-indicator>
+                  </div>
+                `
+              : this._segments.map((seg, idx) => {
+                  const weight = Math.max(1, seg.end - seg.start);
+                  const isHovered = this._activeIndex === idx;
+                  return html`
+                    <span
+                      class="timeline-seg kind-${seg.kind} var-${seg.variantIndex} ${isHovered ? 'is-hovered' : ''}"
+                      style="flex-grow: ${weight};"
+                    ></span>
+                  `;
+                })}
+          </div>
+
+          ${this.showTimeAxis
+            ? html`
+                <div class="time-axis" aria-hidden="true">
+                  ${ticks.map((lbl) => html`<span class="axis-tick">${lbl}</span>`)}
+                </div>
+              `
+            : nothing}
+        </div>
+      </div>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+      }
+
+      .timeline-root {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .timeline-root.is-navigable {
+        gap: 12px;
+      }
+
+      /* History Navigation Header (matches m3e-history-chart) */
+      .nav-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .period-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .period-label {
+        font-size: 1.05rem;
+        font-weight: 500;
+        line-height: 1.25;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .period-label.is-scrubbing {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .scrub-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .window-meta {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.25;
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color, #9aa0a6));
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .nav-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .nav-btn {
+        width: 36px;
+        height: 36px;
+        border: 0;
+        padding: 0;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container-high, #23262a);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          opacity 180ms ease,
+          background-color 180ms ease,
+          color 180ms ease,
+          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
+          transform var(--m3e-spring-spatial-fast, 200ms cubic-bezier(0.2, 0, 0, 1));
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .nav-btn:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+
+      .nav-btn.is-highlighted {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-primary, #a8c7fa) 22%,
+          var(--md-sys-color-surface-container-high, #23262a)
+        );
+        color: var(--md-sys-color-primary, #a8c7fa);
+      }
+
+      .nav-btn:not(:disabled):hover {
+        filter: brightness(1.08);
+      }
+
+      .nav-btn:not(:disabled):active {
+        transform: scale(0.92);
+        border-radius: 12px;
+      }
+
+      .nav-btn svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      .timeline-root.is-vertical {
+        height: 100%;
+        min-height: 180px;
+      }
+
+      /* Track + Axis Wrapper */
+      .track-and-axis {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .is-vertical .track-and-axis {
+        flex-direction: row;
+        align-items: stretch;
+        gap: 10px;
+        height: 100%;
+        min-height: 180px;
+      }
+
+      /* Segmented Capsule Track */
+      .timeline-track {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: var(--track-gap, 3.5px);
+        width: 100%;
+        height: var(--track-thickness, 14px);
+        cursor: pointer;
+        touch-action: pan-y;
+        position: relative;
+        transition: opacity 180ms ease;
+      }
+
+      .timeline-track.is-loading {
+        opacity: 0.52;
+      }
+
+      .is-vertical .timeline-track {
+        flex-direction: column;
+        width: var(--track-thickness, 14px);
+        height: 100%;
+        min-height: 180px;
+        touch-action: pan-x;
+      }
+
+      .track-loading {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      /* Individual Capsule Segment */
+      .timeline-seg {
+        display: block;
+        flex-shrink: 1;
+        flex-basis: 0px;
+        min-width: var(--seg-min, 8px);
+        height: 100%;
+        border-radius: 9999px;
+        box-sizing: border-box;
+        transition:
+          transform 160ms cubic-bezier(0.2, 0, 0, 1),
+          filter 140ms ease,
+          opacity 140ms ease;
+      }
+
+      .is-vertical .timeline-seg {
+        min-width: 100%;
+        width: 100%;
+        height: auto;
+        min-height: var(--seg-min, 8px);
+      }
+
+      .timeline-seg.is-hovered {
+        transform: scaleY(1.22);
+        filter: brightness(1.12);
+        z-index: 1;
+      }
+
+      .is-vertical .timeline-seg.is-hovered {
+        transform: scaleX(1.22);
+      }
+
+      /* Material You Color Roles */
+      .kind-active,
+      .scrub-dot.kind-active {
+        background: var(--md-sys-color-primary, var(--state-active-color, #a8c7fa));
+      }
+
+      .kind-inactive,
+      .scrub-dot.kind-inactive {
+        background: var(
+          --md-sys-color-surface-container-highest,
+          var(--secondary-background-color, #363942)
+        );
+      }
+
+      .kind-unavailable {
+        background: transparent;
+        border: 1.5px solid var(--md-sys-color-outline-variant, #44474f);
+      }
+
+      .scrub-dot.kind-unavailable {
+        background: transparent;
+        border: 1.5px solid currentColor;
+      }
+
+      .kind-other.var-0,
+      .scrub-dot.kind-other.var-0 {
+        background: var(--md-sys-color-tertiary, #d8b9f8);
+      }
+
+      .kind-other.var-1,
+      .scrub-dot.kind-other.var-1 {
+        background: var(--md-sys-color-secondary, #bcc7dc);
+      }
+
+      .kind-other.var-2,
+      .scrub-dot.kind-other.var-2 {
+        background: var(--md-sys-color-primary-container, #2d4473);
+      }
+
+      .kind-other.var-3,
+      .scrub-dot.kind-other.var-3 {
+        background: var(--md-sys-color-tertiary-container, #523b68);
+      }
+
+      /* Time Axis Labels */
+      .time-axis {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant, var(--secondary-text-color, #9aa0a6));
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+      }
+
+      .is-vertical .time-axis {
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: space-between;
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-timeline-track': M3ETimelineTrack;
+  }
+}
+
+
+===== src/dev/preview.ts =====
+import {
+  argbFromHex,
+  DynamicColor,
+  Hct,
+  hexFromArgb,
+  MaterialDynamicColors,
+  SchemeContent,
+  SchemeExpressive,
+  SchemeFidelity,
+  SchemeMonochrome,
+  SchemeNeutral,
+  SchemeTonalSpot,
+  SchemeVibrant,
+} from '@material/material-color-utilities';
+import '../index';
+import type { M3ELightCard } from '../cards/m3e-light-card';
+import type { M3EMediaBarCard } from '../cards/m3e-media-bar-card';
+import type { M3EMediaPlayerCard } from '../cards/m3e-media-player-card';
+import type { M3EStatusCard } from '../cards/m3e-status-card';
+import type { M3EToggleCard } from '../cards/m3e-toggle-card';
+import type {
+  HassEntity,
+  HomeAssistant,
+  M3ELightCardConfig,
+  M3EMediaBarCardConfig,
+  M3EMediaPlayerCardConfig,
+  M3EStatusCardConfig,
+  M3EToggleCardConfig,
+} from '../types/home-assistant';
+
+const MATERIAL_COLORS: (keyof typeof MaterialDynamicColors)[] = [
+  'primary',
+  'onPrimary',
+  'primaryContainer',
+  'onPrimaryContainer',
+  'inversePrimary',
+  'secondary',
+  'onSecondary',
+  'secondaryContainer',
+  'onSecondaryContainer',
+  'tertiary',
+  'onTertiary',
+  'tertiaryContainer',
+  'onTertiaryContainer',
+  'error',
+  'onError',
+  'errorContainer',
+  'onErrorContainer',
+  'surface',
+  'onSurface',
+  'surfaceVariant',
+  'onSurfaceVariant',
+  'surfaceDim',
+  'surfaceBright',
+  'surfaceContainerLowest',
+  'surfaceContainerLow',
+  'surfaceContainer',
+  'surfaceContainerHigh',
+  'surfaceContainerHighest',
+  'inverseSurface',
+  'inverseOnSurface',
+  'surfaceTint',
+  'outline',
+  'outlineVariant',
+  'shadow',
+  'scrim',
+];
+
+const SCHEMES = {
+  expressive: { cls: SchemeExpressive, spec: '2025' as const },
+  tonalspot: { cls: SchemeTonalSpot, spec: '2025' as const },
+  vibrant: { cls: SchemeVibrant, spec: '2025' as const },
+  neutral: { cls: SchemeNeutral, spec: '2025' as const },
+  fidelity: { cls: SchemeFidelity, spec: '2021' as const },
+  content: { cls: SchemeContent, spec: '2021' as const },
+  monochrome: { cls: SchemeMonochrome, spec: '2021' as const },
+};
+
+const CARD_TYPES = {
+  elevated: {
+    '--ha-card-background': 'var(--md-sys-color-surface-container-low)',
+    '--ha-card-box-shadow': 'var(--md-sys-elevation-level1)',
+    '--ha-card-border-width': '0px',
+    '--ha-card-border-color': 'transparent',
+  },
+  filled: {
+    '--ha-card-background': 'var(--md-sys-color-surface-container-highest)',
+    '--ha-card-box-shadow': 'var(--md-sys-elevation-level0)',
+    '--ha-card-border-width': '0px',
+    '--ha-card-border-color': 'transparent',
+  },
+  outlined: {
+    '--ha-card-background': 'var(--md-sys-color-surface)',
+    '--ha-card-box-shadow': 'var(--md-sys-elevation-level0)',
+    '--ha-card-border-width': '1px',
+    '--ha-card-border-color': 'var(--md-sys-color-outline-variant)',
+  },
+  transparent: {
+    '--ha-card-background': 'transparent',
+    '--ha-card-box-shadow': 'var(--md-sys-elevation-level0)',
+    '--ha-card-border-width': '0px',
+    '--ha-card-border-color': 'transparent',
+  },
+};
+
+const SWATCHES = ['#4C5C92', '#386A20', '#9C4146', '#825500', '#006874', '#7C4E7E'];
+
+function toKebab(token: string): string {
+  return token.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+}
+
+const state = {
+  baseColor: '#4C5C92',
+  scheme: 'expressive' as keyof typeof SCHEMES,
+  cardType: 'elevated' as keyof typeof CARD_TYPES,
+  contrast: 0,
+  isDark: true,
+};
+
+function applyMaterialYouTheme(): void {
+  const root = document.documentElement;
+  const info = SCHEMES[state.scheme];
+  const hct = Hct.fromInt(argbFromHex(state.baseColor));
+  const scheme = new info.cls(hct, state.isDark, state.contrast, info.spec, 'phone');
+
+  for (const key of MATERIAL_COLORS) {
+    const dyn = MaterialDynamicColors[key] as DynamicColor | undefined;
+    if (!dyn || typeof dyn.getArgb !== 'function') continue;
+    root.style.setProperty(`--md-sys-color-${toKebab(key)}`, hexFromArgb(dyn.getArgb(scheme)));
+  }
+
+  const cardVars = CARD_TYPES[state.cardType];
+  for (const [prop, val] of Object.entries(cardVars)) {
+    root.style.setProperty(prop, val);
+  }
+}
+
+const entities: Record<string, HassEntity> = {
+  'light.cucina': {
+    entity_id: 'light.cucina',
+    state: 'on',
+    attributes: {
+      friendly_name: 'Lampada cucina',
+      brightness: 138, // 54%
+      rgb_color: [255, 224, 102],
+      color_temp_kelvin: 2200,
+      supported_color_modes: ['rgb', 'color_temp'],
+    },
+  },
+  'light.soggiorno': {
+    entity_id: 'light.soggiorno',
+    state: 'on',
+    attributes: {
+      friendly_name: 'Soggiorno',
+      brightness: 212, // 83%
+      rgb_color: [255, 240, 184],
+      color_temp_kelvin: 3200,
+      supported_color_modes: ['color_temp'],
+    },
+  },
+  'light.scrivania': {
+    entity_id: 'light.scrivania',
+    state: 'off',
+    attributes: {
+      friendly_name: 'Lampada scrivania',
+      brightness: 0,
+      rgb_color: [255, 230, 138],
+      supported_color_modes: ['brightness'],
+    },
+  },
+  'light.camera': {
+    entity_id: 'light.camera',
+    state: 'on',
+    attributes: {
+      friendly_name: 'Striscia LED Camera',
+      brightness: 185, // 73%
+      supported_color_modes: ['brightness'],
+    },
+  },
+  // Status Card demo entities (all 4 popup variants)
+  'binary_sensor.cucina_motion': {
+    entity_id: 'binary_sensor.cucina_motion',
+    state: 'on',
+    attributes: {
+      friendly_name: 'Cucina motion sensor',
+      device_class: 'motion',
+    },
+  },
+  'sensor.cucina_temperature': {
+    entity_id: 'sensor.cucina_temperature',
+    state: '21.5',
+    attributes: {
+      friendly_name: 'Temperature',
+      device_class: 'temperature',
+      unit_of_measurement: '°C',
+    },
+  },
+  'sensor.salotto_temperature': {
+    entity_id: 'sensor.salotto_temperature',
+    state: '20.2',
+    attributes: {
+      friendly_name: 'Termometro salotto',
+      device_class: 'temperature',
+      unit_of_measurement: '°C',
+    },
+  },
+  'sensor.salotto_humidity': {
+    entity_id: 'sensor.salotto_humidity',
+    state: '54',
+    attributes: {
+      friendly_name: 'Humidity',
+      device_class: 'humidity',
+      unit_of_measurement: '%',
+    },
+  },
+  'sensor.outdoor_temperature': {
+    entity_id: 'sensor.outdoor_temperature',
+    state: '11',
+    attributes: {
+      friendly_name: 'Outdoor temperature',
+      device_class: 'temperature',
+      unit_of_measurement: '°',
+    },
+  },
+  'climate.termostato': {
+    entity_id: 'climate.termostato',
+    state: 'heat',
+    attributes: {
+      friendly_name: 'Termostato',
+      temperature: 9,
+      current_temperature: 21,
+      min_temp: 7,
+      max_temp: 30,
+      hvac_modes: ['heat', 'cool', 'off'],
+    },
+  },
+  'climate.daikin_ap12560': {
+    entity_id: 'climate.daikin_ap12560',
+    state: 'cool',
+    attributes: {
+      friendly_name: 'DaikinAP12560',
+      temperature: 22,
+      current_temperature: 20,
+      current_humidity: 48,
+      min_temp: 16,
+      max_temp: 30,
+      hvac_modes: ['heat', 'cool', 'dry', 'fan_only', 'off'],
+      preset_mode: 'none',
+      preset_modes: ['none', 'eco', 'boost'],
+      fan_mode: 'auto',
+      fan_modes: ['auto', 'quiet', 'low', 'medium', 'high'],
+      swing_mode: 'off',
+      swing_modes: ['off', 'vertical', 'horizontal', 'both'],
+    },
+  },
+  'media_player.televisione_sony': {
+    entity_id: 'media_player.televisione_sony',
+    state: 'off',
+    attributes: {
+      friendly_name: 'televisione sony',
+      device_class: 'tv',
+      source: 'HDMI 1',
+      volume_level: 0.35,
+    },
+  },
+  'media_player.chromecast': {
+    entity_id: 'media_player.chromecast',
+    state: 'playing',
+    attributes: {
+      friendly_name: 'Chromecast',
+      media_title: 'Numb',
+      media_artist: 'Elderbrook',
+      app_name: 'Spotify',
+      volume_level: 1.0,
+    },
+  },
+  'media_player.salotto_speaker': {
+    entity_id: 'media_player.salotto_speaker',
+    state: 'playing',
+    attributes: {
+      friendly_name: 'Salotto speaker',
+      media_title: 'Loved by the Sun',
+      media_artist: 'The Daysleepers',
+      app_name: 'Spotify',
+      source: 'Spotify',
+      source_list: ['Spotify', 'YouTube Music', 'AirPlay', 'Bluetooth'],
+      supported_features: 2048 | 32 | 16 | 2,
+      media_duration: 245,
+      media_position: 98,
+      media_position_updated_at: new Date().toISOString(),
+      entity_picture:
+        'data:image/svg+xml;utf8,' +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs><radialGradient id="g" cx="50%" cy="45%" r="65%"><stop offset="0%" stop-color="#f7b267"/><stop offset="55%" stop-color="#d1495b"/><stop offset="100%" stop-color="#2b193d"/></radialGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="150" cy="130" r="68" fill="#ffd97d" opacity="0.55"/><path d="M0 220 Q150 175 300 220 L300 300 L0 300 Z" fill="#1b1028" opacity="0.72"/></svg>',
+        ),
+      volume_level: 0.45,
+    },
+  },
+  // Toggle Card demo entities
+  'switch.caricatore': {
+    entity_id: 'switch.caricatore',
+    state: 'on',
+    attributes: {
+      friendly_name: 'Caricatore',
+      icon: 'mdi:power-socket-us',
+    },
+  },
+  'switch.usb_ospiti': {
+    entity_id: 'switch.usb_ospiti',
+    state: 'off',
+    attributes: {
+      friendly_name: 'usb ospiti',
+      icon: 'mdi:light-switch',
+    },
+  },
+};
+
+const entityRegistry = {
+  'binary_sensor.cucina_motion': {
+    entity_id: 'binary_sensor.cucina_motion',
+    device_id: 'dev_cucina_motion',
+  },
+  'sensor.cucina_temperature': {
+    entity_id: 'sensor.cucina_temperature',
+    device_id: 'dev_cucina_motion',
+  },
+  'sensor.salotto_temperature': {
+    entity_id: 'sensor.salotto_temperature',
+    device_id: 'dev_salotto_env',
+  },
+  'sensor.salotto_humidity': {
+    entity_id: 'sensor.salotto_humidity',
+    device_id: 'dev_salotto_env',
+  },
+  'media_player.salotto_speaker': {
+    entity_id: 'media_player.salotto_speaker',
+    platform: 'spotify',
+  },
+  'media_player.chromecast': {
+    entity_id: 'media_player.chromecast',
+    platform: 'music_assistant',
+  },
+};
+
+const DEMO_TRACKS = [
+  {
+    media_title: 'Loved by the Sun',
+    media_artist: 'The Daysleepers',
+    app_name: 'Spotify',
+    media_duration: 245,
+    entity_picture:
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs><radialGradient id="g" cx="50%" cy="45%" r="65%"><stop offset="0%" stop-color="#f7b267"/><stop offset="55%" stop-color="#d1495b"/><stop offset="100%" stop-color="#2b193d"/></radialGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="150" cy="130" r="68" fill="#ffd97d" opacity="0.55"/><path d="M0 220 Q150 175 300 220 L300 300 L0 300 Z" fill="#1b1028" opacity="0.72"/></svg>',
+      ),
+  },
+  {
+    media_title: 'Midnight City (Extended Synthwave Mix)',
+    media_artist: 'M83 · Hurry Up, We’re Dreaming',
+    app_name: 'Music Assistant',
+    media_duration: 244,
+    entity_picture:
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#00c6ff"/><stop offset="55%" stop-color="#0052d4"/><stop offset="100%" stop-color="#0f1035"/></linearGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="215" cy="88" r="56" fill="#7cf7ff" opacity="0.45"/><path d="M0 210 L85 160 L155 205 L235 145 L300 190 L300 300 L0 300 Z" fill="#090c26" opacity="0.78"/></svg>',
+      ),
+  },
+  {
+    media_title: 'Emerald Forest',
+    media_artist: 'Tycho',
+    app_name: 'YouTube Music',
+    media_duration: 282,
+    entity_picture:
+      'data:image/svg+xml;utf8,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6ee7b7"/><stop offset="50%" stop-color="#059669"/><stop offset="100%" stop-color="#06281e"/></linearGradient></defs><rect width="300" height="300" fill="url(#g)"/><circle cx="105" cy="115" r="72" fill="#bbf7d0" opacity="0.4"/></svg>',
+      ),
+  },
+];
+let demoTrackIdx = 0;
+
+const cards: Array<
+  M3ELightCard | M3EStatusCard | M3EToggleCard | M3EMediaBarCard | M3EMediaPlayerCard
+> = [];
+const logEl = document.getElementById('service-log')!;
+
+function createHass(): HomeAssistant {
+  return {
+    states: { ...entities },
+    entities: entityRegistry,
+    themes: { darkMode: state.isDark, theme: 'Material You' },
+    callService(domain, service, data = {}) {
+      const entityId = String(data.entity_id ?? '');
+      const current = entities[entityId];
+
+      let next: HassEntity | undefined = current;
+      if (current && domain === 'light') {
+        if (service === 'toggle') {
+          const turningOn = current.state !== 'on';
+          next = {
+            ...current,
+            state: turningOn ? 'on' : 'off',
+            attributes: {
+              ...current.attributes,
+              brightness: turningOn ? current.attributes.brightness || 180 : 0,
+            },
+          };
+        } else if (service === 'turn_off') {
+          next = {
+            ...current,
+            state: 'off',
+            attributes: { ...current.attributes, brightness: 0 },
+          };
+        } else if (service === 'turn_on') {
+          const pct =
+            typeof data.brightness_pct === 'number'
+              ? data.brightness_pct
+              : current.attributes.brightness
+                ? Math.round((current.attributes.brightness / 255) * 100)
+                : 100;
+          next = {
+            ...current,
+            state: 'on',
+            attributes: {
+              ...current.attributes,
+              brightness: Math.round((pct / 100) * 255),
+              ...(Array.isArray(data.rgb_color)
+                ? { rgb_color: data.rgb_color as [number, number, number] }
+                : {}),
+              ...(typeof data.color_temp_kelvin === 'number'
+                ? { color_temp_kelvin: data.color_temp_kelvin }
+                : {}),
+            },
+          };
+        }
+      } else if (current && domain === 'climate') {
+        if (service === 'set_temperature' && typeof data.temperature === 'number') {
+          next = {
+            ...current,
+            state: current.state === 'off' ? 'heat' : current.state,
+            attributes: { ...current.attributes, temperature: data.temperature },
+          };
+        } else if (service === 'set_hvac_mode' && typeof data.hvac_mode === 'string') {
+          next = { ...current, state: data.hvac_mode };
+        } else if (service === 'set_preset_mode' && typeof data.preset_mode === 'string') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, preset_mode: data.preset_mode },
+          };
+        } else if (service === 'set_fan_mode' && typeof data.fan_mode === 'string') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, fan_mode: data.fan_mode },
+          };
+        } else if (service === 'set_swing_mode' && typeof data.swing_mode === 'string') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, swing_mode: data.swing_mode },
+          };
+        }
+      } else if (current && domain === 'media_player') {
+        if (service === 'volume_set' && typeof data.volume_level === 'number') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, volume_level: data.volume_level },
+          };
+        } else if (service === 'media_play_pause') {
+          const wasPlaying = current.state === 'playing';
+          next = {
+            ...current,
+            state: wasPlaying ? 'paused' : 'playing',
+            attributes: {
+              ...current.attributes,
+              media_position_updated_at: new Date().toISOString(),
+            },
+          };
+        } else if (service === 'media_next_track' || service === 'media_previous_track') {
+          demoTrackIdx =
+            (demoTrackIdx + (service === 'media_next_track' ? 1 : -1) + DEMO_TRACKS.length) %
+            DEMO_TRACKS.length;
+          const t = DEMO_TRACKS[demoTrackIdx];
+          next = {
+            ...current,
+            state: 'playing',
+            attributes: {
+              ...current.attributes,
+              ...t,
+              media_position: 28,
+              media_position_updated_at: new Date().toISOString(),
+            },
+          };
+        } else if (service === 'media_seek' && typeof data.seek_position === 'number') {
+          next = {
+            ...current,
+            attributes: {
+              ...current.attributes,
+              media_position: data.seek_position,
+              media_position_updated_at: new Date().toISOString(),
+            },
+          };
+        } else if (service === 'select_source' && typeof data.source === 'string') {
+          next = {
+            ...current,
+            attributes: {
+              ...current.attributes,
+              source: data.source,
+            },
+          };
+        } else if (service === 'shuffle_set' && typeof data.shuffle === 'boolean') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, shuffle: data.shuffle },
+          };
+        } else if (service === 'repeat_set' && typeof data.repeat === 'string') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, repeat: data.repeat },
+          };
+        } else if (service === 'volume_mute' && typeof data.is_volume_muted === 'boolean') {
+          next = {
+            ...current,
+            attributes: { ...current.attributes, is_volume_muted: data.is_volume_muted },
+          };
+        } else if (service === 'media_stop') {
+          next = { ...current, state: 'idle' };
+        } else if (service === 'turn_off') {
+          next = { ...current, state: 'idle' };
+        } else if (service === 'turn_on') {
+          next = { ...current, state: 'on' };
+        }
+      } else if (current && (domain === 'switch' || domain === 'input_boolean')) {
+        if (service === 'toggle') {
+          next = { ...current, state: current.state === 'on' ? 'off' : 'on' };
+        } else if (service === 'turn_on') {
+          next = { ...current, state: 'on' };
+        } else if (service === 'turn_off') {
+          next = { ...current, state: 'off' };
+        }
+      }
+
+      if (next && entityId) {
+        entities[entityId] = next;
+      }
+      logEl.textContent = `callService("${domain}", "${service}", ${JSON.stringify(data)})`;
+      pushHassToCards();
+    },
+  };
+}
+
+function pushHassToCards(): void {
+  const hass = createHass();
+  for (const card of cards) {
+    card.hass = hass;
+  }
+}
+
+function mountCard(container: HTMLElement, config: M3ELightCardConfig): M3ELightCard {
+  const el = document.createElement('m3e-light-card') as M3ELightCard;
+  el.setConfig(config);
+  container.appendChild(el);
+  cards.push(el);
+  return el;
+}
+
+function mountStatusCard(container: HTMLElement, config: M3EStatusCardConfig): M3EStatusCard {
+  const el = document.createElement('m3e-status-card') as M3EStatusCard;
+  el.setConfig(config);
+  container.appendChild(el);
+  cards.push(el);
+  return el;
+}
+
+function mountToggleCard(container: HTMLElement, config: M3EToggleCardConfig): M3EToggleCard {
+  const el = document.createElement('m3e-toggle-card') as M3EToggleCard;
+  el.setConfig(config);
+  container.appendChild(el);
+  cards.push(el);
+  return el;
+}
+
+function mountMediaPlayerCard(
+  container: HTMLElement,
+  config: M3EMediaPlayerCardConfig,
+): M3EMediaPlayerCard {
+  const el = document.createElement('m3e-media-player-card') as M3EMediaPlayerCard;
+  el.setConfig(config);
+  container.appendChild(el);
+  cards.push(el);
+  return el;
+}
+
+function mountMediaBarCard(
+  container: HTMLElement,
+  config: M3EMediaBarCardConfig,
+): M3EMediaBarCard {
+  const el = document.createElement('m3e-media-bar-card') as M3EMediaBarCard;
+  el.setConfig(config);
+  container.appendChild(el);
+  cards.push(el);
+  return el;
+}
+
+const mediaShowcase = document.getElementById('media-showcase')!;
+mountMediaPlayerCard(mediaShowcase, {
+  type: 'custom:m3e-media-player-card',
+  entity: 'media_player.salotto_speaker',
+  entities: ['media_player.salotto_speaker', 'media_player.chromecast'],
+  dynamic_color: true,
+  show_device_chip: true,
+});
+mountMediaBarCard(mediaShowcase, {
+  type: 'custom:m3e-media-bar-card',
+  entity: 'media_player.salotto_speaker',
+  entities: ['media_player.salotto_speaker', 'media_player.chromecast'],
+  show_cast: true,
+});
+
+const toggleGrid = document.getElementById('toggle-grid')!;
+mountToggleCard(toggleGrid, {
+  type: 'custom:m3e-toggle-card',
+  entity: 'switch.caricatore',
+});
+mountToggleCard(toggleGrid, {
+  type: 'custom:m3e-toggle-card',
+  entity: 'switch.usb_ospiti',
+});
+
+const statusGrid = document.getElementById('status-grid')!;
+mountStatusCard(statusGrid, {
+  type: 'custom:m3e-status-card',
+  entity: 'binary_sensor.cucina_motion',
+  label_active: 'Motion',
+  label_inactive: 'No motion',
+  popup_type: 'auto', // auto-discovers sensor.cucina_temperature via device_id!
+});
+mountStatusCard(statusGrid, {
+  type: 'custom:m3e-status-card',
+  entity: 'climate.daikin_ap12560',
+  popup_type: 'auto', // adaptive: shows Mode, Preset, Fan speed, Swing + Indoor/Humidity/Outdoor
+  outdoor_entity: 'sensor.outdoor_temperature',
+});
+mountStatusCard(statusGrid, {
+  type: 'custom:m3e-status-card',
+  entity: 'climate.termostato',
+  popup_type: 'auto', // simple thermostat: shows only Mode + Indoor/Outdoor
+  outdoor_entity: 'sensor.outdoor_temperature',
+});
+mountStatusCard(statusGrid, {
+  type: 'custom:m3e-status-card',
+  entity: 'media_player.televisione_sony',
+  popup_type: 'remote',
+  remote_buttons: {
+    volume_up: 'button.sony_vol_up',
+    mute: 'KEY_MUTE',
+  },
+});
+mountStatusCard(statusGrid, {
+  type: 'custom:m3e-status-card',
+  entity: 'media_player.chromecast',
+  popup_type: 'auto',
+});
+mountStatusCard(statusGrid, {
+  type: 'custom:m3e-status-card',
+  entity: 'sensor.salotto_temperature',
+  icon_active: 'mdi:thermometer',
+  popup_type: 'auto', // auto-discovers sensor.salotto_humidity (54%) via device_id!
+});
+
+const tileGrid = document.getElementById('tile-grid')!;
+const kitchenCard = mountCard(tileGrid, {
+  type: 'custom:m3e-light-card',
+  entity: 'light.cucina',
+});
+mountCard(tileGrid, { type: 'custom:m3e-light-card', entity: 'light.soggiorno' });
+mountCard(tileGrid, { type: 'custom:m3e-light-card', entity: 'light.scrivania' });
+mountCard(tileGrid, {
+  type: 'custom:m3e-light-card',
+  entity: 'light.camera',
+  use_light_color: false,
+});
+
+document.getElementById('open-popup-btn')!.addEventListener('click', () => {
+  kitchenCard.openPopup();
+});
+
+// Wire Material You Utilities simulator controls
+const swatchesEl = document.getElementById('swatches')!;
+SWATCHES.forEach((hex) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `swatch ${hex === state.baseColor ? 'selected' : ''}`;
+  btn.style.background = hex;
+  btn.title = hex;
+  btn.addEventListener('click', () => {
+    state.baseColor = hex;
+    swatchesEl.querySelectorAll('.swatch').forEach((s) => s.classList.remove('selected'));
+    btn.classList.add('selected');
+    applyMaterialYouTheme();
+  });
+  swatchesEl.appendChild(btn);
+});
+
+const schemeSelect = document.getElementById('scheme-select') as HTMLSelectElement;
+schemeSelect.addEventListener('change', () => {
+  state.scheme = schemeSelect.value as keyof typeof SCHEMES;
+  applyMaterialYouTheme();
+});
+
+const cardTypeSelect = document.getElementById('card-type-select') as HTMLSelectElement;
+cardTypeSelect.addEventListener('change', () => {
+  state.cardType = cardTypeSelect.value as keyof typeof CARD_TYPES;
+  applyMaterialYouTheme();
+});
+
+const contrastRange = document.getElementById('contrast-range') as HTMLInputElement;
+const contrastVal = document.getElementById('contrast-val')!;
+contrastRange.addEventListener('input', () => {
+  state.contrast = parseFloat(contrastRange.value);
+  contrastVal.textContent = state.contrast.toFixed(1);
+  applyMaterialYouTheme();
+});
+
+const modeToggle = document.getElementById('mode-toggle') as HTMLButtonElement;
+modeToggle.addEventListener('click', () => {
+  state.isDark = !state.isDark;
+  modeToggle.textContent = state.isDark ? 'Dark Mode' : 'Light Mode';
+  modeToggle.classList.toggle('active', state.isDark);
+  applyMaterialYouTheme();
+});
+
+applyMaterialYouTheme();
+pushHassToCards();
+
+
+===== src/editors/m3e-alarm-card-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { HomeAssistant, M3EAlarmCardConfig } from '../types/home-assistant';
+import { getLocale } from '../utils/i18n';
+
+@customElement('m3e-alarm-card-editor')
+export class M3EAlarmCardEditor extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EAlarmCardConfig;
+
+  public setConfig(config: M3EAlarmCardConfig): void {
+    const hasExplicit = Boolean(
+      config.entity?.trim() || (Array.isArray(config.entities) && config.entities.length > 0),
+    );
+    this._config = {
+      tap_action: 'popup',
+      auto_detect: config.auto_detect ?? !hasExplicit,
+      show_disabled: config.show_disabled !== false,
+      ...config,
+    };
+  }
+
+  private get _isIt(): boolean {
+    return getLocale(this.hass) === 'it';
+  }
+
+  private _onChanged = (e: CustomEvent<{ value: Record<string, unknown> }>): void => {
+    if (!this._config) return;
+    const next: M3EAlarmCardConfig = {
+      ...this._config,
+      ...(e.detail.value as Partial<M3EAlarmCardConfig>),
+    };
+    if (!next.entity) delete next.entity;
+    if (!next.entities || next.entities.length === 0) delete next.entities;
+    if (!next.name) delete next.name;
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  };
+
+  private _computeLabel = (schema: { name: string }): string => {
+    const isIt = this._isIt;
+    const labels: Record<string, string> = isIt
+      ? {
+          auto_detect: 'Rilevamento automatico sveglie Alexa (*_next_alarm)',
+          show_disabled: 'Mostra anche le sveglie disattivate',
+          entity: 'Sensore sveglie principale (opzionale con autodetect)',
+          entities: 'Sensori sveglie aggiuntivi (opzionale)',
+          name: 'Nome personalizzato (stato vuoto)',
+          tap_action: 'Azione al tap sulla sveglia',
+        }
+      : {
+          auto_detect: 'Auto-detect Alexa alarms (*_next_alarm)',
+          show_disabled: 'Show disabled alarms as well',
+          entity: 'Primary alarm sensor (optional with auto-detect)',
+          entities: 'Additional alarm sensors (optional)',
+          name: 'Custom title (empty state)',
+          tap_action: 'Alarm card tap action',
+        };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    const isIt = this._isIt;
+
+    const sourcesSchema = [
+      { name: 'auto_detect', selector: { boolean: {} } },
+      { name: 'show_disabled', selector: { boolean: {} } },
+      { name: 'entity', selector: { entity: { domain: ['sensor'] } } },
+      { name: 'entities', selector: { entity: { domain: ['sensor'], multiple: true } } },
+    ];
+
+    const appearanceSchema = [
+      { name: 'name', selector: { text: {} } },
+      {
+        name: 'tap_action',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: [
+              {
+                value: 'popup',
+                label: isIt
+                  ? 'Popup Sveglia M3E (attiva, salta, elimina, crea)'
+                  : 'M3E Alarm Popup (toggle, skip, delete, create)',
+              },
+              { value: 'more-info', label: isIt ? 'Dettagli (More-info)' : 'More info' },
+              { value: 'none', label: isIt ? 'Nessuna azione' : 'None' },
+            ],
+          },
+        },
+      },
+    ];
+
+    const data = {
+      auto_detect: this._config.auto_detect !== false,
+      show_disabled: this._config.show_disabled !== false,
+      entity: this._config.entity ?? '',
+      entities: this._config.entities ?? [],
+      name: this._config.name ?? '',
+      tap_action: this._config.tap_action ?? 'popup',
+    };
+
+    return html`
+      <div class="editor-root">
+        <ha-expansion-panel outlined expanded>
+          <ha-icon slot="leading-icon" icon="mdi:alarm"></ha-icon>
+          <span slot="header">
+            ${isIt ? 'Sorgenti Sveglie (Alexa Media Player)' : 'Alarm Sources (Alexa Media Player)'}
+          </span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${sourcesSchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${this._onChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
+          <span slot="header">${isIt ? 'Aspetto e Interazioni' : 'Appearance & Interactions'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${appearanceSchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${this._onChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+
+    .editor-root {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    ha-expansion-panel {
+      display: block;
+      --expansion-panel-summary-padding: 0 16px;
+      --expansion-panel-content-padding: 0;
+    }
+
+    .panel-body {
+      padding: 12px 16px 16px;
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-alarm-card-editor': M3EAlarmCardEditor;
+  }
+}
+
+
+===== src/editors/m3e-gallery-card-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { HomeAssistant, M3EGalleryCardConfig } from '../types/home-assistant';
+import { getLocale } from '../utils/i18n';
+
+@customElement('m3e-gallery-card-editor')
+export class M3EGalleryCardEditor extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EGalleryCardConfig;
+
+  public setConfig(config: M3EGalleryCardConfig): void {
+    this._config = { ...config };
+  }
+
+  private get _isIt(): boolean {
+    return getLocale(this.hass) === 'it';
+  }
+
+  private _emit(next: M3EGalleryCardConfig): void {
+    const cleaned = { ...next };
+    for (const k of [
+      'title',
+      'folder_sensor',
+      'folder',
+      'default_folder',
+      'target_entity',
+      'action_label',
+    ] as const) {
+      if (cleaned[k] === '') delete cleaned[k];
+    }
+    this._config = cleaned;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: cleaned },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onChanged = (ev: CustomEvent<{ value: Record<string, unknown> }>): void => {
+    if (!this._config) return;
+    this._emit({
+      ...this._config,
+      ...(ev.detail.value as Partial<M3EGalleryCardConfig>),
+    });
+  };
+
+  private _computeLabel = (schema: { name: string }): string => {
+    const labels: Record<string, string> = this._isIt
+      ? {
+          title: 'Titolo (opzionale)',
+          folder_sensor: 'Sensore cartella / immagini',
+          folder: 'Percorso base cartella (opzionale)',
+          group_by_subfolder: 'Raggruppa per sottocartella',
+          default_folder: 'Sottocartella predefinita',
+          carousel_layout: 'Layout M3 Carousel',
+          transparent: 'Sfondo trasparente',
+          height: 'Altezza carosello (px)',
+          show_filename: 'Mostra titolo immagine',
+          server_thumbnails: 'Miniature lato server (SamsungTV Smart)',
+          action_mode: 'Azione pulsante pop-up',
+          target_entity: 'Dispositivo di destinazione (Chromecast / TV)',
+          action_label: 'Etichetta pulsante personalizzata',
+          tap_action: 'Azione al tap sull’immagine',
+          show_current_artwork: 'Mostra opera attuale (Frame Art) come prima immagine',
+          current_artwork_entity: 'Sensore / Immagine Frame Art (opzionale, auto da TV)',
+        }
+      : {
+          title: 'Title (optional)',
+          folder_sensor: 'Folder / images sensor',
+          folder: 'Base folder path (optional)',
+          group_by_subfolder: 'Group by subfolder',
+          default_folder: 'Default subfolder',
+          carousel_layout: 'M3 Carousel layout',
+          transparent: 'Transparent background',
+          height: 'Carousel height (px)',
+          show_filename: 'Show image title',
+          server_thumbnails: 'Server-side thumbnails (SamsungTV Smart)',
+          action_mode: 'Popup button action',
+          target_entity: 'Target device (Chromecast / TV)',
+          action_label: 'Custom button label',
+          tap_action: 'Tap action on image',
+          show_current_artwork: 'Show current Frame Art artwork first in carousel',
+          current_artwork_entity: 'Frame Art sensor / image entity (optional, auto from TV)',
+        };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    const isIt = this._isIt;
+
+    const data = {
+      title: this._config.title ?? '',
+      folder_sensor: this._config.folder_sensor ?? this._config.sensor ?? '',
+      folder: this._config.folder ?? '',
+      group_by_subfolder: Boolean(this._config.group_by_subfolder),
+      default_folder: this._config.default_folder ?? '',
+      carousel_layout: this._config.carousel_layout ?? 'multi_browse',
+      transparent: Boolean(this._config.transparent),
+      height: this._config.height ?? 220,
+      show_filename: Boolean(this._config.show_filename),
+      server_thumbnails: Boolean(this._config.server_thumbnails),
+      action_mode: this._config.action_mode ?? 'cast',
+      target_entity: this._config.target_entity ?? this._config.frame_tv_entity ?? '',
+      action_label: this._config.action_label ?? '',
+      tap_action: this._config.tap_action ?? 'popup',
+      show_current_artwork: Boolean(this._config.show_current_artwork),
+      current_artwork_entity: this._config.current_artwork_entity ?? '',
+    };
+
+    const sourceSchema = [
+      { name: 'title', selector: { text: {} } },
+      { name: 'folder_sensor', selector: { entity: { domain: 'sensor' } } },
+      { name: 'folder', selector: { text: {} } },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'group_by_subfolder', selector: { boolean: {} } },
+          { name: 'server_thumbnails', selector: { boolean: {} } },
+        ],
+      },
+      ...(data.group_by_subfolder ? [{ name: 'default_folder', selector: { text: {} } }] : []),
+    ];
+
+    const actionSchema = [
+      {
+        name: 'action_mode',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: isIt
+              ? [
+                  { value: 'cast', label: 'Cast su Chromecast / Media Player (Predefinito)' },
+                  { value: 'frame_select', label: 'Samsung The Frame — Mostra opera' },
+                  { value: 'frame_upload', label: 'Samsung The Frame — Carica opera' },
+                  { value: 'custom', label: 'Azione personalizzata (YAML action:)' },
+                  { value: 'none', label: 'Solo anteprima (nessun pulsante)' },
+                ]
+              : [
+                  { value: 'cast', label: 'Cast to Chromecast / Media Player (Default)' },
+                  { value: 'frame_select', label: 'Samsung The Frame — Display artwork' },
+                  { value: 'frame_upload', label: 'Samsung The Frame — Upload artwork' },
+                  { value: 'custom', label: 'Custom service (YAML action:)' },
+                  { value: 'none', label: 'Preview only (no button)' },
+                ],
+          },
+        },
+      },
+      ...(data.action_mode !== 'none'
+        ? [
+            { name: 'target_entity', selector: { entity: { domain: 'media_player' } } },
+            { name: 'action_label', selector: { text: {} } },
+            { name: 'show_current_artwork', selector: { boolean: {} } },
+            ...(data.show_current_artwork
+              ? [
+                  {
+                    name: 'current_artwork_entity',
+                    selector: { entity: { domain: ['sensor', 'image', 'media_player'] } },
+                  },
+                ]
+              : []),
+          ]
+        : []),
+      {
+        name: 'tap_action',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: isIt
+              ? [
+                  { value: 'popup', label: 'Apri anteprima fullscreen + pulsante M3' },
+                  { value: 'action', label: 'Esegui azione direttamente' },
+                  { value: 'none', label: 'Nessuna azione' },
+                ]
+              : [
+                  { value: 'popup', label: 'Open fullscreen preview + M3 button' },
+                  { value: 'action', label: 'Run action immediately' },
+                  { value: 'none', label: 'None' },
+                ],
+          },
+        },
+      },
+    ];
+
+    const layoutSchema = [
+      {
+        name: 'carousel_layout',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: isIt
+              ? [
+                  { value: 'multi_browse', label: 'Multi-browse (M3 Predefinito)' },
+                  { value: 'hero', label: 'Hero (Immagine grande + anteprima)' },
+                  { value: 'center_hero', label: 'Hero centrato' },
+                  { value: 'uncontained', label: 'Uncontained (scorrimento uniforme)' },
+                ]
+              : [
+                  { value: 'multi_browse', label: 'Multi-browse (M3 Default)' },
+                  { value: 'hero', label: 'Hero (Large focus + peek)' },
+                  { value: 'center_hero', label: 'Center-aligned hero' },
+                  { value: 'uncontained', label: 'Uncontained (uniform items)' },
+                ],
+          },
+        },
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'height', selector: { number: { min: 140, max: 420, step: 10, mode: 'box' } } },
+          { name: 'show_filename', selector: { boolean: {} } },
+        ],
+      },
+      { name: 'transparent', selector: { boolean: {} } },
+    ];
+
+    return html`
+      <div class="editor-root">
+        <ha-expansion-panel outlined expanded>
+          <ha-icon slot="leading-icon" icon="mdi:image-multiple-outline"></ha-icon>
+          <span slot="header">${isIt ? 'Sorgente immagini' : 'Content & Source'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${sourceSchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${this._onChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+
+        <ha-expansion-panel outlined expanded>
+          <ha-icon slot="leading-icon" icon="mdi:cast"></ha-icon>
+          <span slot="header">${isIt ? 'Cast e Azioni' : 'Cast & Actions'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${actionSchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${this._onChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:view-carousel-outline"></ha-icon>
+          <span slot="header">${isIt ? 'Layout Carousel' : 'Carousel Layout'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${data}
+              .schema=${layoutSchema}
+              .computeLabel=${this._computeLabel}
+              @value-changed=${this._onChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+
+    .editor-root {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    ha-expansion-panel {
+      display: block;
+      --expansion-panel-summary-padding: 0 16px;
+      --expansion-panel-content-padding: 0;
+    }
+
+    .panel-body {
+      padding: 12px 16px 16px;
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-gallery-card-editor': M3EGalleryCardEditor;
+  }
+}
+
+
+===== src/editors/m3e-glance-card-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type {
+  HomeAssistant,
+  M3EGlanceCardConfig,
+  M3EGlanceItemConfig,
+} from '../types/home-assistant';
+import { getLocale } from '../utils/i18n';
+
+@customElement('m3e-glance-card-editor')
+export class M3EGlanceCardEditor extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EGlanceCardConfig;
+  @state() private _expandedIndex = 0;
+
+  public setConfig(config: M3EGlanceCardConfig): void {
+    const items = Array.isArray(config.items) ? config.items.map((i) => ({ ...i })) : [];
+    this._config = {
+      ...config,
+      items,
+    };
+    if (this._expandedIndex >= items.length) {
+      this._expandedIndex = items.length > 0 ? items.length - 1 : -1;
+    }
+  }
+
+  private get _isIt(): boolean {
+    return getLocale(this.hass) === 'it';
+  }
+
+  private _emitConfig(next: M3EGlanceCardConfig): void {
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onAppearanceChanged(ev: CustomEvent<{ value: Record<string, unknown> }>): void {
+    if (!this._config) return;
+    const val = ev.detail.value;
+    this._emitConfig({
+      ...this._config,
+      transparent: val.transparent as boolean,
+    });
+  }
+
+  private _onItemChanged(index: number, ev: CustomEvent<{ value: Record<string, unknown> }>): void {
+    if (!this._config) return;
+    const items = [...(this._config.items ?? [])];
+    const updated: M3EGlanceItemConfig = {
+      ...items[index],
+      ...(ev.detail.value as Partial<M3EGlanceItemConfig>),
+    } as M3EGlanceItemConfig;
+
+    // Clean empty optional fields so YAML stays tidy
+    if (!updated.name) delete updated.name;
+    if (!updated.attribute) delete updated.attribute;
+    if (!updated.secondary_attribute) delete updated.secondary_attribute;
+    if (!updated.icon) delete updated.icon;
+    if (!updated.unit) delete updated.unit;
+    if (!updated.navigation_path) delete updated.navigation_path;
+
+    items[index] = updated;
+    this._emitConfig({ ...this._config, items });
+  }
+
+  private _addItem(): void {
+    if (!this._config) return;
+    const items = [...(this._config.items ?? []), { entity: '', tap_action: 'more-info' as const }];
+    this._expandedIndex = items.length - 1;
+    this._emitConfig({ ...this._config, items });
+  }
+
+  private _removeItem(index: number, ev: Event): void {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const items = [...(this._config.items ?? [])];
+    items.splice(index, 1);
+    if (this._expandedIndex === index) {
+      this._expandedIndex = items.length > 0 ? Math.min(index, items.length - 1) : -1;
+    } else if (this._expandedIndex > index) {
+      this._expandedIndex -= 1;
+    }
+    this._emitConfig({ ...this._config, items });
+  }
+
+  private _onItemMoved = (ev: CustomEvent<{ oldIndex: number; newIndex: number }>): void => {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const { oldIndex, newIndex } = ev.detail;
+    const items = [...(this._config.items ?? [])];
+    if (
+      oldIndex < 0 ||
+      newIndex < 0 ||
+      oldIndex >= items.length ||
+      newIndex >= items.length ||
+      oldIndex === newIndex
+    ) {
+      return;
+    }
+    const [moved] = items.splice(oldIndex, 1);
+    items.splice(newIndex, 0, moved);
+    if (this._expandedIndex === oldIndex) {
+      this._expandedIndex = newIndex;
+    } else if (this._expandedIndex > oldIndex && this._expandedIndex <= newIndex) {
+      this._expandedIndex -= 1;
+    } else if (this._expandedIndex < oldIndex && this._expandedIndex >= newIndex) {
+      this._expandedIndex += 1;
+    }
+    this._emitConfig({ ...this._config, items });
+  };
+
+  private _toggleRow(idx: number): void {
+    this._expandedIndex = this._expandedIndex === idx ? -1 : idx;
+  }
+
+  private _onHeaderKeyDown(idx: number, ev: KeyboardEvent): void {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      this._toggleRow(idx);
+    }
+  }
+
+  private _buildItemSchema(item: M3EGlanceItemConfig): unknown[] {
+    const isIt = this._isIt;
+    const dataFields: unknown[] = [];
+
+    if (item.entity) {
+      dataFields.push({
+        type: 'grid',
+        name: '',
+        schema: [
+          {
+            name: 'attribute',
+            selector: { attribute: { entity_id: item.entity } },
+          },
+          {
+            name: 'secondary_attribute',
+            selector: { attribute: { entity_id: item.entity } },
+          },
+        ],
+      });
+    }
+    dataFields.push({ name: 'unit', selector: { text: {} } });
+
+    const interactionFields: unknown[] = [
+      {
+        name: 'tap_action',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: isIt
+              ? [
+                  { value: 'popup', label: 'Apri popup M3E' },
+                  { value: 'more-info', label: 'Dettagli entità (More-info)' },
+                  { value: 'toggle', label: 'Toggle stato' },
+                  { value: 'navigate', label: 'Naviga / Apri Pop-up (#hash)' },
+                  { value: 'none', label: 'Nessuna azione' },
+                ]
+              : [
+                  { value: 'popup', label: 'Open M3E popup' },
+                  { value: 'more-info', label: 'More info' },
+                  { value: 'toggle', label: 'Toggle' },
+                  { value: 'navigate', label: 'Navigate / Open Popup (#hash)' },
+                  { value: 'none', label: 'None' },
+                ],
+          },
+        },
+      },
+    ];
+
+    if (item.tap_action === 'navigate') {
+      interactionFields.push({ name: 'navigation_path', selector: { navigation: {} } });
+    }
+
+    return [
+      { name: 'entity', required: true, selector: { entity: {} } },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ],
+      },
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: isIt ? 'Dati e formattazione' : 'Data & formatting',
+        schema: dataFields,
+      },
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: isIt ? 'Interazioni' : 'Interactions',
+        schema: interactionFields,
+      },
+    ];
+  }
+
+  private _computeItemLabel = (schema: { name: string }): string => {
+    const labels: Record<string, string> = this._isIt
+      ? {
+          entity: 'Entità',
+          attribute: 'Attributo valore (vuoto = stato)',
+          secondary_attribute: 'Attributo extra etichetta (es. AQI • Valore)',
+          name: 'Nome personalizzato',
+          unit: 'Unità / Suffisso (es. °)',
+          icon: 'Icona personalizzata (vuoto = M3 auto)',
+          tap_action: 'Azione al tap',
+          navigation_path: 'Percorso (/lovelace/..., #popup, script.*)',
+        }
+      : {
+          entity: 'Entity',
+          attribute: 'Value attribute (empty = state)',
+          secondary_attribute: 'Secondary label attribute (e.g. AQI • Value)',
+          name: 'Custom name',
+          unit: 'Unit / Suffix (e.g. °)',
+          icon: 'Custom icon (empty = M3 auto)',
+          tap_action: 'Tap action',
+          navigation_path: 'Navigation path (/lovelace/..., #popup, script.*)',
+        };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  private _computeAppearanceLabel = (schema: { name: string }): string => {
+    if (schema.name === 'transparent') {
+      return this._isIt
+        ? 'Sfondo trasparente (integrato nella dashboard)'
+        : 'Transparent background (blend into dashboard)';
+    }
+    return schema.name;
+  };
+
+  private _itemTitle(item: M3EGlanceItemConfig, index: number): string {
+    if (item.name) return item.name;
+    if (item.entity) {
+      const st = this.hass?.states[item.entity];
+      return (st?.attributes.friendly_name as string | undefined) || item.entity;
+    }
+    return this._isIt ? `Entità #${index + 1}` : `Entity #${index + 1}`;
+  }
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    const items = this._config.items ?? [];
+    const isIt = this._isIt;
+
+    return html`
+      <div class="editor-root">
+        <ha-expansion-panel outlined expanded>
+          <ha-icon slot="leading-icon" icon="mdi:format-list-bulleted"></ha-icon>
+          <span slot="header">${isIt ? `Entità (${items.length})` : `Entities (${items.length})`}</span>
+          <div class="panel-body">
+            ${items.length === 0
+              ? html`
+                  <div class="empty-hint">
+                    ${isIt ? 'Nessuna entità aggiunta.' : 'No entities added yet.'}
+                  </div>
+                `
+              : html`
+                  <ha-sortable handle-selector=".drag-handle" @item-moved=${this._onItemMoved}>
+                    <div class="items-list">
+                      ${items.map((item, idx) => {
+                        const expanded = this._expandedIndex === idx;
+                        const stateObj = item.entity ? this.hass?.states[item.entity] : undefined;
+                        const formData = {
+                          entity: item.entity ?? '',
+                          attribute: item.attribute ?? '',
+                          secondary_attribute: item.secondary_attribute ?? '',
+                          name: item.name ?? '',
+                          unit: item.unit ?? '',
+                          icon: item.icon ?? '',
+                          tap_action: item.tap_action ?? 'more-info',
+                          navigation_path: item.navigation_path ?? '',
+                        };
+
+                        return html`
+                          <div class="item-row ${expanded ? 'is-expanded' : ''}">
+                            <div
+                              class="item-header"
+                              role="button"
+                              tabindex="0"
+                              aria-expanded=${expanded ? 'true' : 'false'}
+                              @click=${() => this._toggleRow(idx)}
+                              @keydown=${(e: KeyboardEvent) => this._onHeaderKeyDown(idx, e)}
+                            >
+                              <div class="drag-handle" @click=${(e: Event) => e.stopPropagation()}>
+                                <ha-icon icon="mdi:drag"></ha-icon>
+                              </div>
+
+                              <div class="item-icon" aria-hidden="true">
+                                ${item.icon
+                                  ? html`<ha-icon .icon=${item.icon}></ha-icon>`
+                                  : stateObj
+                                    ? html`<ha-state-icon
+                                        .hass=${this.hass}
+                                        .stateObj=${stateObj}
+                                      ></ha-state-icon>`
+                                    : html`<ha-icon icon="mdi:circle-outline"></ha-icon>`}
+                              </div>
+
+                              <div class="item-summary">
+                                <span class="item-title">${this._itemTitle(item, idx)}</span>
+                                <span class="item-sub">
+                                  ${item.entity
+                                    ? item.attribute
+                                      ? `${item.entity} · ${item.attribute}`
+                                      : item.entity
+                                    : isIt
+                                      ? 'Seleziona un’entità'
+                                      : 'Select an entity'}
+                                </span>
+                              </div>
+
+                              <div class="item-actions">
+                                <ha-icon-button
+                                  class="row-action"
+                                  .label=${expanded
+                                    ? isIt
+                                      ? 'Comprimi'
+                                      : 'Collapse'
+                                    : isIt
+                                      ? 'Modifica'
+                                      : 'Edit'}
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this._toggleRow(idx);
+                                  }}
+                                >
+                                  <ha-icon
+                                    icon=${expanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+                                  ></ha-icon>
+                                </ha-icon-button>
+                                <ha-icon-button
+                                  class="row-action danger"
+                                  .label=${isIt ? 'Rimuovi' : 'Remove'}
+                                  @click=${(e: Event) => this._removeItem(idx, e)}
+                                >
+                                  <ha-icon icon="mdi:delete-outline"></ha-icon>
+                                </ha-icon-button>
+                              </div>
+                            </div>
+
+                            ${expanded
+                              ? html`
+                                  <div class="item-body">
+                                    <ha-form
+                                      .hass=${this.hass}
+                                      .data=${formData}
+                                      .schema=${this._buildItemSchema(item)}
+                                      .computeLabel=${this._computeItemLabel}
+                                      @value-changed=${(
+                                        e: CustomEvent<{ value: Record<string, unknown> }>,
+                                      ) => this._onItemChanged(idx, e)}
+                                    ></ha-form>
+                                  </div>
+                                `
+                              : nothing}
+                          </div>
+                        `;
+                      })}
+                    </div>
+                  </ha-sortable>
+                `}
+
+            <div class="add-row">
+              <ha-button appearance="filled" size="small" @click=${this._addItem}>
+                <ha-icon slot="start" icon="mdi:plus"></ha-icon>
+                ${isIt ? 'Aggiungi entità' : 'Add entity'}
+              </ha-button>
+            </div>
+          </div>
+        </ha-expansion-panel>
+
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
+          <span slot="header">${isIt ? 'Aspetto' : 'Appearance'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${{ transparent: this._config.transparent !== false }}
+              .schema=${[{ name: 'transparent', selector: { boolean: {} } }]}
+              .computeLabel=${this._computeAppearanceLabel}
+              @value-changed=${this._onAppearanceChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+
+    .editor-root {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    ha-expansion-panel {
+      display: block;
+      --expansion-panel-summary-padding: 0 16px;
+      --expansion-panel-content-padding: 0;
+    }
+
+    .panel-body {
+      padding: 12px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .empty-hint {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+      padding: 4px 2px;
+    }
+
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item-row {
+      border-radius: var(--ha-border-radius-lg, 12px);
+      border: 1px solid var(--outline-color, var(--divider-color));
+      background: var(--card-background-color, transparent);
+      overflow: hidden;
+      transition: border-color 150ms ease;
+    }
+
+    .item-row.is-expanded {
+      border-color: var(--primary-color);
+    }
+
+    .item-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 52px;
+      padding: 4px 6px 4px 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .item-header:hover {
+      background: var(--secondary-background-color, rgba(128, 128, 128, 0.06));
+    }
+
+    .drag-handle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 36px;
+      color: var(--secondary-text-color);
+      cursor: grab;
+      flex-shrink: 0;
+      --mdc-icon-size: 20px;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    .item-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
+      color: var(--secondary-text-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      --mdc-icon-size: 19px;
+    }
+
+    .item-summary {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .item-title {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-sub {
+      font-size: 12px;
+      line-height: 1.3;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-actions {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .row-action {
+      color: var(--secondary-text-color);
+      --mdc-icon-button-size: 36px;
+      --mdc-icon-size: 20px;
+    }
+
+    .row-action.danger:hover {
+      color: var(--error-color);
+    }
+
+    .item-body {
+      padding: 12px 14px 14px;
+      border-top: 1px solid var(--divider-color);
+    }
+
+    .add-row {
+      display: flex;
+      justify-content: flex-start;
+      padding-top: 2px;
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-glance-card-editor': M3EGlanceCardEditor;
+  }
+}
+
+
+===== src/editors/m3e-people-card-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type {
+  HomeAssistant,
+  M3EPeopleCardConfig,
+  M3EPeopleItemConfig,
+} from '../types/home-assistant';
+import { getLocale } from '../utils/i18n';
+
+@customElement('m3e-people-card-editor')
+export class M3EPeopleCardEditor extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3EPeopleCardConfig;
+  @state() private _expandedIndex = 0;
+
+  public setConfig(config: M3EPeopleCardConfig): void {
+    const items = Array.isArray(config.items) ? config.items.map((i) => ({ ...i })) : [];
+    this._config = {
+      ...config,
+      items,
+    };
+    if (this._expandedIndex >= items.length) {
+      this._expandedIndex = items.length > 0 ? items.length - 1 : -1;
+    }
+  }
+
+  private get _isIt(): boolean {
+    return getLocale(this.hass) === 'it';
+  }
+
+  private _emitConfig(next: M3EPeopleCardConfig): void {
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        detail: { config: next },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _onAppearanceChanged(ev: CustomEvent<{ value: Record<string, unknown> }>): void {
+    if (!this._config) return;
+    const val = ev.detail.value;
+    this._emitConfig({
+      ...this._config,
+      layout: (val.layout as M3EPeopleCardConfig['layout']) ?? 'scroll',
+      size: (val.size as M3EPeopleCardConfig['size']) ?? 'default',
+      transparent: val.transparent as boolean,
+      show_presence_indicator: val.show_presence_indicator as boolean,
+    });
+  }
+
+  private _onItemChanged(index: number, ev: CustomEvent<{ value: Record<string, unknown> }>): void {
+    if (!this._config) return;
+    const items = [...(this._config.items ?? [])];
+    const updated: M3EPeopleItemConfig = {
+      ...items[index],
+      ...(ev.detail.value as Partial<M3EPeopleItemConfig>),
+    } as M3EPeopleItemConfig;
+
+    if (!updated.name) delete updated.name;
+    if (!updated.icon) delete updated.icon;
+    if (!updated.image) delete updated.image;
+    if (!updated.navigation_path) delete updated.navigation_path;
+    if (!updated.popup_action_label) delete updated.popup_action_label;
+    if (!updated.popup_action_icon) delete updated.popup_action_icon;
+    if (!updated.popup_action_entity) delete updated.popup_action_entity;
+    if (!updated.popup_action_service) delete updated.popup_action_service;
+    if (!updated.popup_action_navigation) delete updated.popup_action_navigation;
+
+    items[index] = updated;
+    this._emitConfig({ ...this._config, items });
+  }
+
+  private _addItem(): void {
+    if (!this._config) return;
+    const items = [...(this._config.items ?? []), { entity: '', tap_action: 'popup' as const }];
+    this._expandedIndex = items.length - 1;
+    this._emitConfig({ ...this._config, items });
+  }
+
+  private _removeItem(index: number, ev: Event): void {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const items = [...(this._config.items ?? [])];
+    items.splice(index, 1);
+    if (this._expandedIndex === index) {
+      this._expandedIndex = items.length > 0 ? Math.min(index, items.length - 1) : -1;
+    } else if (this._expandedIndex > index) {
+      this._expandedIndex -= 1;
+    }
+    this._emitConfig({ ...this._config, items });
+  }
+
+  private _onItemMoved = (ev: CustomEvent<{ oldIndex: number; newIndex: number }>): void => {
+    ev.stopPropagation();
+    if (!this._config) return;
+    const { oldIndex, newIndex } = ev.detail;
+    const items = [...(this._config.items ?? [])];
+    if (
+      oldIndex < 0 ||
+      newIndex < 0 ||
+      oldIndex >= items.length ||
+      newIndex >= items.length ||
+      oldIndex === newIndex
+    ) {
+      return;
+    }
+    const [moved] = items.splice(oldIndex, 1);
+    items.splice(newIndex, 0, moved);
+    if (this._expandedIndex === oldIndex) {
+      this._expandedIndex = newIndex;
+    } else if (this._expandedIndex > oldIndex && this._expandedIndex <= newIndex) {
+      this._expandedIndex -= 1;
+    } else if (this._expandedIndex < oldIndex && this._expandedIndex >= newIndex) {
+      this._expandedIndex += 1;
+    }
+    this._emitConfig({ ...this._config, items });
+  };
+
+  private _toggleRow(idx: number): void {
+    this._expandedIndex = this._expandedIndex === idx ? -1 : idx;
+  }
+
+  private _onHeaderKeyDown(idx: number, ev: KeyboardEvent): void {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      this._toggleRow(idx);
+    }
+  }
+
+  private _buildAppearanceSchema(): unknown[] {
+    const isIt = this._isIt;
+    return [
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          {
+            name: 'layout',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  {
+                    value: 'scroll',
+                    label: isIt
+                      ? 'Orizzontale scorrevole (At a Glance)'
+                      : 'Horizontal scroll (At a Glance)',
+                  },
+                  {
+                    value: 'row',
+                    label: isIt ? 'Riga intera (senza scorrimento)' : 'Full row (no scroll)',
+                  },
+                  {
+                    value: 'list',
+                    label: isIt ? 'Elenco verticale a tutta riga' : 'Vertical full-width list',
+                  },
+                ],
+              },
+            },
+          },
+          {
+            name: 'size',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: 'default', label: isIt ? 'Standard (46px)' : 'Default (46px)' },
+                  { value: 'compact', label: isIt ? 'Compatta (36px)' : 'Compact (36px)' },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      { name: 'transparent', selector: { boolean: {} } },
+      { name: 'show_presence_indicator', selector: { boolean: {} } },
+    ];
+  }
+
+  private _buildItemSchema(item: M3EPeopleItemConfig): unknown[] {
+    const isIt = this._isIt;
+    const tapAction = item.tap_action ?? 'popup';
+    const schema: unknown[] = [
+      {
+        name: 'entity',
+        required: true,
+        selector: { entity: { domain: ['person', 'device_tracker'] } },
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'name', selector: { text: {} } },
+          { name: 'icon', selector: { icon: {} } },
+        ],
+      },
+      { name: 'image', selector: { text: {} } },
+      {
+        name: 'tap_action',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: [
+              {
+                value: 'popup',
+                label: isIt
+                  ? 'Popup Mappa M3E (se GPS disponibile)'
+                  : 'M3E Map Popup (if GPS available)',
+              },
+              {
+                value: 'more-info',
+                label: isIt ? 'Dettagli persona (More-info)' : 'Person details (More-info)',
+              },
+              {
+                value: 'navigate',
+                label: isIt ? 'Naviga / Apri Pop-up (#hash)' : 'Navigate / Open Pop-up (#hash)',
+              },
+              { value: 'none', label: isIt ? 'Nessuna azione' : 'None' },
+            ],
+          },
+        },
+      },
+    ];
+
+    if (tapAction === 'navigate') {
+      schema.push({ name: 'navigation_path', selector: { navigation: {} } });
+    }
+
+    if (tapAction === 'popup') {
+      schema.push({
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: isIt
+          ? 'Pulsante azione in basso nel popup (facoltativo)'
+          : 'Bottom action button in popup (optional)',
+        schema: [
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'popup_action_label', selector: { text: {} } },
+              { name: 'popup_action_icon', selector: { icon: {} } },
+            ],
+          },
+          {
+            name: 'popup_action_entity',
+            selector: {
+              entity: {
+                domain: ['button', 'input_button', 'script', 'scene', 'switch', 'automation'],
+              },
+            },
+          },
+          { name: 'popup_action_service', selector: { text: {} } },
+          { name: 'popup_action_navigation', selector: { navigation: {} } },
+        ],
+      });
+    }
+
+    return schema;
+  }
+
+  private _computeAppearanceLabel = (schema: { name: string }): string => {
+    const isIt = this._isIt;
+    const labels: Record<string, string> = isIt
+      ? {
+          layout: 'Layout visualizzazione',
+          size: 'Dimensione',
+          transparent: 'Sfondo trasparente (stile At a Glance)',
+          show_presence_indicator: 'Indicatore presenza (pallino quando in casa)',
+        }
+      : {
+          layout: 'Display layout',
+          size: 'Size',
+          transparent: 'Transparent background (At a Glance style)',
+          show_presence_indicator: 'Presence indicator dot when Home',
+        };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  private _computeItemLabel = (schema: { name: string }): string => {
+    const isIt = this._isIt;
+    const labels: Record<string, string> = isIt
+      ? {
+          entity: 'Persona (person.* o device_tracker.*)',
+          name: 'Nome personalizzato',
+          icon: 'Icona personalizzata (sostituisce la foto)',
+          image: 'URL immagine personalizzata (opzionale)',
+          tap_action: 'Azione al tap',
+          navigation_path: 'Percorso (/lovelace/..., #popup, script.*)',
+          popup_action_label: 'Nome pulsante',
+          popup_action_icon: 'Icona pulsante',
+          popup_action_entity: 'Entità azione (button, script, scene, switch...)',
+          popup_action_service: 'Servizio personalizzato (es. notify.mobile_app_...)',
+          popup_action_navigation: 'Oppure percorso di navigazione (/lovelace/..., #hash)',
+        }
+      : {
+          entity: 'Person (person.* or device_tracker.*)',
+          name: 'Custom name',
+          icon: 'Custom icon (replaces photo)',
+          image: 'Custom image URL (optional)',
+          tap_action: 'Tap action',
+          navigation_path: 'Navigation path (/lovelace/..., #popup, script.*)',
+          popup_action_label: 'Button label',
+          popup_action_icon: 'Button icon',
+          popup_action_entity: 'Action entity (button, script, scene, switch...)',
+          popup_action_service: 'Custom service (e.g. notify.mobile_app_...)',
+          popup_action_navigation: 'Or navigation path (/lovelace/..., #hash)',
+        };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  private _itemTitle(item: M3EPeopleItemConfig, index: number): string {
+    if (item.name) return item.name;
+    if (item.entity) {
+      const st = this.hass?.states[item.entity];
+      return (st?.attributes.friendly_name as string | undefined) || item.entity;
+    }
+    return this._isIt ? `Persona #${index + 1}` : `Person #${index + 1}`;
+  }
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+    const items = this._config.items ?? [];
+    const isIt = this._isIt;
+
+    return html`
+      <div class="editor-root">
+        <ha-expansion-panel outlined expanded>
+          <ha-icon slot="leading-icon" icon="mdi:account-group-outline"></ha-icon>
+          <span slot="header">
+            ${isIt ? `Persone (${items.length})` : `People (${items.length})`}
+          </span>
+
+          <div class="panel-body">
+            ${items.length === 0
+              ? html`
+                  <div class="empty-hint">
+                    ${isIt
+                      ? 'Nessuna persona configurata. Aggiungi la prima persona qui sotto.'
+                      : 'No people configured. Add your first person below.'}
+                  </div>
+                `
+              : html`
+                  <ha-sortable
+                    handle-selector=".drag-handle"
+                    @item-moved=${this._onItemMoved}
+                  >
+                    <div class="items-list">
+                      ${items.map((item, idx) => {
+                        const expanded = this._expandedIndex === idx;
+                        const stateObj = item.entity ? this.hass?.states[item.entity] : undefined;
+                        const picture =
+                          !item.icon &&
+                          (item.image?.trim() ||
+                            (stateObj?.attributes.entity_picture as string | undefined)?.trim());
+                        const formData = {
+                          entity: item.entity ?? '',
+                          name: item.name ?? '',
+                          icon: item.icon ?? '',
+                          image: item.image ?? '',
+                          tap_action: item.tap_action ?? 'popup',
+                          navigation_path: item.navigation_path ?? '',
+                          popup_action_label: item.popup_action_label ?? '',
+                          popup_action_icon: item.popup_action_icon ?? '',
+                          popup_action_entity: item.popup_action_entity ?? '',
+                          popup_action_service: item.popup_action_service ?? '',
+                          popup_action_navigation: item.popup_action_navigation ?? '',
+                        };
+
+                        return html`
+                          <div class="item-row ${expanded ? 'is-expanded' : ''}">
+                            <div
+                              class="item-header"
+                              role="button"
+                              tabindex="0"
+                              aria-expanded=${expanded ? 'true' : 'false'}
+                              @click=${() => this._toggleRow(idx)}
+                              @keydown=${(e: KeyboardEvent) => this._onHeaderKeyDown(idx, e)}
+                            >
+                              <div class="drag-handle" @click=${(e: Event) => e.stopPropagation()}>
+                                <ha-icon icon="mdi:drag"></ha-icon>
+                              </div>
+
+                              <div class="item-avatar" aria-hidden="true">
+                                ${picture
+                                  ? html`<img src=${picture} alt="" />`
+                                  : item.icon
+                                    ? html`<ha-icon .icon=${item.icon}></ha-icon>`
+                                    : stateObj
+                                      ? html`<ha-state-icon
+                                          .hass=${this.hass}
+                                          .stateObj=${stateObj}
+                                        ></ha-state-icon>`
+                                      : html`<ha-icon icon="mdi:account-outline"></ha-icon>`}
+                              </div>
+
+                              <div class="item-summary">
+                                <span class="item-title">${this._itemTitle(item, idx)}</span>
+                                <span class="item-sub">
+                                  ${item.entity ||
+                                    (isIt ? 'Seleziona una persona' : 'Select a person')}
+                                </span>
+                              </div>
+
+                              <div class="item-actions">
+                                <ha-icon-button
+                                  class="row-action"
+                                  .label=${expanded
+                                    ? isIt
+                                      ? 'Comprimi'
+                                      : 'Collapse'
+                                    : isIt
+                                      ? 'Modifica'
+                                      : 'Edit'}
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this._toggleRow(idx);
+                                  }}
+                                >
+                                  <ha-icon
+                                    icon=${expanded ? 'mdi:chevron-up' : 'mdi:chevron-down'}
+                                  ></ha-icon>
+                                </ha-icon-button>
+                                <ha-icon-button
+                                  class="row-action danger"
+                                  .label=${isIt ? 'Rimuovi' : 'Remove'}
+                                  @click=${(e: Event) => this._removeItem(idx, e)}
+                                >
+                                  <ha-icon icon="mdi:delete-outline"></ha-icon>
+                                </ha-icon-button>
+                              </div>
+                            </div>
+
+                            ${expanded
+                              ? html`
+                                  <div class="item-body">
+                                    <ha-form
+                                      .hass=${this.hass}
+                                      .data=${formData}
+                                      .schema=${this._buildItemSchema(item)}
+                                      .computeLabel=${this._computeItemLabel}
+                                      @value-changed=${(
+                                        e: CustomEvent<{ value: Record<string, unknown> }>,
+                                      ) => this._onItemChanged(idx, e)}
+                                    ></ha-form>
+                                  </div>
+                                `
+                              : nothing}
+                          </div>
+                        `;
+                      })}
+                    </div>
+                  </ha-sortable>
+                `}
+
+            <div class="add-row">
+              <ha-button appearance="filled" size="small" @click=${this._addItem}>
+                <ha-icon slot="start" icon="mdi:plus"></ha-icon>
+                ${isIt ? 'Aggiungi persona' : 'Add person'}
+              </ha-button>
+            </div>
+          </div>
+        </ha-expansion-panel>
+
+        <ha-expansion-panel outlined>
+          <ha-icon slot="leading-icon" icon="mdi:palette-outline"></ha-icon>
+          <span slot="header">${isIt ? 'Aspetto e Layout' : 'Appearance & Layout'}</span>
+          <div class="panel-body">
+            <ha-form
+              .hass=${this.hass}
+              .data=${{
+                layout: this._config.layout ?? 'scroll',
+                size: this._config.size ?? 'default',
+                transparent: this._config.transparent !== false,
+                show_presence_indicator: this._config.show_presence_indicator !== false,
+              }}
+              .schema=${this._buildAppearanceSchema()}
+              .computeLabel=${this._computeAppearanceLabel}
+              @value-changed=${this._onAppearanceChanged}
+            ></ha-form>
+          </div>
+        </ha-expansion-panel>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+
+    .editor-root {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    ha-expansion-panel {
+      display: block;
+      --expansion-panel-summary-padding: 0 16px;
+      --expansion-panel-content-padding: 0;
+    }
+
+    .panel-body {
+      padding: 12px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .empty-hint {
+      font-size: 13px;
+      color: var(--secondary-text-color);
+      padding: 4px 2px;
+    }
+
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item-row {
+      border-radius: var(--ha-card-border-radius, 12px);
+      border: 1px solid var(--outline-color, var(--divider-color, rgba(128, 128, 128, 0.25)));
+      background: var(--card-background-color, transparent);
+      overflow: hidden;
+      transition: border-color 160ms ease;
+    }
+
+    .item-row.is-expanded {
+      border-color: var(--primary-color);
+    }
+
+    .item-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 6px 6px 8px;
+      min-height: 52px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .item-header:hover {
+      background: rgba(var(--rgb-primary-text-color, 128, 128, 128), 0.04);
+    }
+
+    .drag-handle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 36px;
+      color: var(--secondary-text-color);
+      cursor: grab;
+      flex-shrink: 0;
+    }
+
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    .item-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--secondary-background-color, rgba(128, 128, 128, 0.14));
+      color: var(--secondary-text-color);
+      flex-shrink: 0;
+    }
+
+    .item-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .item-avatar ha-icon,
+    .item-avatar ha-state-icon {
+      --mdc-icon-size: 20px;
+    }
+
+    .item-summary {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .item-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--primary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-sub {
+      font-size: 12px;
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-actions {
+      display: inline-flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .row-action {
+      --mdc-icon-button-size: 36px;
+      --mdc-icon-size: 20px;
+      color: var(--secondary-text-color);
+    }
+
+    .row-action.danger:hover {
+      color: var(--error-color, #db4437);
+    }
+
+    .item-body {
+      padding: 12px 14px 16px;
+      border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+    }
+
+    .add-row {
+      display: flex;
+      justify-content: flex-start;
+      padding-top: 2px;
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-people-card-editor': M3EPeopleCardEditor;
+  }
+}
+
+
+===== src/editors/m3e-popup-card-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type { HomeAssistant, M3EPopupCardConfig } from '../types/home-assistant';
+import {
+  registerPopupEditor,
+  unregisterPopupEditor,
+  type M3EPopupEditorHandle,
+} from '../utils/popup-editor-bridge';
+import {
+  expandEditDialogPreviewPane,
+  openOfficialHACardDialog,
+} from '../utils/ha-native-card-dialog';
+
+@customElement('m3e-popup-card-editor')
+export class M3EPopupCardEditor extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ attribute: false }) public lovelace?: unknown;
+  @state() private _config?: M3EPopupCardConfig;
+
+  private readonly _bridgeHandle: M3EPopupEditorHandle = {
+    getConfig: () => this._config,
+    updateCards: (cards) => {
+      if (!this._config) return;
+      this._emitConfig({ ...this._config, cards });
+    },
+    openAddCard: () => {
+      if (!this.hass || !this._config) return;
+      void openOfficialHACardDialog({
+        hass: this.hass,
+        popupConfig: this._config,
+        mode: 'add',
+        onCardsUpdated: (cards) => {
+          if (this._config) this._emitConfig({ ...this._config, cards });
+        },
+      });
+    },
+    openEditCard: (index) => {
+      if (!this.hass || !this._config) return;
+      void openOfficialHACardDialog({
+        hass: this.hass,
+        popupConfig: this._config,
+        mode: 'edit',
+        index,
+        onCardsUpdated: (cards) => {
+          if (this._config) this._emitConfig({ ...this._config, cards });
+        },
+      });
+    },
+  };
+
+  public setConfig(config: M3EPopupCardConfig): void {
+    this._config = {
+      show_header_button: true,
+      show_state: true,
+      ...config,
+      hash: config.hash || '#popup',
+    };
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    registerPopupEditor(this._bridgeHandle);
+    requestAnimationFrame(() => expandEditDialogPreviewPane());
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    unregisterPopupEditor(this._bridgeHandle);
+  }
+
+  private _emitConfig(next: M3EPopupCardConfig): void {
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        bubbles: true,
+        composed: true,
+        detail: { config: next },
+      }),
+    );
+  }
+
+  private _onValueChanged = (e: CustomEvent<{ value: Partial<M3EPopupCardConfig> }>): void => {
+    if (!this._config) return;
+    this._emitConfig({ ...this._config, ...e.detail.value });
+  };
+
+  private _computeLabel = (schema: { name: string }): string => {
+    const labels: Record<string, string> = {
+      hash: 'Percorso / #hash del Pop-up',
+      entity: 'Entità header (pulsante a destra e titolo automatico)',
+      name: 'Titolo personalizzato (vuoto = nome entità)',
+      icon: 'Icona personalizzata pulsante header',
+      use_entity_icon: 'Usa icona nativa entità',
+      show_header_button: 'Mostra pulsante azione a destra',
+      show_state: 'Mostra stato sotto il titolo',
+    };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+
+    const schema = [
+      {
+        name: 'hash',
+        required: true,
+        selector: { navigation: {} },
+      },
+      {
+        name: 'entity',
+        selector: { entity: {} },
+      },
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: 'Header (Titolo e Pulsante)',
+        schema: [
+          {
+            name: 'name',
+            selector: { entity_name: {} },
+            context: { entity: 'entity' },
+          },
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'icon', selector: { icon: {} } },
+              { name: 'use_entity_icon', selector: { boolean: {} } },
+            ],
+          },
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'show_header_button', selector: { boolean: {} } },
+              { name: 'show_state', selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+    ];
+
+    return html`
+      <div class="editor-stack">
+        <ha-form
+          .hass=${this.hass}
+          .data=${this._config}
+          .schema=${schema}
+          .computeLabel=${this._computeLabel}
+          @value-changed=${this._onValueChanged}
+        ></ha-form>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    .editor-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: min(480px, 58dvh);
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-popup-card-editor': M3EPopupCardEditor;
+  }
+}
+
+
+===== src/editors/m3e-remote-card-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type {
+  HomeAssistant,
+  M3ERemoteCardConfig,
+  M3ERemoteCustomControl,
+} from '../types/home-assistant';
+import { findSiblingEntityId } from '../utils/remote-commands';
+import './m3e-remote-custom-controls-editor';
+
+@customElement('m3e-remote-card-editor')
+export class M3ERemoteCardEditor extends LitElement {
+  @property({ attribute: false }) public hass?: HomeAssistant;
+  @state() private _config?: M3ERemoteCardConfig;
+
+  public setConfig(config: M3ERemoteCardConfig): void {
+    this._config = {
+      pad_mode: 'touchpad',
+      show_volume: true,
+      show_transport: true,
+      show_channels: false,
+      show_source: true,
+      show_power: true,
+      ...config,
+    };
+  }
+
+  private _emitConfig(next: M3ERemoteCardConfig): void {
+    this._config = next;
+    this.dispatchEvent(
+      new CustomEvent('config-changed', {
+        bubbles: true,
+        composed: true,
+        detail: { config: next },
+      }),
+    );
+  }
+
+  private _onValueChanged = (e: CustomEvent<{ value: Partial<M3ERemoteCardConfig> }>): void => {
+    if (!this._config) return;
+    const next: M3ERemoteCardConfig = { ...this._config, ...e.detail.value };
+    this._emitConfig(next);
+  };
+
+  private _onCustomControlsChanged = (
+    e: CustomEvent<{ controls: M3ERemoteCustomControl[] }>,
+  ): void => {
+    if (!this._config) return;
+    const next: M3ERemoteCardConfig = {
+      ...this._config,
+      remote_custom_controls: e.detail.controls,
+    };
+    this._emitConfig(next);
+  };
+
+  private _computeLabel = (schema: { name: string }): string => {
+    const labels: Record<string, string> = {
+      entity: 'Entità TV / Media Player / Remote',
+      status_entity: 'Entità stato dispositivo (opzionale)',
+      name: 'Nome',
+      icon: 'Icona personalizzata',
+      use_entity_icon: 'Usa icona nativa entità',
+      transparent: 'Sfondo trasparente (bypassa Material You Utilities)',
+      pad_mode: 'Modalità Pad direzionale',
+      show_touchpad: 'Mostra Touchpad / D-Pad',
+      show_volume: 'Mostra bilanciere Volume + Mute',
+      show_essentials: 'Mostra 3 tasti essenziali (Back · Home · Assist)',
+      show_transport: 'Mostra controlli riproduzione (Play / Pause)',
+      show_channels: 'Mostra selettore Canali (CH −/+)',
+      show_source: 'Mostra pulsante Sorgenti (Source)',
+      show_power: 'Mostra pulsante Accensione (Power)',
+      remote_entity: 'Entità Remote / Trasmettitore (opzionale)',
+      remote_device: 'Device ID trasmettitore (multi-dispositivo)',
+      dpad_up: 'Pad Su',
+      dpad_down: 'Pad Giù',
+      dpad_left: 'Pad Sinistra',
+      dpad_right: 'Pad Destra',
+      dpad_center: 'Pad Selezione / OK',
+      back: 'Indietro (Back)',
+      home: 'Home',
+      assist: 'Assistente / Ricerca',
+      volume_up: 'Volume +',
+      volume_down: 'Volume −',
+      mute: 'Mute',
+      unmute: 'Unmute',
+      power_on: 'Accensione (On)',
+      power_off: 'Spegnimento (Off)',
+      play: 'Play',
+      pause: 'Pause',
+      prev: 'Precedente',
+      next: 'Successivo',
+      ch_up: 'Canale +',
+      ch_down: 'Canale −',
+    };
+    return labels[schema.name] ?? schema.name;
+  };
+
+  protected render() {
+    if (!this.hass || !this._config) return nothing;
+
+    const topSchema = [
+      {
+        name: 'entity',
+        required: true,
+        selector: { entity: { domain: ['media_player', 'remote'] } },
+      },
+      {
+        name: 'pad_mode',
+        selector: {
+          select: {
+            mode: 'dropdown',
+            options: [
+              { value: 'touchpad', label: 'Touchpad gestuale (stile Google Home)' },
+              { value: 'dpad', label: 'D-Pad a 4 frecce + OK (ideale per mouse)' },
+            ],
+          },
+        },
+      },
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: 'Contenuto e Aspetto',
+        schema: [
+          { name: 'name', selector: { text: {} } },
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'icon', selector: { icon: {} } },
+              { name: 'use_entity_icon', selector: { boolean: {} } },
+            ],
+          },
+          { name: 'status_entity', selector: { entity: {} } },
+          { name: 'transparent', selector: { boolean: {} } },
+        ],
+      },
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: 'Sezioni Telecomando',
+        schema: [
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'show_touchpad', selector: { boolean: {} } },
+              { name: 'show_volume', selector: { boolean: {} } },
+              { name: 'show_essentials', selector: { boolean: {} } },
+              { name: 'show_transport', selector: { boolean: {} } },
+              { name: 'show_channels', selector: { boolean: {} } },
+              { name: 'show_source', selector: { boolean: {} } },
+              { name: 'show_power', selector: { boolean: {} } },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'expandable',
+        name: '',
+        flatten: true,
+        title: 'Override Comandi Remote (opzionale)',
+        schema: [
+          {
+            name: 'remote_entity',
+            selector: { entity: { domain: ['remote', 'media_player'] } },
+          },
+          { name: 'remote_device', selector: { text: {} } },
+          {
+            type: 'expandable',
+            title: 'Mappatura manuale tasti',
+            name: 'remote_buttons',
+            schema: [
+              { name: 'dpad_up', selector: { text: {} } },
+              { name: 'dpad_down', selector: { text: {} } },
+              { name: 'dpad_left', selector: { text: {} } },
+              { name: 'dpad_right', selector: { text: {} } },
+              { name: 'dpad_center', selector: { text: {} } },
+              { name: 'back', selector: { text: {} } },
+              { name: 'home', selector: { text: {} } },
+              { name: 'assist', selector: { text: {} } },
+              { name: 'volume_up', selector: { text: {} } },
+              { name: 'volume_down', selector: { text: {} } },
+              { name: 'mute', selector: { text: {} } },
+              { name: 'unmute', selector: { text: {} } },
+              { name: 'power_on', selector: { text: {} } },
+              { name: 'power_off', selector: { text: {} } },
+              { name: 'play', selector: { text: {} } },
+              { name: 'pause', selector: { text: {} } },
+              { name: 'prev', selector: { text: {} } },
+              { name: 'next', selector: { text: {} } },
+              { name: 'ch_up', selector: { text: {} } },
+              { name: 'ch_down', selector: { text: {} } },
+            ],
+          },
+        ],
+      },
+    ];
+
+    const hasMediaPlayer = Boolean(
+      this._config.entity && findSiblingEntityId(this.hass, this._config.entity, 'media_player'),
+    );
+    const formData: M3ERemoteCardConfig = {
+      ...this._config,
+      show_touchpad: this._config.show_touchpad ?? hasMediaPlayer,
+      show_essentials: this._config.show_essentials ?? hasMediaPlayer,
+    };
+
+    return html`
+      <div class="editor-stack">
+        <ha-form
+          .hass=${this.hass}
+          .data=${formData}
+          .schema=${topSchema}
+          .computeLabel=${this._computeLabel}
+          @value-changed=${this._onValueChanged}
+        ></ha-form>
+
+        <ha-expansion-panel outlined>
+          <span slot="header" class="panel-header">
+            Pulsanti e Pillole Personalizzate (${this._config.remote_custom_controls?.length ?? 0})
+          </span>
+          <div class="panel-content">
+            <m3e-remote-custom-controls-editor
+              .hass=${this.hass}
+              .controls=${this._config.remote_custom_controls ?? []}
+              @controls-changed=${this._onCustomControlsChanged}
+            ></m3e-remote-custom-controls-editor>
+          </div>
+        </ha-expansion-panel>
+      </div>
+    `;
+  }
+
+  static styles = css`
+    .editor-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .panel-header {
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    .panel-content {
+      padding: 8px 0 4px;
+    }
+  `;
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-remote-card-editor': M3ERemoteCardEditor;
+  }
+}
+
+
+===== src/editors/m3e-remote-custom-controls-editor.ts =====
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import type {
+  HomeAssistant,
+  M3ERemoteCustomControl,
+  M3ERemoteCustomSegment,
+} from '../types/home-assistant';
+
+const ACTION_TYPE_OPTIONS = [
+  { value: 'player', label: 'Azione Player / Remote' },
+  { value: 'entity', label: 'Entità / Script / Switch' },
+  { value: 'ir_command', label: 'IR Command (Trasmettitore Remote)' },
+  { value: 'remote_command', label: 'Comando Remote custom' },
+  { value: 'source', label: 'Sorgente / App (Source)' },
+];
+
+const PLAYER_ACTION_OPTIONS = [
+  { value: 'mute', label: 'Mute' },
+  { value: 'unmute', label: 'Unmute' },
+  { value: 'power_on', label: 'Accendi (Power On)' },
+  { value: 'power_off', label: 'Spegni (Power Off)' },
+  { value: 'play', label: 'Play' },
+  { value: 'pause', label: 'Pause' },
+  { value: 'prev', label: 'Precedente' },
+  { value: 'next', label: 'Successivo' },
+  { value: 'volume_up', label: 'Volume +' },
+  { value: 'volume_down', label: 'Volume −' },
+  { value: 'ch_up', label: 'Canale +' },
+  { value: 'ch_down', label: 'Canale −' },
+  { value: 'back', label: 'Indietro (Back)' },
+  { value: 'home', label: 'Home' },
+  { value: 'assist', label: 'Assist / Ricerca' },
+  { value: 'dpad_center', label: 'OK / Seleziona' },
+];
+
+const ENTITY_ACTION_OPTIONS = [
+  { value: 'auto', label: 'Automatico (toggle / press / script)' },
+  { value: 'toggle', label: 'Toggle' },
+  { value: 'turn_on', label: 'Turn On' },
+  { value: 'turn_off', label: 'Turn Off' },
+  { value: 'select_option', label: 'Select Option (input_select)' },
+];
+
+function buildActionFieldsSchema(item: {
+  action_type?: string;
+}): unknown[] {
+  const mode = item.action_type || 'entity';
+  const fields: unknown[] = [
+    {
+      type: 'grid',
+      name: '',
+      schema: [
+        { name: 'label', selector: { text: {} } },
+        { name: 'icon', selector: { icon: {} } },
+      ],
+    },
+    {
+      name: 'action_type',
+      selector: {
+        select: { mode: 'dropdown', options: ACTION_TYPE_OPTIONS },
+      },
+    },
+  ];
+
+  if (mode === 'player') {
+    fields.push({
+      name: 'player_action',
+      selector: {
+        select: { mode: 'dropdown', options: PLAYER_ACTION_OPTIONS },
+      },
+    });
+  } else if (mode === 'entity') {
+    fields.push(
+      { name: 'entity', selector: { entity: {} } },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          {
+            name: 'entity_action',
+            selector: {
+              select: { mode: 'dropdown', options: ENTITY_ACTION_OPTIONS },
+            },
+          },
+          { name: 'value', selector: { text: {} } },
+        ],
+      },
+    );
+  } else if (mode === 'remote_command' || mode === 'ir_command') {
+    fields.push(
+      {
+        name: 'remote_entity',
+        selector: { entity: { domain: 'remote' } },
+      },
+      {
+        type: 'grid',
+        name: '',
+        schema: [
+          { name: 'command', selector: { text: {} } },
+          { name: 'device', selector: { text: {} } },
+        ],
+      },
+    );
+  } else if (mode === 'source') {

@@ -44,6 +44,7 @@ export class M3EStatusCardEditor extends LitElement {
     if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
     if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
+    if (id.startsWith('plant.')) return 'plant';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
       const deviceId = this.hass?.entities?.[id]?.device_id;
@@ -127,6 +128,7 @@ export class M3EStatusCardEditor extends LitElement {
               { value: 'custom', label: 'Personalizzata (stato/attributi liberi)' },
               { value: 'sensor', label: 'Sensore (Anello di stato + Storico)' },
               { value: 'climate', label: 'Clima / Termostato (Dial + Mode)' },
+              { value: 'plant', label: 'Pianta (Olen Plant / Sensori singoli)' },
               { value: 'remote', label: 'Telecomando / TV (Rocker + Pulsanti)' },
               { value: 'media', label: 'Media / Speaker (Player + Volume)' },
               { value: 'none', label: 'Nessun popup' },
@@ -229,7 +231,46 @@ export class M3EStatusCardEditor extends LitElement {
       },
     };
 
-    if (type === 'custom') {
+    if (type === 'plant') {
+      const isPlantDomain = Boolean(this._config?.entity?.startsWith('plant.'));
+      schema.push({ name: 'show_history', selector: { boolean: {} } });
+      if (!isPlantDomain) {
+        schema.push(
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'moisture_entity', selector: { entity: { domain: 'sensor' } } },
+              { name: 'illuminance_entity', selector: { entity: { domain: 'sensor' } } },
+            ],
+          },
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'temperature_entity', selector: { entity: { domain: 'sensor' } } },
+              { name: 'humidity_entity', selector: { entity: { domain: 'sensor' } } },
+            ],
+          },
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'conductivity_entity', selector: { entity: { domain: 'sensor' } } },
+              { name: 'battery_entity', selector: { entity: { domain: 'sensor' } } },
+            ],
+          },
+          {
+            type: 'grid',
+            name: '',
+            schema: [
+              { name: 'dli_entity', selector: { entity: { domain: 'sensor' } } },
+              { name: 'vpd_entity', selector: { entity: { domain: 'sensor' } } },
+            ],
+          },
+        );
+      }
+    } else if (type === 'custom') {
       schema.push(
         {
           type: 'expandable',
@@ -488,6 +529,15 @@ export class M3EStatusCardEditor extends LitElement {
       subtitle_prefix: 'Prefisso testo stato (es. Sveglia: )',
       subtitle_suffix: 'Suffisso testo stato',
       popup_type: 'Tipo card / Schermata popup',
+      show_history: 'Mostra grafico storico nel popup',
+      moisture_entity: 'Sensore umidità terreno',
+      illuminance_entity: 'Sensore illuminazione',
+      temperature_entity: 'Sensore temperatura',
+      humidity_entity: 'Sensore umidità aria',
+      conductivity_entity: 'Sensore conduttività',
+      dli_entity: 'Sensore DLI',
+      vpd_entity: 'Sensore VPD',
+      battery_entity: 'Sensore batteria',
       tap_action: 'Azione al tocco (Tap)',
       hold_action: 'Azione pressione prolungata (Hold)',
       navigation_path: 'Percorso dashboard o #hash Pop-up',
