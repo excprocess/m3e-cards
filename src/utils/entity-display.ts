@@ -50,6 +50,109 @@ export function formatRelativeTimestamp(
   return isIt ? `${d}g fa` : `${d}d ago`;
 }
 
+const UPTIME_HINT_RE =
+  /\b(uptime|tempo\s+di\s+attivit[aà]|last[\s_-]?boot|boot[\s_-]?time|avvio|attivo\s+da|online\s+since)\b/i;
+
+/**
+ * Returns true if the entity represents a past-timestamp uptime / boot-time sensor.
+ */
+export function isUptimeEntity(entity?: HassEntity): boolean {
+  if (!entity) return false;
+  const raw = String(entity.state ?? '').trim();
+  if (!ISO_TS_RE.test(raw)) return false;
+  const ts = Date.parse(raw);
+  if (Number.isNaN(ts) || ts > Date.now() + 60_000) return false;
+
+  const dc = String(entity.attributes.device_class ?? '').toLowerCase();
+  if (dc === 'uptime') return true;
+  if (dc !== 'timestamp' && dc !== '' && dc !== 'duration') return false;
+
+  const lowId = entity.entity_id.toLowerCase();
+  const friendly = String(entity.attributes.friendly_name ?? '');
+  return lowId.includes('uptime') || UPTIME_HINT_RE.test(lowId) || UPTIME_HINT_RE.test(friendly);
+}
+
+/**
+ * Formats an ISO past timestamp into a compact elapsed duration without "ago"/"fa"
+ * (e.g. "7g 15h" / "7d 15h", "3h 24m", "42m", "18s").
+ */
+export function formatElapsedDuration(
+  raw: string,
+  hass?: HomeAssistant,
+): string | null {
+  const trimmed = raw.trim();
+  if (!ISO_TS_RE.test(trimmed)) return null;
+  const ts = Date.parse(trimmed);
+  if (Number.isNaN(ts)) return null;
+
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec === 0) return '<1m';
+  if (diffSec < 60) return `${diffSec}s`;
+
+  const totalMin = Math.floor(diffSec / 60);
+  if (totalMin < 60) return `${totalMin}m`;
+
+  const totalHours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (totalHours < 24) {
+    return mins > 0 ? `${totalHours}h ${mins}m` : `${totalHours}h`;
+  }
+
+  const isIt = getLocale(hass) === 'it';
+  const dUnit = isIt ? 'g' : 'd';
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}${dUnit} ${remHours}h` : `${days}${dUnit}`;
+}
+
+/**
+ * Formats an ISO timestamp into a concise start date/time label for sensor subtitles
+ * (e.g. "Attivo dal 28 nov, 22:10" / "Up since Nov 28, 10:10 PM").
+ */
+export function formatTimestampStartLabel(
+  raw: string,
+  hass?: HomeAssistant,
+  isUptime = false,
+): string | null {
+  const trimmed = raw.trim();
+  if (!ISO_TS_RE.test(trimmed)) return null;
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const isIt = getLocale(hass) === 'it';
+  const now = new Date();
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+
+  const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const isToday = sameDay(date, now);
+  const isYesterday = sameDay(date, yesterday);
+
+  let dateStr: string;
+  if (isToday) {
+    dateStr = isIt ? 'oggi' : 'today';
+  } else if (isYesterday) {
+    dateStr = isIt ? 'ieri' : 'yesterday';
+  } else {
+    dateStr = date.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  }
+
+  if (isUptime) {
+    if (isToday || isYesterday) {
+      return isIt ? `Attivo da ${dateStr}, ${timeStr}` : `Up since ${dateStr}, ${timeStr}`;
+    }
+    return isIt ? `Attivo dal ${dateStr}, ${timeStr}` : `Up since ${dateStr}, ${timeStr}`;
+  }
+
+  const capDate = isToday || isYesterday
+    ? dateStr.charAt(0).toUpperCase() + dateStr.slice(1)
+    : dateStr;
+  return `${capDate}, ${timeStr}`;
+}
+
 export type EntityNamePart =
   | { type: 'entity' | 'device' | 'area' | 'floor' }
   | { type: 'text'; text: string };
@@ -139,8 +242,12 @@ export function resolveStateContent(
   const parts: string[] = [];
   for (const key of items) {
     if (key === 'state') {
+      const uptimeVal = isUptimeEntity(entity)
+        ? formatElapsedDuration(String(entity.state ?? ''), hass)
+        : null;
       const relTs = formatRelativeTimestamp(String(entity.state ?? ''), hass);
       const val =
+        uptimeVal ??
         relTs ??
         (typeof hass?.formatEntityState === 'function'
           ? hass.formatEntityState(entity)

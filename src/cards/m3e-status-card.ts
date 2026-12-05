@@ -25,9 +25,16 @@ import {
   ensureCardFeaturesLoaded,
   stopFeatureEventPropagation,
 } from '../utils/ha-card-features';
-import { formatRelativeTimestamp, resolveEntityName, resolveStateContent } from '../utils/entity-display';
+import {
+  formatElapsedDuration,
+  formatRelativeTimestamp,
+  formatTimestampStartLabel,
+  isUptimeEntity,
+  resolveEntityName,
+  resolveStateContent,
+} from '../utils/entity-display';
 import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
-import { t } from '../utils/i18n';
+import { getLocale, t } from '../utils/i18n';
 import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 import '../components/m3e-loading-indicator';
 import { executeRemoteCommand, type RemoteActionKey } from '../utils/remote-commands';
@@ -228,6 +235,7 @@ export class M3EStatusCard extends LitElement {
   @state() private _dtDate = '';
   @state() private _dtMode: ClockDialMode = 'h';
   @state() private _dtSaving = false;
+  @state() private _updateBackup = false;
   @state() private _popupOpen = false;
 
   // Climate dial interaction state
@@ -856,6 +864,7 @@ export class M3EStatusCard extends LitElement {
     if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('plant.')) return 'plant';
+    if (id.startsWith('update.')) return 'update';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
       // If the same device has a media_player (e.g. Android TV / Chromecast), prefer the Media popup
@@ -873,7 +882,17 @@ export class M3EStatusCard extends LitElement {
     ) {
       return 'container';
     }
-    return 'sensor';
+    if (
+      id.startsWith('sensor.') ||
+      id.startsWith('binary_sensor.') ||
+      id.startsWith('switch.') ||
+      id.startsWith('input_boolean.') ||
+      id.startsWith('light.') ||
+      id.startsWith('fan.')
+    ) {
+      return 'sensor';
+    }
+    return 'none';
   }
 
   /**
@@ -1045,6 +1064,9 @@ export class M3EStatusCard extends LitElement {
 
     if (domain === 'sensor') {
       if (ISO_TIMESTAMP_RE.test(raw.trim())) {
+        if (fmt === 'auto' && isUptimeEntity(entity)) {
+          return formatElapsedDuration(raw, this.hass) ?? formatDisplayValue(raw, fmt);
+        }
         return formatDisplayValue(raw, fmt);
       }
       const unit = entity.attributes.unit_of_measurement;
@@ -1068,7 +1090,35 @@ export class M3EStatusCard extends LitElement {
       return raw.charAt(0).toUpperCase() + raw.slice(1);
     }
 
+    if (domain === 'update') {
+      const isIt = getLocale(this.hass) === 'it';
+      const inProgress = entity.attributes.in_progress;
+      const pct =
+        typeof entity.attributes.update_percentage === 'number'
+          ? entity.attributes.update_percentage
+          : typeof inProgress === 'number'
+            ? inProgress
+            : null;
+      if (inProgress) {
+        return pct !== null
+          ? `${Math.round(Math.max(0, Math.min(100, pct)))}%`
+          : isIt
+            ? 'Aggiornamento…'
+            : 'Updating…';
+      }
+      if (raw === 'on') {
+        const latest = String(entity.attributes.latest_version ?? '').trim();
+        return latest || (isIt ? 'Aggiornamento' : 'Update available');
+      }
+      if (raw === 'off') {
+        return isIt ? 'Aggiornato' : 'Up to date';
+      }
+    }
+
     if (ISO_TIMESTAMP_RE.test(raw.trim())) {
+      if (fmt === 'auto' && isUptimeEntity(entity)) {
+        return formatElapsedDuration(raw, this.hass) ?? formatDisplayValue(raw, fmt);
+      }
       return formatDisplayValue(raw, fmt);
     }
 
@@ -1163,7 +1213,13 @@ export class M3EStatusCard extends LitElement {
      POPUP OPEN / CLOSE (Material You Container Transform / Bottom Sheet)
      ========================================================================= */
   public async openPopup(originRect?: DOMRect): Promise<void> {
-    if (this._resolvedPopupType === 'none') return;
+    if (this._resolvedPopupType === 'none') {
+      if (this._config?.popup_type === 'none') return;
+      if (this._config?.entity) {
+        this._openMoreInfo(this._config.entity);
+      }
+      return;
+    }
     if (this._resolvedPopupType === 'plant') {
       void this._plantPopupEl?.open(originRect ?? this._tileEl?.getBoundingClientRect() ?? null);
       return;
@@ -1186,6 +1242,7 @@ export class M3EStatusCard extends LitElement {
     this._remoteSheetClosing = false;
     this._activeSheet = null;
     this._remoteSelectorSheet = null;
+    this._updateBackup = false;
     this._clearContainerTimers();
     if (this._resolvedPopupType === 'input_datetime') {
       this._syncDatetimeFromEntity();
@@ -1895,6 +1952,12 @@ export class M3EStatusCard extends LitElement {
 
     if (domain === 'sensor') {
       if (ISO_TIMESTAMP_RE.test(raw)) {
+        if (isUptimeEntity(entity)) {
+          return formatElapsedDuration(raw, this.hass) ?? formatDisplayValue(raw, 'auto');
+        }
+        if (dc === 'timestamp') {
+          return formatRelativeTimestamp(raw, this.hass) ?? formatDisplayValue(raw, 'auto');
+        }
         return formatDisplayValue(raw, 'auto');
       }
       const unit = entity.attributes.unit_of_measurement;
@@ -2195,28 +2258,63 @@ export class M3EStatusCard extends LitElement {
     `;
   }
 
+  private _shouldUseCompactSensorHero(entity?: HassEntity): boolean {
+    if (!entity || !entity.entity_id.startsWith('sensor.')) return false;
+    const dc = String(entity.attributes.device_class ?? '').toLowerCase();
+    const raw = String(entity.state ?? '').trim();
+    return (
+      isUptimeEntity(entity) ||
+      ISO_TIMESTAMP_RE.test(raw) ||
+      dc === 'timestamp' ||
+      dc === 'uptime' ||
+      dc === 'date' ||
+      dc === 'duration' ||
+      dc === 'enum'
+    );
+  }
+
   private _renderSensorPopup(icon?: string) {
     const siblings = this._getSiblingSensors();
     const hideRing = Boolean(this._toggleablePowerEntity);
+    const useCompactHero = !hideRing && this._shouldUseCompactSensorHero(this._entity);
+    const rawState = String(this._entity?.state ?? '').trim();
+    const compactSubLabel = ISO_TIMESTAMP_RE.test(rawState)
+      ? formatTimestampStartLabel(rawState, this.hass, isUptimeEntity(this._entity)) ??
+        (this._entity?.attributes.device_class
+          ? String(this._entity.attributes.device_class).replace(/^./, (c) => c.toUpperCase())
+          : 'Status')
+      : this._entity?.attributes.device_class
+        ? String(this._entity.attributes.device_class).replace(/^./, (c) => c.toUpperCase())
+        : 'Status';
 
     return html`
       ${hideRing
         ? nothing
-        : html`
-            <div class="sensor-hero">
-              <div class="sensor-ring ${this._isActive ? 'is-active' : ''}">
-                <span class="sensor-ring-icon">${this._renderEntityIcon(icon)}</span>
-                <span class="sensor-ring-state">${this._defaultRingStateLabel}</span>
-                <span class="sensor-ring-sub">
-                  ${this._entity?.attributes.device_class
-                    ? String(this._entity.attributes.device_class).replace(/^./, (c) =>
-                        c.toUpperCase(),
-                      )
-                    : 'Status'}
-                </span>
+        : useCompactHero
+          ? html`
+              <div class="sensor-stat-card ${this._isActive ? 'is-active' : ''}">
+                <div class="sensor-stat-icon">${this._renderEntityIcon(icon)}</div>
+                <div class="sensor-stat-body">
+                  <span class="sensor-stat-value">${this._defaultRingStateLabel}</span>
+                  <span class="sensor-stat-sub">${compactSubLabel}</span>
+                </div>
               </div>
-            </div>
-          `}
+            `
+          : html`
+              <div class="sensor-hero">
+                <div class="sensor-ring ${this._isActive ? 'is-active' : ''}">
+                  <span class="sensor-ring-icon">${this._renderEntityIcon(icon)}</span>
+                  <span class="sensor-ring-state">${this._defaultRingStateLabel}</span>
+                  <span class="sensor-ring-sub">
+                    ${this._entity?.attributes.device_class
+                      ? String(this._entity.attributes.device_class).replace(/^./, (c) =>
+                          c.toUpperCase(),
+                        )
+                      : 'Status'}
+                  </span>
+                </div>
+              </div>
+            `}
 
       ${siblings.length > 0
         ? html`
@@ -2224,12 +2322,21 @@ export class M3EStatusCard extends LitElement {
               ${siblings.map((sec) => {
                 const label = this._cleanSiblingLabel(sec);
                 const rawSt = String(sec.state ?? '');
+                const trimmedSt = rawSt.trim();
                 const val =
                   rawSt === 'unavailable' || rawSt === 'unknown'
                     ? 'Offline'
-                    : ISO_TIMESTAMP_RE.test(rawSt.trim()) || TIME_ONLY_RE.test(rawSt.trim())
-                      ? formatDisplayValue(rawSt, 'auto')
-                      : `${rawSt}${sec.attributes.unit_of_measurement ?? ''}`;
+                    : ISO_TIMESTAMP_RE.test(trimmedSt)
+                      ? isUptimeEntity(sec)
+                        ? formatElapsedDuration(trimmedSt, this.hass) ??
+                          formatDisplayValue(rawSt, 'auto')
+                        : String(sec.attributes.device_class ?? '').toLowerCase() === 'timestamp'
+                          ? formatRelativeTimestamp(trimmedSt, this.hass) ??
+                            formatDisplayValue(rawSt, 'auto')
+                          : formatDisplayValue(rawSt, 'auto')
+                      : TIME_ONLY_RE.test(trimmedSt)
+                        ? formatDisplayValue(rawSt, 'auto')
+                        : `${rawSt}${sec.attributes.unit_of_measurement ?? ''}`;
                 return html`
                   <button
                     type="button"
@@ -2257,6 +2364,205 @@ export class M3EStatusCard extends LitElement {
         : nothing}
 
       ${this._renderHistoryChart()}
+    `;
+  }
+
+  private _renderUpdatePopup(icon?: string) {
+    const entity = this._entity;
+    const isIt = getLocale(this.hass) === 'it';
+    const raw = String(entity?.state ?? 'off').toLowerCase();
+    const attrs = entity?.attributes ?? {};
+
+    const installedVersion = String(attrs.installed_version ?? '').trim();
+    const latestVersion = String(attrs.latest_version ?? '').trim();
+    const skippedVersion = String(attrs.skipped_version ?? '').trim();
+    const inProgress = attrs.in_progress;
+    const rawPct =
+      typeof attrs.update_percentage === 'number'
+        ? attrs.update_percentage
+        : typeof inProgress === 'number'
+          ? inProgress
+          : null;
+    const progressPct = rawPct !== null ? Math.round(Math.max(0, Math.min(100, rawPct))) : null;
+
+    const titleAttr = String(attrs.title ?? '').trim();
+    const releaseSummary = String(attrs.release_summary ?? '').trim();
+    const releaseUrl = String(attrs.release_url ?? '').trim();
+    const entityPicture = String(attrs.entity_picture ?? '').trim();
+    const supportedFeatures =
+      typeof attrs.supported_features === 'number' ? attrs.supported_features : undefined;
+
+    const isInProgress = Boolean(inProgress);
+    const isAvailable = raw === 'on';
+    const isSkipped = !isAvailable && Boolean(skippedVersion);
+
+    const canInstall =
+      supportedFeatures === undefined || supportedFeatures === 0 || (supportedFeatures & 1) !== 0;
+    const supportsBackup =
+      typeof supportedFeatures === 'number' && (supportedFeatures & 8) !== 0;
+
+    const statusTitle = isInProgress
+      ? isIt
+        ? 'Aggiornamento in corso'
+        : 'Updating'
+      : isAvailable
+        ? isIt
+          ? 'Aggiornamento disponibile'
+          : 'Update available'
+        : isSkipped
+          ? isIt
+            ? 'Aggiornamento posticipato'
+            : 'Update skipped'
+          : isIt
+            ? 'Nessun aggiornamento'
+            : 'Up to date';
+
+    const statusSub = isInProgress
+      ? progressPct !== null
+        ? `${progressPct}%`
+        : isIt
+          ? 'Installazione in corso…'
+          : 'Installing…'
+      : titleAttr && titleAttr !== String(attrs.friendly_name ?? '').trim()
+        ? titleAttr
+        : isSkipped && skippedVersion
+          ? `${isIt ? 'Saltata' : 'Skipped'}: ${skippedVersion}`
+          : '';
+
+    const handleLater = () => {
+      if (this.hass && entity && isAvailable && !isInProgress) {
+        this.hass.callService('update', 'skip', { entity_id: entity.entity_id });
+      }
+      this.closePopup();
+    };
+
+    const handleInstall = () => {
+      if (!this.hass || !entity || isInProgress || (!isAvailable && !isSkipped) || !canInstall) {
+        return;
+      }
+      const data: Record<string, unknown> = { entity_id: entity.entity_id };
+      if (supportsBackup && this._updateBackup) {
+        data.backup = true;
+      }
+      if (isSkipped && skippedVersion) {
+        data.version = skippedVersion;
+      }
+      this.hass.callService('update', 'install', data);
+    };
+
+    const installDisabled = isInProgress || (!isAvailable && !isSkipped) || !canInstall;
+
+    return html`
+      <div class="update-hero ${isAvailable || isInProgress ? 'is-active' : ''}">
+        <div class="update-header-row">
+          <div class="update-icon">
+            ${entityPicture
+              ? html`<img src=${entityPicture} alt="" />`
+              : this._renderEntityIcon(icon)}
+          </div>
+          <div class="update-title-col">
+            <span class="update-status-title">${statusTitle}</span>
+            ${statusSub ? html`<span class="update-status-sub">${statusSub}</span>` : nothing}
+          </div>
+        </div>
+
+        ${isInProgress
+          ? html`
+              <div class="update-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${progressPct ?? 0}>
+                <div
+                  class="update-progress-fill ${progressPct === null ? 'is-indeterminate' : ''}"
+                  style=${progressPct !== null ? `width:${progressPct}%` : ''}
+                ></div>
+              </div>
+            `
+          : nothing}
+
+        ${installedVersion || latestVersion
+          ? html`
+              <div class="update-versions">
+                <div class="update-ver-box">
+                  <span class="update-ver-label">${isIt ? 'Installata' : 'Installed'}</span>
+                  <span class="update-ver-val">${installedVersion || '—'}</span>
+                </div>
+                <span class="update-ver-arrow" aria-hidden="true">→</span>
+                <div class="update-ver-box ${isAvailable ? 'is-highlight' : ''}">
+                  <span class="update-ver-label">${isIt ? 'Disponibile' : 'Latest'}</span>
+                  <span class="update-ver-val">${latestVersion || installedVersion || '—'}</span>
+                </div>
+              </div>
+            `
+          : nothing}
+      </div>
+
+      ${releaseSummary || releaseUrl
+        ? html`
+            <div class="update-notes">
+              ${releaseSummary ? html`<p class="update-notes-text">${releaseSummary}</p>` : nothing}
+              ${releaseUrl
+                ? html`
+                    <a
+                      class="update-notes-link"
+                      href=${releaseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      ${isIt ? 'Note di rilascio ↗' : 'Release notes ↗'}
+                    </a>
+                  `
+                : nothing}
+            </div>
+          `
+        : nothing}
+
+      ${isAvailable && supportsBackup && !isInProgress
+        ? html`
+            <div class="info-pill">
+              <span class="info-pill-left">
+                <span class="info-pill-label">
+                  ${isIt ? 'Crea backup prima di aggiornare' : 'Create backup before updating'}
+                </span>
+              </span>
+              <span class="info-pill-right">
+                <button
+                  type="button"
+                  class="m3-header-switch ${this._updateBackup ? 'is-on' : ''}"
+                  role="switch"
+                  aria-checked=${String(this._updateBackup)}
+                  aria-label=${isIt ? 'Backup' : 'Backup'}
+                  @click=${() => {
+                    this._updateBackup = !this._updateBackup;
+                  }}
+                >
+                  <span class="m3-header-switch-thumb" aria-hidden="true"></span>
+                </button>
+              </span>
+            </div>
+          `
+        : nothing}
+
+      <div class="update-actions">
+        <button
+          type="button"
+          class="update-btn update-btn-later"
+          @click=${handleLater}
+        >
+          ${isIt ? 'Più tardi' : 'Later'}
+        </button>
+        <button
+          type="button"
+          class="update-btn update-btn-install"
+          ?disabled=${installDisabled}
+          @click=${handleInstall}
+        >
+          ${isInProgress
+            ? isIt
+              ? 'In corso…'
+              : 'Installing…'
+            : isIt
+              ? 'Aggiorna'
+              : 'Update'}
+        </button>
+      </div>
     `;
   }
 
@@ -4289,7 +4595,7 @@ export class M3EStatusCard extends LitElement {
       this._config.tap_action === 'more-info' ||
       (this._config.tap_action !== 'toggle' &&
         this._config.tap_action !== 'none' &&
-        popupType !== 'none');
+        this._config.popup_type !== 'none');
 
     const styleClass = `style-${this._config.card_style ?? 'default'}`;
     const lastChanged = this._popupOpen
@@ -4539,8 +4845,10 @@ export class M3EStatusCard extends LitElement {
                             ? this._renderSelectorPopup()
                         : popupType === 'sensor' || popupType === 'custom'
                           ? this._renderSensorPopup(icon)
-                          : popupType === 'climate'
-                            ? this._renderClimatePopup()
+                          : popupType === 'update'
+                            ? this._renderUpdatePopup(icon)
+                            : popupType === 'climate'
+                              ? this._renderClimatePopup()
                             : popupType === 'remote'
                               ? this._renderRemotePopup()
                               : this._renderMediaPopup()}
@@ -5190,6 +5498,287 @@ export class M3EStatusCard extends LitElement {
       .sensor-ring-sub {
         font-size: 13px;
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .sensor-stat-card {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 18px 20px;
+        border-radius: 24px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        transition: background-color var(--m3e-spring-effects-default);
+      }
+
+      .sensor-stat-card.is-active {
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dbe1ff);
+      }
+
+      .sensor-stat-icon {
+        width: 48px;
+        height: 48px;
+        flex: 0 0 48px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--md-sys-color-surface-container-highest, #2f3038);
+        color: var(--md-sys-color-primary, #b2c5ff);
+      }
+
+      .sensor-stat-card.is-active .sensor-stat-icon {
+        background: var(--md-sys-color-primary, #b2c5ff);
+        color: var(--md-sys-color-on-primary, #172b5e);
+      }
+
+      .sensor-stat-icon svg,
+      .sensor-stat-icon ha-icon {
+        width: 24px;
+        height: 24px;
+      }
+
+      .sensor-stat-body {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .sensor-stat-value {
+        font-size: 28px;
+        font-weight: 500;
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sensor-stat-sub {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sensor-stat-card.is-active .sensor-stat-sub {
+        color: inherit;
+        opacity: 0.85;
+      }
+
+      /* =====================================================================
+         UPDATE ENTITY POPUP
+         ===================================================================== */
+      .update-hero {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 20px;
+        border-radius: 28px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .update-header-row {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .update-icon {
+        width: 48px;
+        height: 48px;
+        flex: 0 0 48px;
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-highest, #2f3038);
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .update-hero.is-active .update-icon {
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dbe1ff);
+      }
+
+      .update-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .update-icon svg,
+      .update-icon ha-icon {
+        width: 24px;
+        height: 24px;
+      }
+
+      .update-title-col {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .update-status-title {
+        font-size: 18px;
+        font-weight: 500;
+        line-height: 1.25;
+      }
+
+      .update-status-sub {
+        font-size: 13px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .update-progress-track {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--md-sys-color-surface-container-highest, #2f3038);
+      }
+
+      .update-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--md-sys-color-primary, #b2c5ff);
+        transition: width 260ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .update-progress-fill.is-indeterminate {
+        width: 40%;
+        animation: m3e-update-indeterminate 1.4s ease-in-out infinite;
+      }
+
+      @keyframes m3e-update-indeterminate {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(300%);
+        }
+      }
+
+      .update-versions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .update-ver-box {
+        flex: 1 1 0;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 12px 14px;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container, #1e1f26);
+      }
+
+      .update-ver-box.is-highlight {
+        background: var(--md-sys-color-primary-container, #364067);
+        color: var(--md-sys-color-on-primary-container, #dbe1ff);
+      }
+
+      .update-ver-label {
+        font-size: 11px;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        opacity: 0.78;
+      }
+
+      .update-ver-val {
+        font-size: 14px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .update-ver-arrow {
+        flex: 0 0 auto;
+        font-size: 16px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      }
+
+      .update-notes {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 16px 18px;
+        border-radius: 22px;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+      }
+
+      .update-notes-text {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.45;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        display: -webkit-box;
+        -webkit-line-clamp: 4;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .update-notes-link {
+        align-self: flex-start;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--md-sys-color-primary, #b2c5ff);
+        text-decoration: none;
+      }
+
+      .update-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 4px;
+      }
+
+      .update-btn {
+        min-height: 56px;
+        height: 56px;
+        padding: 0 20px;
+        border: 0;
+        border-radius: 28px;
+        font: inherit;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition:
+          transform var(--m3e-spring-effects-fast),
+          filter var(--m3e-spring-effects-fast),
+          opacity var(--m3e-spring-effects-fast);
+      }
+
+      .update-btn:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+
+      .update-btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .update-btn-later {
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+      }
+
+      .update-btn-install {
+        background: var(--md-sys-color-primary, #b2c5ff);
+        color: var(--md-sys-color-on-primary, #172b5e);
       }
 
       .info-pill {

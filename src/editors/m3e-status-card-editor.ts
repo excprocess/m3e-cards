@@ -45,6 +45,7 @@ export class M3EStatusCardEditor extends LitElement {
     if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
     if (id.startsWith('plant.')) return 'plant';
+    if (id.startsWith('update.')) return 'update';
     if (id.startsWith('media_player.')) return 'media';
     if (id.startsWith('remote.')) {
       const deviceId = this.hass?.entities?.[id]?.device_id;
@@ -106,7 +107,17 @@ export class M3EStatusCardEditor extends LitElement {
         }
       }
     }
-    return 'sensor';
+    if (
+      id.startsWith('sensor.') ||
+      id.startsWith('binary_sensor.') ||
+      id.startsWith('switch.') ||
+      id.startsWith('input_boolean.') ||
+      id.startsWith('light.') ||
+      id.startsWith('fan.')
+    ) {
+      return 'sensor';
+    }
+    return 'none';
   }
 
   private _buildEntitySchema(): unknown[] {
@@ -127,6 +138,7 @@ export class M3EStatusCardEditor extends LitElement {
               { value: 'selector', label: 'Selettore (Scelta opzioni M3 Expressive)' },
               { value: 'custom', label: 'Personalizzata (stato/attributi liberi)' },
               { value: 'sensor', label: 'Sensore (Anello di stato + Storico)' },
+              { value: 'update', label: 'Aggiornamento (Later / Update)' },
               { value: 'climate', label: 'Clima / Termostato (Dial + Mode)' },
               { value: 'plant', label: 'Pianta (Olen Plant / Sensori singoli)' },
               { value: 'remote', label: 'Telecomando / TV (Rocker + Pulsanti)' },

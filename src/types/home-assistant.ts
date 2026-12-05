@@ -112,6 +112,7 @@ export type M3EStatusPopupType =
   | 'input_number'
   | 'input_datetime'
   | 'sensor'
+  | 'update'
   | 'climate'
   | 'remote'
   | 'media'
