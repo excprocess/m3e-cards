@@ -264,7 +264,7 @@ vi.elementStyles = [], vi.shadowRootOptions = { mode: "open" }, vi[rs("elementPr
  */
 const Ga = globalThis, yr = (e) => e, Ys = Ga.trustedTypes, xr = Ys ? Ys.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, uo = "$lit$", Dt = `lit$${Math.random().toFixed(9).slice(2)}$`, mo = "?" + Dt, nn = `<${mo}>`, ni = document, ps = () => ni.createComment(""), hs = (e) => e === null || typeof e != "object" && typeof e != "function", Ya = Array.isArray, ln = (e) => Ya(e) || typeof e?.[Symbol.iterator] == "function", xa = `[ 	
 \f\r]`, Ki = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, wr = /-->/g, $r = />/g, Yt = RegExp(`>|${xa}(?:([^\\s"'>=/]+)(${xa}*=${xa}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`, "g"), Sr = /'/g, kr = /"/g, fo = /^(?:script|style|textarea|title)$/i, go = (e) => (t, ...i) => ({ _$litType$: e, strings: t, values: i }), p = go(1), we = go(2), zt = Symbol.for("lit-noChange"), _ = Symbol.for("lit-nothing"), Cr = /* @__PURE__ */ new WeakMap(), ai = ni.createTreeWalker(ni, 129);
+\f\r"'\`<>=]|("|')|))|$)`, "g"), Sr = /'/g, kr = /"/g, fo = /^(?:script|style|textarea|title)$/i, go = (e) => (t, ...i) => ({ _$litType$: e, strings: t, values: i }), p = go(1), $e = go(2), zt = Symbol.for("lit-noChange"), _ = Symbol.for("lit-nothing"), Cr = /* @__PURE__ */ new WeakMap(), ai = ni.createTreeWalker(ni, 129);
 function _o(e, t) {
   if (!Ya(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
   return xr !== void 0 ? xr.createHTML(t) : t;
@@ -555,7 +555,7 @@ const vn = { attribute: !0, type: String, converter: Gs, reflect: !1, hasChanged
   }
   throw Error("Unsupported decorator location: " + s);
 };
-function A(e) {
+function I(e) {
   return (t, i) => typeof i == "object" ? bn(e, t, i) : ((s, a, o) => {
     const r = a.hasOwnProperty(o);
     return a.constructor.createProperty(o, s), r ? Object.getOwnPropertyDescriptor(a, o) : void 0;
@@ -567,7 +567,7 @@ function A(e) {
  * SPDX-License-Identifier: BSD-3-Clause
  */
 function b(e) {
-  return A({ ...e, state: !0, attribute: !1 });
+  return I({ ...e, state: !0, attribute: !1 });
 }
 /**
  * @license
@@ -580,7 +580,7 @@ const yn = (e, t, i) => (i.configurable = !0, i.enumerable = !0, Reflect.decorat
  * Copyright 2017 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-function H(e, t) {
+function F(e, t) {
   return (i, s, a) => {
     const o = (r) => r.renderRoot?.querySelector(e) ?? null;
     return yn(i, s, { get() {
@@ -615,7 +615,7 @@ let Qa = class {
  * Copyright 2018 Google LLC
  * SPDX-License-Identifier: BSD-3-Clause
  */
-const Q = Ja(class extends Qa {
+const ee = Ja(class extends Qa {
   constructor(e) {
     if (super(e), e.type !== Xa.ATTRIBUTE || e.name !== "class" || e.strings?.length > 2) throw Error("`classMap()` can only be used in the `class` attribute and must be the only part in the attribute.");
   }
@@ -636,7 +636,7 @@ const Q = Ja(class extends Qa {
     }
     return zt;
   }
-}), ee = W`
+}), Q = W`
   :host {
     display: block;
     height: auto;
@@ -1174,7 +1174,7 @@ function kn(e, t, i) {
   };
   a.onfinish = r, a.oncancel = r;
 }
-function Me(e, t, i) {
+function Ee(e, t, i) {
   if (!e) return;
   if (xo(), er(e), e.hasAttribute("open") && !$n(e)) {
     try {
@@ -1215,7 +1215,7 @@ function Me(e, t, i) {
   }
   window.requestAnimationFrame(() => Pr(l));
 }
-function Ee(e, t, i) {
+function Te(e, t, i) {
   const s = e ? er(e) : void 0;
   if (s?.pushedHistory && !s.historyPopped && ra() === s.id) {
     wi++, yo();
@@ -1282,7 +1282,7 @@ function fe(e) {
   const [i] = Lt.splice(t, 1);
   i.pushedHistory && !i.historyPopped && oa(i.id);
 }
-function Te(e, t) {
+function Pe(e, t) {
   if (!t || !t.open) return;
   const i = e.composedPath();
   for (const s of i) {
@@ -1552,13 +1552,13 @@ Si.styles = W`
     }
   `;
 na([
-  A({ type: Number })
+  I({ type: Number })
 ], Si.prototype, "size", 2);
 na([
-  A({ type: String })
+  I({ type: String })
 ], Si.prototype, "variant", 2);
 na([
-  A({ type: String })
+  I({ type: String })
 ], Si.prototype, "label", 2);
 Si = na([
   Z("m3e-loading-indicator")
@@ -1691,7 +1691,7 @@ let ki = class extends V {
   }
 };
 ki.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -1823,13 +1823,13 @@ ki.styles = [
     `
 ];
 la([
-  A({ type: Number })
+  I({ type: Number })
 ], ki.prototype, "hour", 2);
 la([
-  A({ type: Number })
+  I({ type: Number })
 ], ki.prototype, "minute", 2);
 la([
-  A({ type: String })
+  I({ type: String })
 ], ki.prototype, "mode", 2);
 ki = la([
   Z("m3e-clock-picker")
@@ -1870,12 +1870,12 @@ function ca(e, t, i) {
   };
   s.addEventListener("pointermove", n), s.addEventListener("pointerup", d), s.addEventListener("pointercancel", d);
 }
-var Rn = Object.defineProperty, Fn = Object.getOwnPropertyDescriptor, Mt = (e, t, i, s) => {
-  for (var a = s > 1 ? void 0 : s ? Fn(t, i) : t, o = e.length - 1, r; o >= 0; o--)
+var Rn = Object.defineProperty, Hn = Object.getOwnPropertyDescriptor, Mt = (e, t, i, s) => {
+  for (var a = s > 1 ? void 0 : s ? Hn(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Rn(t, i, a), a;
 };
-const Hn = p`
+const Fn = p`
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path
       fill="currentColor"
@@ -1999,7 +1999,7 @@ let lt = class extends V {
                 aria-label="Close"
                 @click=${() => this._onClose()}
               >
-                ${Hn}
+                ${Fn}
               </button>
               <span class="sheet-title">${this.sheetTitle}</span>
             </div>
@@ -2385,28 +2385,28 @@ lt.styles = W`
     }
   `;
 Mt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], lt.prototype, "options", 2);
 Mt([
-  A({ type: String })
+  I({ type: String })
 ], lt.prototype, "selectedValue", 2);
 Mt([
-  A({ type: String })
+  I({ type: String })
 ], lt.prototype, "pendingValue", 2);
 Mt([
-  A({ type: String })
+  I({ type: String })
 ], lt.prototype, "variant", 2);
 Mt([
-  A({ type: String })
+  I({ type: String })
 ], lt.prototype, "sheetTitle", 2);
 Mt([
-  A({ type: Boolean })
+  I({ type: Boolean })
 ], lt.prototype, "showHandle", 2);
 Mt([
-  A({ type: Boolean })
+  I({ type: Boolean })
 ], lt.prototype, "caseInsensitive", 2);
 Mt([
-  A({ type: String })
+  I({ type: String })
 ], lt.prototype, "ariaLabel", 2);
 lt = Mt([
   Z("m3e-option-selector")
@@ -2549,7 +2549,7 @@ ms.styles = W`
     }
   `;
 tr([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ms.prototype, "hass", 2);
 tr([
   b()
@@ -2557,7 +2557,7 @@ tr([
 ms = tr([
   Z("m3e-alarm-card-editor")
 ], ms);
-var Zn = Object.defineProperty, Kn = Object.getOwnPropertyDescriptor, ne = (e, t, i, s) => {
+var Zn = Object.defineProperty, Kn = Object.getOwnPropertyDescriptor, le = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Kn(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Zn(t, i, a), a;
@@ -2636,7 +2636,7 @@ function Yn(e, t) {
   }
   return { text: "--:--", minutes: 9999 };
 }
-let ae = class extends V {
+let re = class extends V {
   constructor() {
     super(...arguments), this._pressedId = null, this._popupOpen = !1, this._isClosing = !1, this._popupMode = "detail", this._popupAlarm = null, this._confirmDeleteId = null, this._dialMode = "h", this._createHour = 7, this._createMinute = 30, this._createDays = [], this._createAlarmType = "default", this._createMusicProvider = "", this._createMusicEntity = "", this._createTargetPlayer = "", this._saving = !1, this._soundSheetOpen = !1, this._soundSheetClosing = !1, this._pending = new qe(this), this._dragActive = !1, this._dragMoved = !1, this._dragStartX = 0, this._dragScrollLeft = 0, this._soundSheetId = 0, this._onTrackMouseDown = (e) => {
       !this._trackEl || e.button !== 0 || e.target?.closest("button") || (this._dragActive = !0, this._dragMoved = !1, this._dragStartX = e.pageX - this._trackEl.offsetLeft, this._dragScrollLeft = this._trackEl.scrollLeft);
@@ -2901,7 +2901,7 @@ let ae = class extends V {
       const s = this._getAlexaPlayers();
       this._createTargetPlayer = t?.mediaPlayerId || s[0]?.entityId || "", this._dialMode = "h", this._createDays = [], this._createAlarmType = "default", this._createMusicProvider = "", this._createMusicEntity = "";
     }
-    this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Me(this._dialogEl, this._surfaceEl ?? null, {
+    this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Ee(this._dialogEl, this._surfaceEl ?? null, {
       originRect: i,
       onRequestClose: () => this._closePopup(),
       onForceReset: () => {
@@ -2910,7 +2910,7 @@ let ae = class extends V {
     });
   }
   _closePopup() {
-    !this._dialogEl || this._isClosing || (this._isClosing = !0, this._confirmDeleteId = null, Ee(this._dialogEl, this._surfaceEl ?? null, () => {
+    !this._dialogEl || this._isClosing || (this._isClosing = !0, this._confirmDeleteId = null, Te(this._dialogEl, this._surfaceEl ?? null, () => {
       this._popupOpen = !1, this._isClosing = !1;
     }));
   }
@@ -2945,7 +2945,7 @@ let ae = class extends V {
     return p`
       <div class="carousel-slide ${t ? "is-full" : "is-half"}">
         <ha-card
-          class=${Q(r)}
+          class=${ee(r)}
           @pointerdown=${(l) => {
       l.target?.closest("button") || (this._pressedId = e.id);
     }}
@@ -2985,7 +2985,7 @@ let ae = class extends V {
               role="switch"
               aria-checked=${String(e.enabled)}
               aria-label=${e.enabled ? i ? "Disattiva sveglia" : "Disable alarm" : i ? "Attiva sveglia" : "Enable alarm"}
-              class=${Q({ "m3-switch": !0, checked: e.enabled })}
+              class=${ee({ "m3-switch": !0, checked: e.enabled })}
               @click=${(l) => this._toggleAlarm(l, e)}
             >
               <span class="m3-switch-thumb">
@@ -3074,7 +3074,7 @@ let ae = class extends V {
       >
         <div
           class="m3e-dialog-surface alarm-sheet"
-          @touchmove=${(d) => Te(d, this._dialogEl)}
+          @touchmove=${(d) => Pe(d, this._dialogEl)}
         >
           <header class="sheet-header">
             <button
@@ -3359,8 +3359,8 @@ let ae = class extends V {
     `;
   }
 };
-ae.styles = [
-  ee,
+re.styles = [
+  Q,
   yt,
   W`
       :host {
@@ -4142,75 +4142,75 @@ ae.styles = [
       }
     `
 ];
-ne([
-  A({ attribute: !1 })
-], ae.prototype, "hass", 2);
-ne([
+le([
+  I({ attribute: !1 })
+], re.prototype, "hass", 2);
+le([
   b()
-], ae.prototype, "_config", 2);
-ne([
+], re.prototype, "_config", 2);
+le([
   b()
-], ae.prototype, "_pressedId", 2);
-ne([
+], re.prototype, "_pressedId", 2);
+le([
   b()
-], ae.prototype, "_popupOpen", 2);
-ne([
+], re.prototype, "_popupOpen", 2);
+le([
   b()
-], ae.prototype, "_isClosing", 2);
-ne([
+], re.prototype, "_isClosing", 2);
+le([
   b()
-], ae.prototype, "_popupMode", 2);
-ne([
+], re.prototype, "_popupMode", 2);
+le([
   b()
-], ae.prototype, "_popupAlarm", 2);
-ne([
+], re.prototype, "_popupAlarm", 2);
+le([
   b()
-], ae.prototype, "_confirmDeleteId", 2);
-ne([
+], re.prototype, "_confirmDeleteId", 2);
+le([
   b()
-], ae.prototype, "_dialMode", 2);
-ne([
+], re.prototype, "_dialMode", 2);
+le([
   b()
-], ae.prototype, "_createHour", 2);
-ne([
+], re.prototype, "_createHour", 2);
+le([
   b()
-], ae.prototype, "_createMinute", 2);
-ne([
+], re.prototype, "_createMinute", 2);
+le([
   b()
-], ae.prototype, "_createDays", 2);
-ne([
+], re.prototype, "_createDays", 2);
+le([
   b()
-], ae.prototype, "_createAlarmType", 2);
-ne([
+], re.prototype, "_createAlarmType", 2);
+le([
   b()
-], ae.prototype, "_createMusicProvider", 2);
-ne([
+], re.prototype, "_createMusicProvider", 2);
+le([
   b()
-], ae.prototype, "_createMusicEntity", 2);
-ne([
+], re.prototype, "_createMusicEntity", 2);
+le([
   b()
-], ae.prototype, "_createTargetPlayer", 2);
-ne([
+], re.prototype, "_createTargetPlayer", 2);
+le([
   b()
-], ae.prototype, "_saving", 2);
-ne([
+], re.prototype, "_saving", 2);
+le([
   b()
-], ae.prototype, "_soundSheetOpen", 2);
-ne([
+], re.prototype, "_soundSheetOpen", 2);
+le([
   b()
-], ae.prototype, "_soundSheetClosing", 2);
-ne([
-  H("dialog.m3e-dialog")
-], ae.prototype, "_dialogEl", 2);
-ne([
-  H(".m3e-dialog-surface")
-], ae.prototype, "_surfaceEl", 2);
-ne([
-  H(".alarm-carousel")
-], ae.prototype, "_trackEl", 2);
-ae = ne([
+], re.prototype, "_soundSheetClosing", 2);
+le([
+  F("dialog.m3e-dialog")
+], re.prototype, "_dialogEl", 2);
+le([
+  F(".m3e-dialog-surface")
+], re.prototype, "_surfaceEl", 2);
+le([
+  F(".alarm-carousel")
+], re.prototype, "_trackEl", 2);
+re = le([
   Z("m3e-alarm-card")
-], ae);
+], re);
 var qn = Object.defineProperty, Xn = Object.getOwnPropertyDescriptor, mi = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Xn(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
@@ -4344,7 +4344,7 @@ let Ct = class extends V {
       this._selectorOpen = !1;
       return;
     }
-    Me(t, i, {
+    Ee(t, i, {
       onRequestClose: () => this.closeModeSelector(),
       onForceReset: () => {
         this._selectorOpen = !1;
@@ -4352,7 +4352,7 @@ let Ct = class extends V {
     });
   }
   closeModeSelector() {
-    Ee(this._dialogEl, this._dialogSurfaceEl, () => {
+    Te(this._dialogEl, this._dialogSurfaceEl, () => {
       this._selectorOpen = !1;
     });
   }
@@ -4453,7 +4453,7 @@ let Ct = class extends V {
         @cancel=${(a) => {
       a.preventDefault(), this.closeModeSelector();
     }}
-        @touchmove=${(a) => Te(a, this._dialogEl)}
+        @touchmove=${(a) => Pe(a, this._dialogEl)}
       >
         ${this._selectorOpen && i ? p`
               <div class="dialog-surface">
@@ -4473,7 +4473,7 @@ let Ct = class extends V {
   }
 };
 Ct.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -4803,7 +4803,7 @@ Ct.styles = [
     `
 ];
 mi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ct.prototype, "hass", 2);
 mi([
   b()
@@ -4815,10 +4815,10 @@ mi([
   b()
 ], Ct.prototype, "_selectorOpen", 2);
 mi([
-  H("dialog.mode-dialog")
+  F("dialog.mode-dialog")
 ], Ct.prototype, "_dialogEl", 2);
 mi([
-  H(".dialog-surface")
+  F(".dialog-surface")
 ], Ct.prototype, "_dialogSurfaceEl", 2);
 Ct = mi([
   Z("m3e-assist-card")
@@ -5173,7 +5173,7 @@ fs.styles = W`
     }
   `;
 ir([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], fs.prototype, "hass", 2);
 ir([
   b()
@@ -5385,7 +5385,7 @@ let et = class extends V {
         if (t) return;
         this._popupOpen = !1;
       }
-      this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Me(this._dialogEl, this._surfaceEl ?? null, {
+      this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Ee(this._dialogEl, this._surfaceEl ?? null, {
         originRect: this._cardEl?.getBoundingClientRect() ?? null,
         onRequestClose: () => this._closePopup(),
         onForceReset: () => {
@@ -5395,7 +5395,7 @@ let et = class extends V {
     }
   }
   _closePopup() {
-    !this._dialogEl || this._isClosing || (this._isClosing = !0, Ee(this._dialogEl, this._surfaceEl ?? null, () => {
+    !this._dialogEl || this._isClosing || (this._isClosing = !0, Te(this._dialogEl, this._surfaceEl ?? null, () => {
       this._popupOpen = !1, this._isClosing = !1, this._activeSegKey = null;
     }));
   }
@@ -5503,7 +5503,7 @@ let et = class extends V {
         @cancel=${(r) => {
       r.preventDefault(), this._closePopup();
     }}
-        @touchmove=${(r) => Te(r, this._dialogEl)}
+        @touchmove=${(r) => Pe(r, this._dialogEl)}
       >
         ${this._popupOpen ? p`
               <div class="m3e-dialog-surface dist-sheet">
@@ -5603,7 +5603,7 @@ let et = class extends V {
   }
 };
 et.styles = [
-  ee,
+  Q,
   yt,
   W`
       .dist-card {
@@ -5988,7 +5988,7 @@ et.styles = [
     `
 ];
 xt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], et.prototype, "hass", 2);
 xt([
   b()
@@ -6006,13 +6006,13 @@ xt([
   b()
 ], et.prototype, "_activeSegKey", 2);
 xt([
-  H(".dist-card")
+  F(".dist-card")
 ], et.prototype, "_cardEl", 2);
 xt([
-  H("dialog.m3e-dialog")
+  F("dialog.m3e-dialog")
 ], et.prototype, "_dialogEl", 2);
 xt([
-  H(".m3e-dialog-surface")
+  F(".m3e-dialog-surface")
 ], et.prototype, "_surfaceEl", 2);
 et = xt([
   Z("m3e-distribution-card")
@@ -6795,16 +6795,16 @@ Rt.styles = W`
     }
   `;
 zi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Rt.prototype, "hass", 2);
 zi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Rt.prototype, "lovelace", 2);
 zi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Rt.prototype, "config", 2);
 zi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Rt.prototype, "context", 2);
 zi([
   b()
@@ -7308,10 +7308,10 @@ Mi.styles = W`
     }
   `;
 da([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Mi.prototype, "hass", 2);
 da([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Mi.prototype, "controls", 2);
 da([
   b()
@@ -7324,7 +7324,7 @@ var _l = Object.defineProperty, vl = Object.getOwnPropertyDescriptor, Ni = (e, t
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && _l(t, i, a), a;
 };
-let Ft = class extends V {
+let Ht = class extends V {
   constructor() {
     super(...arguments), this._featuresEditorReady = !1, this._computeLabel = (e) => ({
       entity: "Entità principale",
@@ -7941,7 +7941,7 @@ let Ft = class extends V {
     `;
   }
 };
-Ft.styles = W`
+Ht.styles = W`
     :host {
       display: block;
     }
@@ -7978,23 +7978,23 @@ Ft.styles = W`
     }
   `;
 Ni([
-  A({ attribute: !1 })
-], Ft.prototype, "hass", 2);
+  I({ attribute: !1 })
+], Ht.prototype, "hass", 2);
 Ni([
-  A({ attribute: !1 })
-], Ft.prototype, "lovelace", 2);
-Ni([
-  b()
-], Ft.prototype, "_config", 2);
+  I({ attribute: !1 })
+], Ht.prototype, "lovelace", 2);
 Ni([
   b()
-], Ft.prototype, "_featuresEditorReady", 2);
+], Ht.prototype, "_config", 2);
 Ni([
   b()
-], Ft.prototype, "_subElementEditorConfig", 2);
-Ft = Ni([
+], Ht.prototype, "_featuresEditorReady", 2);
+Ni([
+  b()
+], Ht.prototype, "_subElementEditorConfig", 2);
+Ht = Ni([
   Z("m3e-status-card-editor")
-], Ft);
+], Ht);
 function Ei(e) {
   if (!e) return null;
   const t = Date.parse(e);
@@ -8040,7 +8040,7 @@ function gs(e, t) {
   const d = Math.floor(l / 24);
   return a ? `${d}g fa` : `${d}d ago`;
 }
-function He(e, t, i, s) {
+function Fe(e, t, i, s) {
   if (typeof i == "string") {
     const a = i.trim();
     if (a) return a;
@@ -8132,10 +8132,10 @@ async function ar(e) {
         let n = 0, d = 0;
         for (let S = 0; S < r.length; S += 4) {
           if (r[S + 3] < 128) continue;
-          const [T, P, L] = yl(r[S], r[S + 1], r[S + 2]);
-          if (d++, n += P, P < 12 || L < 10 || L > 92) continue;
-          const O = Math.floor(T % 360 / 15) % 24, N = 1 - Math.abs(L - 50) / 52, R = P / 100 * (0.4 + 0.6 * N), F = T * Math.PI / 180;
-          l[O].w += R, l[O].hSin += Math.sin(F) * R, l[O].hCos += Math.cos(F) * R, l[O].s += P * R;
+          const [T, P, D] = yl(r[S], r[S + 1], r[S + 2]);
+          if (d++, n += P, P < 12 || D < 10 || D > 92) continue;
+          const O = Math.floor(T % 360 / 15) % 24, N = 1 - Math.abs(D - 50) / 52, R = P / 100 * (0.4 + 0.6 * N), H = T * Math.PI / 180;
+          l[O].w += R, l[O].hSin += Math.sin(H) * R, l[O].hCos += Math.cos(H) * R, l[O].s += P * R;
         }
         let c = l[0];
         for (let S = 1; S < 24; S++)
@@ -8700,13 +8700,13 @@ function Mo(e, t) {
     </span>
   `;
 }
-var kl = Object.defineProperty, Cl = Object.getOwnPropertyDescriptor, ke = (e, t, i, s) => {
+var kl = Object.defineProperty, Cl = Object.getOwnPropertyDescriptor, Ce = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Cl(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && kl(t, i, a), a;
 };
 const Ml = 4;
-function Fr(e) {
+function Hr(e) {
   if (!Number.isFinite(e) || e < 0) return "0:00";
   const t = Math.floor(e), i = Math.floor(t / 3600), s = Math.floor(t % 3600 / 60), a = t % 60, o = a < 10 ? `0${a}` : String(a);
   if (i > 0) {
@@ -8785,7 +8785,7 @@ let ge = class extends V {
       this._open = !1, this._castSheetOpen = !1;
       return;
     }
-    Me(i, this._dialogSurfaceEl, {
+    Ee(i, this._dialogSurfaceEl, {
       originRect: e,
       onRequestClose: () => this.close(),
       onForceReset: () => {
@@ -8794,7 +8794,7 @@ let ge = class extends V {
     }), t && (this._castSheetToken = Nt(() => this._closeCastSheet(!0)));
   }
   close() {
-    this._stopTicker(), this._clearCastCloseTimer(), this._clearPendingSource(), fe(this._castSheetToken), this._castSheetToken = null, this._castSheetClosing = !1, Ee(this._dialogEl, this._dialogSurfaceEl, () => {
+    this._stopTicker(), this._clearCastCloseTimer(), this._clearPendingSource(), fe(this._castSheetToken), this._castSheetToken = null, this._castSheetClosing = !1, Te(this._dialogEl, this._dialogSurfaceEl, () => {
       this._open = !1, this._castSheetOpen = !1;
     });
   }
@@ -8941,7 +8941,7 @@ let ge = class extends V {
         @cancel=${(P) => {
       P.preventDefault(), this._castSheetOpen ? this._closeCastSheet() : this.close();
     }}
-        @touchmove=${(P) => Te(P, this._dialogEl)}
+        @touchmove=${(P) => Pe(P, this._dialogEl)}
       >
         ${this._open ? p`
               <div class="dialog-surface">
@@ -9053,8 +9053,8 @@ let ge = class extends V {
                   </div>
 
                   <div class="time-row">
-                    <span>${Fr(c)}</span>
-                    <span>${Fr(n)}</span>
+                    <span>${Hr(c)}</span>
+                    <span>${Hr(n)}</span>
                   </div>
                 </div>
 
@@ -9222,10 +9222,10 @@ let ge = class extends V {
                             tabindex="0"
                             aria-label="Chiudi Cast"
                             @pointerdown=${(P) => {
-      const L = P.currentTarget.closest(
+      const D = P.currentTarget.closest(
         ".cast-sheet"
       );
-      ca(P, L, () => this._closeCastSheet());
+      ca(P, D, () => this._closeCastSheet());
     }}
                             @keydown=${(P) => {
       (P.key === "Enter" || P.key === " ") && (P.preventDefault(), this._closeCastSheet());
@@ -9274,7 +9274,7 @@ let ge = class extends V {
                             <!-- Output Devices (M3 Expressive Pill = Selected, 20px = Unselected) -->
                             <div class="cast-list" role="radiogroup" aria-label="Dispositivi Cast">
                             ${g.map((P) => {
-      const L = this.hass?.states[P], O = P === this.entityId, N = L?.attributes.friendly_name || P, R = String(L?.attributes.source ?? "").trim(), F = R || N, I = typeof L?.attributes.volume_level == "number" ? Math.round(L.attributes.volume_level * 100) : null, C = L?.attributes.device_class === "tv" || P.toLowerCase().includes("tv") || P.toLowerCase().includes("chromecast") || R.toLowerCase().includes("tv") || R.toLowerCase().includes("chromecast");
+      const D = this.hass?.states[P], O = P === this.entityId, N = D?.attributes.friendly_name || P, R = String(D?.attributes.source ?? "").trim(), H = R || N, A = typeof D?.attributes.volume_level == "number" ? Math.round(D.attributes.volume_level * 100) : null, C = D?.attributes.device_class === "tv" || P.toLowerCase().includes("tv") || P.toLowerCase().includes("chromecast") || R.toLowerCase().includes("tv") || R.toLowerCase().includes("chromecast");
       return p`
                                 <button
                                   type="button"
@@ -9283,7 +9283,7 @@ let ge = class extends V {
                                   aria-checked=${String(O)}
                                   @click=${() => this._selectPlayer(P)}
                                 >
-                                  ${O && I !== null ? p`<span class="cast-row-fill" style="width: ${I}%;"></span>` : _}
+                                  ${O && A !== null ? p`<span class="cast-row-fill" style="width: ${A}%;"></span>` : _}
                                   <span class="cast-row-inner">
                                     <span class="cast-row-left">
                                       <svg viewBox="0 0 24 24" class="cast-dev-icon" aria-hidden="true">
@@ -9293,8 +9293,8 @@ let ge = class extends V {
                                         />
                                       </svg>
                                       <span class="cast-row-text">
-                                        <span class="cast-row-name">${F}</span>
-                                        ${O && I !== null ? p`<span class="cast-row-sub">${I}%</span>` : _}
+                                        <span class="cast-row-name">${H}</span>
+                                        ${O && A !== null ? p`<span class="cast-row-sub">${A}%</span>` : _}
                                       </span>
                                     </span>
                                     <span class="cast-check ${O ? "checked" : ""}" aria-hidden="true">
@@ -9356,7 +9356,7 @@ let ge = class extends V {
   }
 };
 ge.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: contents;
@@ -10362,58 +10362,58 @@ ge.styles = [
       }
     `
 ];
-ke([
-  A({ attribute: !1 })
+Ce([
+  I({ attribute: !1 })
 ], ge.prototype, "hass", 2);
-ke([
-  A({ type: String })
+Ce([
+  I({ type: String })
 ], ge.prototype, "entityId", 2);
-ke([
-  A({ attribute: !1 })
+Ce([
+  I({ attribute: !1 })
 ], ge.prototype, "playerIds", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_open", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_castSheetOpen", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_castSheetClosing", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_pendingSource", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_nowTick", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_scrubbing", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_scrubPct", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_volDragging", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_volPct", 2);
-ke([
+Ce([
   b()
 ], ge.prototype, "_palette", 2);
-ke([
-  H("dialog.media-dialog")
+Ce([
+  F("dialog.media-dialog")
 ], ge.prototype, "_dialogEl", 2);
-ke([
-  H(".dialog-surface")
+Ce([
+  F(".dialog-surface")
 ], ge.prototype, "_dialogSurfaceEl", 2);
-ke([
-  H(".artwork-frame")
+Ce([
+  F(".artwork-frame")
 ], ge.prototype, "_artworkFrameEl", 2);
-ke([
-  H(".meta-block")
+Ce([
+  F(".meta-block")
 ], ge.prototype, "_metaBlockEl", 2);
-ge = ke([
+ge = Ce([
   Z("m3e-media-popup")
 ], ge);
 var El = Object.defineProperty, Tl = Object.getOwnPropertyDescriptor, tt = (e, t, i, s) => {
@@ -10422,7 +10422,7 @@ var El = Object.defineProperty, Tl = Object.getOwnPropertyDescriptor, tt = (e, t
   return s && a && El(t, i, a), a;
 };
 const Pl = 2, Al = 16, Il = 32;
-function Hr(e) {
+function Fr(e) {
   if (!Number.isFinite(e) || e < 0) return "0:00";
   const t = Math.floor(e), i = Math.floor(t / 3600), s = Math.floor(t % 3600 / 60), a = t % 60, o = a < 10 ? `0${a}` : String(a);
   if (i > 0) {
@@ -10758,7 +10758,7 @@ let Be = class extends V {
             >
               ${this._scrubbing && u > 0 ? p`
                     <span class="scrub-badge" style="left: ${h}%;">
-                      ${Hr(y)} / ${Hr(u)}
+                      ${Fr(y)} / ${Fr(u)}
                     </span>
                   ` : _}
 
@@ -10819,7 +10819,7 @@ let Be = class extends V {
   }
 };
 Be.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -11316,7 +11316,7 @@ Be.styles = [
     `
 ];
 tt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Be.prototype, "hass", 2);
 tt([
   b()
@@ -11340,13 +11340,13 @@ tt([
   b()
 ], Be.prototype, "_pressed", 2);
 tt([
-  H(".media-player-card")
+  F(".media-player-card")
 ], Be.prototype, "_cardEl", 2);
 tt([
-  H("m3e-media-popup")
+  F("m3e-media-popup")
 ], Be.prototype, "_popupEl", 2);
 tt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Be.prototype, "config", 1);
 Be = tt([
   Z("m3e-media-player-card")
@@ -11555,12 +11555,12 @@ function Js(e, t) {
       isProblem: C !== null && C < 15
     });
   }
-  const L = !a || a.state === "unavailable" || a.state === "unknown", O = (r || w.length === 0 && k.length === 0) && L, N = r && typeof u.problem == "string" && u.problem !== "none" ? u.problem : "", R = r && !O && (a?.state === "problem" || $.length > 0 || !!N), F = r ? t.species?.trim() || String(u.species ?? u.species_original ?? "").trim() || (h === "olen" ? "Plant Monitor" : "Home Assistant Plant") : "", I = r ? t.image?.trim() || String(u.entity_picture_local || u.entity_picture || "").trim() : "";
+  const D = !a || a.state === "unavailable" || a.state === "unknown", O = (r || w.length === 0 && k.length === 0) && D, N = r && typeof u.problem == "string" && u.problem !== "none" ? u.problem : "", R = r && !O && (a?.state === "problem" || $.length > 0 || !!N), H = r ? t.species?.trim() || String(u.species ?? u.species_original ?? "").trim() || (h === "olen" ? "Plant Monitor" : "Home Assistant Plant") : "", A = r ? t.image?.trim() || String(u.entity_picture_local || u.entity_picture || "").trim() : "";
   return {
     backend: h,
     primaryEntityId: s,
-    species: F,
-    pictureUrl: I,
+    species: H,
+    pictureUrl: A,
     isOffline: O,
     hasProblem: R,
     problemSummary: $[0] || N || (i ? "Attenzione richiesta" : "Attention needed"),
@@ -11780,10 +11780,10 @@ function Vr(e, t, i) {
     for (let S = 0; S < 7; S++) {
       const T = new Date(g.getFullYear(), g.getMonth(), g.getDate() + S), P = new Date(g.getFullYear(), g.getMonth(), g.getDate() + S + 1);
       v.push(T.getTime()), x.push(P.getTime());
-      const L = new Intl.DateTimeFormat(a, { weekday: "short" }).format(T).replace(/\.$/, "");
+      const D = new Intl.DateTimeFormat(a, { weekday: "short" }).format(T).replace(/\.$/, "");
       y.push({
         index: S,
-        text: L.charAt(0).toUpperCase() + L.slice(1, 3)
+        text: D.charAt(0).toUpperCase() + D.slice(1, 3)
       });
     }
     const w = v[0], $ = x[6];
@@ -11824,13 +11824,13 @@ function Vr(e, t, i) {
       m.getMonth() + 1,
       1
     ), x = g.getTime(), y = v.getTime(), w = 13, $ = (y - x) / w, k = [], S = [];
-    for (let I = 0; I < w; I++)
-      k.push(Math.round(x + I * $)), S.push(Math.round(x + (I + 1) * $));
-    const T = new Intl.DateTimeFormat(a, { month: "short" }), P = new Intl.DateTimeFormat(a, { month: "long" }), L = T.format(g).replace(/\.$/, ""), O = T.format(m).replace(/\.$/, ""), N = (I) => I.charAt(0).toUpperCase() + I.slice(1), R = `${N(L)}–${N(O)}`, F = [0, 1, 2].map((I) => {
-      const C = new Date(g.getFullYear(), g.getMonth() + I, 1), E = C.getTime(), z = Math.max(0, Math.min(w - 1, Math.round((E - x) / (y - x) * (w - 1)))), U = P.format(C);
+    for (let A = 0; A < w; A++)
+      k.push(Math.round(x + A * $)), S.push(Math.round(x + (A + 1) * $));
+    const T = new Intl.DateTimeFormat(a, { month: "short" }), P = new Intl.DateTimeFormat(a, { month: "long" }), D = T.format(g).replace(/\.$/, ""), O = T.format(m).replace(/\.$/, ""), N = (A) => A.charAt(0).toUpperCase() + A.slice(1), R = `${N(D)}–${N(O)}`, H = [0, 1, 2].map((A) => {
+      const C = new Date(g.getFullYear(), g.getMonth() + A, 1), E = C.getTime(), z = Math.max(0, Math.min(w - 1, Math.round((E - x) / (y - x) * (w - 1)))), U = P.format(C);
       return { index: z, text: N(U) };
     });
-    return { start: x, end: y, bucketStarts: k, bucketEnds: S, periodLabel: R, xLabels: F };
+    return { start: x, end: y, bucketStarts: k, bucketEnds: S, periodLabel: R, xLabels: H };
   }
   const r = o.getFullYear() + t, l = [], n = [];
   for (let m = 0; m < 12; m++)
@@ -12200,34 +12200,34 @@ let ce = class extends V {
     if (!s.hasData)
       l = t ? "Nessun dato raccolto" : "No data collected";
     else if (r) {
-      const I = Jt(s.avg, this.metricKind, this.unit, this.hass), C = Jt(s.min, this.metricKind, this.unit, this.hass), E = Jt(s.max, this.metricKind, this.unit, this.hass);
-      l = t ? `Media complessiva di ${I} tra ${this._series.length} sensori (da ${C} a ${E}) nella finestra selezionata.` : `Overall average of ${I} across ${this._series.length} sensors (from ${C} to ${E}) in the selected window.`;
+      const A = Jt(s.avg, this.metricKind, this.unit, this.hass), C = Jt(s.min, this.metricKind, this.unit, this.hass), E = Jt(s.max, this.metricKind, this.unit, this.hass);
+      l = t ? `Media complessiva di ${A} tra ${this._series.length} sensori (da ${C} a ${E}) nella finestra selezionata.` : `Overall average of ${A} across ${this._series.length} sensors (from ${C} to ${E}) in the selected window.`;
     } else {
-      const I = Jt(s.avg, this.metricKind, this.unit, this.hass), C = Jt(s.min, this.metricKind, this.unit, this.hass), E = Jt(s.max, this.metricKind, this.unit, this.hass);
-      l = t ? `${o} ${I} (min ${C} – max ${E}) nella finestra selezionata.` : `${o} ${I} (min ${C} – max ${E}) in the selected window.`;
+      const A = Jt(s.avg, this.metricKind, this.unit, this.hass), C = Jt(s.min, this.metricKind, this.unit, this.hass), E = Jt(s.max, this.metricKind, this.unit, this.hass);
+      l = t ? `${o} ${A} (min ${C} – max ${E}) nella finestra selezionata.` : `${o} ${A} (min ${C} – max ${E}) in the selected window.`;
     }
     const n = Math.max(240, this._plotWidth), d = this.compact ? 152 : 224, c = 8, h = 46, u = 12, f = 34, m = n - c - h, g = d - u - f, v = Math.max(1, e.bucketStarts.length);
     let x = 0, y = this.metricKind === "temperature" ? 30 : 100;
     if (s.hasData) {
-      let I = 1 / 0, C = -1 / 0;
+      let A = 1 / 0, C = -1 / 0;
       for (const U of this._series)
         for (const K of U.buckets)
-          K.v !== null && (K.v < I && (I = K.v), K.v > C && (C = K.v));
-      const E = C - I, z = E > 0 ? E * 0.18 : Math.max(2, Math.abs(C) * 0.15);
-      x = this.metricKind === "temperature" ? Math.floor(I - z) : Math.max(0, Math.floor(I - z)), y = Math.ceil(C + z), y <= x && (y = x + 4);
+          K.v !== null && (K.v < A && (A = K.v), K.v > C && (C = K.v));
+      const E = C - A, z = E > 0 ? E * 0.18 : Math.max(2, Math.abs(C) * 0.15);
+      x = this.metricKind === "temperature" ? Math.floor(A - z) : Math.max(0, Math.floor(A - z)), y = Math.ceil(C + z), y <= x && (y = x + 4);
     }
-    const w = y - x || 1, $ = (I) => v <= 1 ? c + m / 2 : c + I / (v - 1) * m, k = (I) => u + g - (I - x) / w * g, S = [0, 1, 2, 3].map((I) => {
-      const C = I / 3, E = x + C * w;
+    const w = y - x || 1, $ = (A) => v <= 1 ? c + m / 2 : c + A / (v - 1) * m, k = (A) => u + g - (A - x) / w * g, S = [0, 1, 2, 3].map((A) => {
+      const C = A / 3, E = x + C * w;
       return { y: u + g - C * g, label: this._formatTickY(E) };
-    }), T = d - 22, P = d - 5, L = this._getVisibleSeries(), O = [];
+    }), T = d - 22, P = d - 5, D = this._getVisibleSeries(), O = [];
     if (this._scrubIdx !== null && this._scrubIdx >= 0 && this._scrubIdx < v) {
-      const I = $(this._scrubIdx);
-      L.forEach((C) => {
+      const A = $(this._scrubIdx);
+      D.forEach((C) => {
         const E = this._series.indexOf(C), z = r ? i.cumulative[(E >= 0 ? E : 0) % i.cumulative.length] : i.singleLine, U = C.buckets[this._scrubIdx]?.v;
-        U != null && O.push({ cx: I, cy: k(U), val: U, color: z });
+        U != null && O.push({ cx: A, cy: k(U), val: U, color: z });
       });
     }
-    const N = O.length > 0 && this._scrubIdx !== null, R = N ? O.reduce((I, C) => I + C.val, 0) / O.length : 0, F = N ? Eo(R, this.metricKind, this.hass) : "";
+    const N = O.length > 0 && this._scrubIdx !== null, R = N ? O.reduce((A, C) => A + C.val, 0) / O.length : 0, H = N ? Eo(R, this.metricKind, this.hass) : "";
     return p`
       <div
         class="m3e-chart-root ${this.compact ? "is-compact" : ""}"
@@ -12235,17 +12235,17 @@ let ce = class extends V {
       >
         <!-- 1. Top Segmented Time Selector -->
         <div class="range-bar" role="tablist" aria-label=${t ? "Intervallo temporale" : "Time range"}>
-          ${Nl.map((I) => {
-      const C = I === this._range;
+          ${Nl.map((A) => {
+      const C = A === this._range;
       return p`
               <button
                 type="button"
                 role="tab"
                 class="range-btn ${C ? "is-selected" : ""}"
                 aria-selected=${String(C)}
-                @click=${() => this._setRange(I)}
+                @click=${() => this._setRange(A)}
               >
-                ${I}
+                ${A}
               </button>
             `;
     })}
@@ -12316,7 +12316,7 @@ let ce = class extends V {
 
           ${N ? p`
                 <div class="hero-row">
-                  <span class="hero-val">${F}</span>
+                  <span class="hero-val">${H}</span>
                   ${this.unit.trim() ? p`<span class="hero-lbl">${this.unit.trim()}</span>` : _}
                 </div>
                 <div class="summary-sub">
@@ -12355,9 +12355,9 @@ let ce = class extends V {
             role="img"
             aria-label=${e.periodLabel}
           >
-            ${we`
+            ${$e`
               <!-- Top max horizontal reference line while scrubbing -->
-              ${N ? we`
+              ${N ? $e`
                     <line
                       x1=${c}
                       y1=${u}
@@ -12369,50 +12369,50 @@ let ce = class extends V {
 
               <!-- Right-aligned minimal Y-axis labels (no gridlines) -->
               ${S.map(
-      (I) => we`
+      (A) => $e`
                   <text
                     x=${n - 2}
-                    y=${I.y + 4}
+                    y=${A.y + 4}
                     text-anchor="end"
                     class="y-tick-label"
-                  >${I.label}</text>
+                  >${A.label}</text>
                 `
     )}
 
               <!-- Bottom X-axis scan dots & key labels -->
-              ${e.bucketStarts.map((I, C) => {
+              ${e.bucketStarts.map((A, C) => {
       const E = $(C);
-      return we`<circle cx=${E} cy=${T} r="1.25" class="x-scan-dot" />`;
+      return $e`<circle cx=${E} cy=${T} r="1.25" class="x-scan-dot" />`;
     })}
-              ${e.xLabels.map((I) => {
-      const C = $(I.index), E = I.index === 0 ? "start" : I.index === v - 1 ? "end" : "middle";
-      return we`
+              ${e.xLabels.map((A) => {
+      const C = $(A.index), E = A.index === 0 ? "start" : A.index === v - 1 ? "end" : "middle";
+      return $e`
                   <text
                     x=${C}
                     y=${P}
                     text-anchor=${E}
                     class="x-tick-label"
-                  >${I.text}</text>
+                  >${A.text}</text>
                 `;
     })}
 
               <!-- Single or Cumulative Sensor Series -->
-              ${this._series.map((I, C) => {
-      const E = r ? i.cumulative[C % i.cumulative.length] : i.singleLine, U = r && this._isolatedEntityId !== null && this._isolatedEntityId !== I.entityId ? 0.16 : 1;
+              ${this._series.map((A, C) => {
+      const E = r ? i.cumulative[C % i.cumulative.length] : i.singleLine, U = r && this._isolatedEntityId !== null && this._isolatedEntityId !== A.entityId ? 0.16 : 1;
       let K = "", M = !1;
       const G = [];
-      return I.buckets.forEach((q, J) => {
+      return A.buckets.forEach((q, J) => {
         if (q.v === null) {
           M = !1;
           return;
         }
         const te = $(J), he = k(q.v);
         G.push({ cx: te, cy: he }), K += `${M ? "L" : "M"} ${te.toFixed(1)} ${he.toFixed(1)} `, M = !0;
-      }), we`
+      }), $e`
                   <g style="opacity: ${U}; transition: opacity 200ms ease;">
-                    ${K ? we`<path d=${K.trim()} stroke=${E} class="series-line" />` : _}
+                    ${K ? $e`<path d=${K.trim()} stroke=${E} class="series-line" />` : _}
                     ${G.map(
-        (q) => we`
+        (q) => $e`
                         <circle
                           cx=${q.cx.toFixed(1)}
                           cy=${q.cy.toFixed(1)}
@@ -12428,18 +12428,18 @@ let ce = class extends V {
 
               <!-- Native Vertical Snap Scrubber + Hollow Anchor Circle(s) -->
               ${N ? (() => {
-      const I = O[0].cx, C = Math.max(u + 2, ...O.map((E) => E.cy));
-      return we`
+      const A = O[0].cx, C = Math.max(u + 2, ...O.map((E) => E.cy));
+      return $e`
                       <g class="scrubber-group" pointer-events="none">
                         <line
-                          x1=${I.toFixed(2)}
+                          x1=${A.toFixed(2)}
                           y1=${u}
-                          x2=${I.toFixed(2)}
+                          x2=${A.toFixed(2)}
                           y2=${C.toFixed(2)}
                           class="scrubber-line"
                         />
                         ${O.map(
-        (E) => we`
+        (E) => $e`
                             <circle
                               cx=${E.cx.toFixed(2)}
                               cy=${E.cy.toFixed(2)}
@@ -12457,18 +12457,18 @@ let ce = class extends V {
 
         <!-- 4. Interactive Legend Footer -->
         <div class="legend-row">
-          ${this._series.map((I, C) => {
-      const E = r ? i.cumulative[C % i.cumulative.length] : i.singleLine, z = r && this._isolatedEntityId !== null && this._isolatedEntityId !== I.entityId;
+          ${this._series.map((A, C) => {
+      const E = r ? i.cumulative[C % i.cumulative.length] : i.singleLine, z = r && this._isolatedEntityId !== null && this._isolatedEntityId !== A.entityId;
       return p`
               <button
                 type="button"
                 class="legend-item ${r ? "is-interactive" : ""} ${z ? "is-dimmed" : ""}"
                 @click=${() => {
-        r && (navigator.vibrate?.(5), this._isolatedEntityId = this._isolatedEntityId === I.entityId ? null : I.entityId);
+        r && (navigator.vibrate?.(5), this._isolatedEntityId = this._isolatedEntityId === A.entityId ? null : A.entityId);
       }}
               >
                 <span class="legend-dot" style="background: ${E};"></span>
-                <span class="legend-lbl">${I.label}</span>
+                <span class="legend-lbl">${A.label}</span>
               </button>
             `;
     })}
@@ -12856,31 +12856,31 @@ ce.styles = W`
     }
   `;
 ve([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ce.prototype, "hass", 2);
 ve([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ce.prototype, "entityIds", 2);
 ve([
-  A({ type: String })
+  I({ type: String })
 ], ce.prototype, "metricKind", 2);
 ve([
-  A({ type: String })
+  I({ type: String })
 ], ce.prototype, "unit", 2);
 ve([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ce.prototype, "customColor", 2);
 ve([
-  A({ type: String })
+  I({ type: String })
 ], ce.prototype, "headerTitle", 2);
 ve([
-  A({ type: Boolean })
+  I({ type: Boolean })
 ], ce.prototype, "compact", 2);
 ve([
-  A({ type: Boolean })
+  I({ type: Boolean })
 ], ce.prototype, "genericLabels", 2);
 ve([
-  A({ type: String })
+  I({ type: String })
 ], ce.prototype, "metricLabel", 2);
 ve([
   b()
@@ -12910,17 +12910,17 @@ ve([
   b()
 ], ce.prototype, "_scrubIdx", 2);
 ve([
-  H(".chart-area")
+  F(".chart-area")
 ], ce.prototype, "_chartAreaEl", 2);
 ce = ve([
   Z("m3e-history-chart")
 ], ce);
-var Fl = Object.defineProperty, Hl = Object.getOwnPropertyDescriptor, je = (e, t, i, s) => {
-  for (var a = s > 1 ? void 0 : s ? Hl(t, i) : t, o = e.length - 1, r; o >= 0; o--)
+var Hl = Object.defineProperty, Fl = Object.getOwnPropertyDescriptor, je = (e, t, i, s) => {
+  for (var a = s > 1 ? void 0 : s ? Fl(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
-  return s && a && Fl(t, i, a), a;
+  return s && a && Hl(t, i, a), a;
 };
-let Ie = class extends V {
+let Oe = class extends V {
   constructor() {
     super(...arguments), this.titleText = "", this.showHistory = !0, this._open = !1, this._isClosing = !1, this._selectedMetricKey = "moisture", this._subSheetKey = null, this._subSheetClosing = !1, this._dragMinVal = null, this._dragMaxVal = null, this._subSheetTimer = null, this._subSheetToken = null;
   }
@@ -12941,14 +12941,14 @@ let Ie = class extends V {
     const i = Js(this.hass, this.plantConfig);
     if (i.isOffline) return;
     const s = i.metrics.find((a) => a.isProblem);
-    this._selectedMetricKey = t ?? s?.key ?? i.metrics[0]?.key ?? "moisture", this._subSheetKey = null, this._subSheetClosing = !1, this._open = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Me(this._dialogEl, this._surfaceEl ?? null, {
+    this._selectedMetricKey = t ?? s?.key ?? i.metrics[0]?.key ?? "moisture", this._subSheetKey = null, this._subSheetClosing = !1, this._open = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Ee(this._dialogEl, this._surfaceEl ?? null, {
       originRect: e ?? null,
       onRequestClose: () => this.close(),
       onForceReset: () => this._resetState()
     });
   }
   close() {
-    !this._dialogEl || this._isClosing || (this._isClosing = !0, fe(this._subSheetToken), this._subSheetToken = null, Ee(this._dialogEl, this._surfaceEl ?? null, () => {
+    !this._dialogEl || this._isClosing || (this._isClosing = !0, fe(this._subSheetToken), this._subSheetToken = null, Te(this._dialogEl, this._surfaceEl ?? null, () => {
       this._resetState();
     }));
   }
@@ -13052,7 +13052,7 @@ let Ie = class extends V {
         @cancel=${(c) => {
       c.preventDefault(), this._subSheetKey ? this._closeSubSheet() : this.close();
     }}
-        @touchmove=${(c) => Te(c, this._dialogEl)}
+        @touchmove=${(c) => Pe(c, this._dialogEl)}
       >
         <div class="m3e-dialog-surface plant-sheet">
           <!-- Unified First-Level Header (NO drag handle, bare transparent X left) -->
@@ -13282,8 +13282,8 @@ let Ie = class extends V {
     `;
   }
 };
-Ie.styles = [
-  ee,
+Oe.styles = [
+  Q,
   yt,
   W`
       :host {
@@ -13878,48 +13878,48 @@ Ie.styles = [
     `
 ];
 je([
-  A({ attribute: !1 })
-], Ie.prototype, "hass", 2);
+  I({ attribute: !1 })
+], Oe.prototype, "hass", 2);
 je([
-  A({ attribute: !1 })
-], Ie.prototype, "plantConfig", 2);
+  I({ attribute: !1 })
+], Oe.prototype, "plantConfig", 2);
 je([
-  A({ type: String })
-], Ie.prototype, "titleText", 2);
+  I({ type: String })
+], Oe.prototype, "titleText", 2);
 je([
-  A({ type: Boolean })
-], Ie.prototype, "showHistory", 2);
-je([
-  b()
-], Ie.prototype, "_open", 2);
+  I({ type: Boolean })
+], Oe.prototype, "showHistory", 2);
 je([
   b()
-], Ie.prototype, "_isClosing", 2);
+], Oe.prototype, "_open", 2);
 je([
   b()
-], Ie.prototype, "_selectedMetricKey", 2);
+], Oe.prototype, "_isClosing", 2);
 je([
   b()
-], Ie.prototype, "_subSheetKey", 2);
+], Oe.prototype, "_selectedMetricKey", 2);
 je([
   b()
-], Ie.prototype, "_subSheetClosing", 2);
+], Oe.prototype, "_subSheetKey", 2);
 je([
   b()
-], Ie.prototype, "_dragMinVal", 2);
+], Oe.prototype, "_subSheetClosing", 2);
 je([
   b()
-], Ie.prototype, "_dragMaxVal", 2);
+], Oe.prototype, "_dragMinVal", 2);
 je([
-  H("dialog.m3e-dialog")
-], Ie.prototype, "_dialogEl", 2);
+  b()
+], Oe.prototype, "_dragMaxVal", 2);
 je([
-  H(".m3e-dialog-surface")
-], Ie.prototype, "_surfaceEl", 2);
-Ie = je([
+  F("dialog.m3e-dialog")
+], Oe.prototype, "_dialogEl", 2);
+je([
+  F(".m3e-dialog-surface")
+], Oe.prototype, "_surfaceEl", 2);
+Oe = je([
   Z("m3e-plant-popup")
-], Ie);
-var Bl = Object.defineProperty, Ul = Object.getOwnPropertyDescriptor, Ce = (e, t, i, s) => {
+], Oe);
+var Bl = Object.defineProperty, Ul = Object.getOwnPropertyDescriptor, Me = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Ul(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Bl(t, i, a), a;
@@ -14325,7 +14325,7 @@ let _e = class extends V {
   }
 };
 _e.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -14601,58 +14601,58 @@ _e.styles = [
       }
     `
 ];
-Ce([
-  A({ attribute: !1 })
+Me([
+  I({ attribute: !1 })
 ], _e.prototype, "hass", 2);
-Ce([
-  A({ type: String })
+Me([
+  I({ type: String })
 ], _e.prototype, "entityId", 2);
-Ce([
-  A({ type: Number })
+Me([
+  I({ type: Number })
 ], _e.prototype, "hoursToShow", 2);
-Ce([
-  A({ type: String })
+Me([
+  I({ type: String })
 ], _e.prototype, "orientation", 2);
-Ce([
-  A({ type: Number })
+Me([
+  I({ type: Number })
 ], _e.prototype, "trackHeight", 2);
-Ce([
-  A({ type: Number })
+Me([
+  I({ type: Number })
 ], _e.prototype, "gap", 2);
-Ce([
-  A({ type: Boolean })
+Me([
+  I({ type: Boolean })
 ], _e.prototype, "showTimeAxis", 2);
-Ce([
-  A({ type: Boolean })
+Me([
+  I({ type: Boolean })
 ], _e.prototype, "compact", 2);
-Ce([
-  A({ type: Boolean })
+Me([
+  I({ type: Boolean })
 ], _e.prototype, "navigable", 2);
-Ce([
-  A({ attribute: !1 })
+Me([
+  I({ attribute: !1 })
 ], _e.prototype, "activeStates", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_segments", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_loading", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_windowStart", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_windowEnd", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_activeIndex", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_offset", 2);
-Ce([
+Me([
   b()
 ], _e.prototype, "_activeMs", 2);
-_e = Ce([
+_e = Me([
   Z("m3e-timeline-track")
 ], _e);
 var Kl = Object.defineProperty, Gl = Object.getOwnPropertyDescriptor, X = (e, t, i, s) => {
@@ -15256,7 +15256,7 @@ let Y = class extends V {
       this._popupOpen = !1;
       return;
     }
-    Me(i, s, {
+    Ee(i, s, {
       originRect: t,
       onRequestClose: () => this.closePopup(),
       onForceReset: () => {
@@ -15265,7 +15265,7 @@ let Y = class extends V {
     });
   }
   closePopup() {
-    this._clearSheetCloseTimers(), this._clearPendingOptionTimers(), this._activeSheetClosing = !1, this._remoteSheetClosing = !1, Ee(this._dialogEl, this._dialogSurfaceEl, () => {
+    this._clearSheetCloseTimers(), this._clearPendingOptionTimers(), this._activeSheetClosing = !1, this._remoteSheetClosing = !1, Te(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = !1, this._activeSheet = null, this._remoteSelectorSheet = null, this._clearContainerTimers();
     });
   }
@@ -15845,7 +15845,7 @@ let Y = class extends V {
     `;
   }
   _renderClimatePopup() {
-    const e = this._entity, t = String(e?.state ?? "off").toLowerCase(), i = t === "off", s = this._climateTarget, a = this._climateCurrent, o = this._outdoorEntity, r = Math.floor(s), l = Math.abs(s - r - 0.5) < 0.05, n = this._tempToDeg(s), d = a !== null ? this._tempToDeg(a) : null, c = 140, h = 140, u = 114, f = Ql(c, h, u, Ns, Ns + ei), m = ns(c, h, u, n), g = d !== null ? ns(c, h, u, d) : null, v = d !== null ? ns(c, h, u - 22, d) : null, x = Array.isArray(e?.attributes.preset_modes) ? e.attributes.preset_modes : [], y = Array.isArray(e?.attributes.fan_modes) ? e.attributes.fan_modes : [], w = Array.isArray(e?.attributes.swing_modes) ? e.attributes.swing_modes : [], $ = String(e?.attributes.preset_mode ?? "none"), k = String(e?.attributes.fan_mode ?? "auto"), S = String(e?.attributes.swing_mode ?? "off"), T = typeof e?.attributes.current_humidity == "number" ? `${e.attributes.current_humidity}%` : this._getSiblingSensors().find((F) => F.attributes.device_class === "humidity") ? `${this._getSiblingSensors().find((F) => F.attributes.device_class === "humidity").state}%` : null, P = x.length > 0, L = y.length > 0, O = w.length > 0, N = t === "heat" || t === "heating" ? "mode-heat" : t === "cool" || t === "cooling" ? "mode-cool" : "mode-off", R = (F) => F.replace(/_/g, " ").replace(/^./, (I) => I.toUpperCase());
+    const e = this._entity, t = String(e?.state ?? "off").toLowerCase(), i = t === "off", s = this._climateTarget, a = this._climateCurrent, o = this._outdoorEntity, r = Math.floor(s), l = Math.abs(s - r - 0.5) < 0.05, n = this._tempToDeg(s), d = a !== null ? this._tempToDeg(a) : null, c = 140, h = 140, u = 114, f = Ql(c, h, u, Ns, Ns + ei), m = ns(c, h, u, n), g = d !== null ? ns(c, h, u, d) : null, v = d !== null ? ns(c, h, u - 22, d) : null, x = Array.isArray(e?.attributes.preset_modes) ? e.attributes.preset_modes : [], y = Array.isArray(e?.attributes.fan_modes) ? e.attributes.fan_modes : [], w = Array.isArray(e?.attributes.swing_modes) ? e.attributes.swing_modes : [], $ = String(e?.attributes.preset_mode ?? "none"), k = String(e?.attributes.fan_mode ?? "auto"), S = String(e?.attributes.swing_mode ?? "off"), T = typeof e?.attributes.current_humidity == "number" ? `${e.attributes.current_humidity}%` : this._getSiblingSensors().find((H) => H.attributes.device_class === "humidity") ? `${this._getSiblingSensors().find((H) => H.attributes.device_class === "humidity").state}%` : null, P = x.length > 0, D = y.length > 0, O = w.length > 0, N = t === "heat" || t === "heating" ? "mode-heat" : t === "cool" || t === "cooling" ? "mode-cool" : "mode-off", R = (H) => H.replace(/_/g, " ").replace(/^./, (A) => A.toUpperCase());
     return p`
       <div class="climate-hero ${N} ${this._dialDragging ? "is-dragging" : ""}">
         <div
@@ -15859,7 +15859,7 @@ let Y = class extends V {
             <circle cx=${c} cy=${h} r="132" class="dial-bg-circle" />
             <path d=${f} class="dial-arc-track" />
 
-            ${g && v ? we`
+            ${g && v ? $e`
                   <circle cx=${g.x} cy=${g.y} r="3.5" class="dial-ambient-dot" />
                   <text
                     x=${v.x}
@@ -15891,7 +15891,7 @@ let Y = class extends V {
                   </span>
                 `}
 
-            <div class="dial-steppers" @pointerdown=${(F) => F.stopPropagation()}>
+            <div class="dial-steppers" @pointerdown=${(H) => H.stopPropagation()}>
               <button
                 type="button"
                 class="dial-step-btn"
@@ -15946,9 +15946,9 @@ let Y = class extends V {
         </div>
 
         <!-- Adaptive Row 2: Fan speed & Swing (only rendered if entity exposes them) -->
-        ${L || O ? p`
-              <div class="${L && O ? "climate-grid-2" : ""}">
-                ${L ? p`
+        ${D || O ? p`
+              <div class="${D && O ? "climate-grid-2" : ""}">
+                ${D ? p`
                       <button
                         type="button"
                         class="trait-card"
@@ -16616,7 +16616,7 @@ let Y = class extends V {
     return Number.isFinite(s) ? Number(s.toFixed(t)) : null;
   }
   _renderContainerPopup(e) {
-    const t = this._discoverContainerDevice(), i = String(this.hass?.language ?? "").toLowerCase().startsWith("it"), s = He(
+    const t = this._discoverContainerDevice(), i = String(this.hass?.language ?? "").toLowerCase().startsWith("it"), s = Fe(
       this.hass,
       this._entity,
       this._config?.name,
@@ -16635,7 +16635,7 @@ let Y = class extends V {
         return mr > 0 ? Number(Zi.toFixed(mt)) : null;
       }
       return this._formatContainerNumber(ot?.state, mt);
-    }, S = k(t.allCpuPct, t.cpuPct, 1), T = S !== null ? Number(Math.max(0, Math.min(100, S)).toFixed(1)) : null, P = T !== null ? T : 0, L = k(t.allMemUsed, t.memUsed, 1);
+    }, S = k(t.allCpuPct, t.cpuPct, 1), T = S !== null ? Number(Math.max(0, Math.min(100, S)).toFixed(1)) : null, P = T !== null ? T : 0, D = k(t.allMemUsed, t.memUsed, 1);
     let O = this._formatContainerNumber(t.memLimit?.state, 1);
     if ((t.allMemLimit?.length ?? 0) > 1) {
       let j = -1 / 0;
@@ -16645,11 +16645,11 @@ let Y = class extends V {
       }
       Number.isFinite(j) && j > -1 / 0 && (O = j);
     }
-    let N = (t.allMemUsed?.length ?? 0) > 1 && L !== null && O !== null && O > 0 ? Number((L / O * 100).toFixed(1)) : this._formatContainerNumber(t.memPct?.state, 1);
-    N === null && L !== null && O !== null && O > 0 && (N = Number((L / O * 100).toFixed(1)));
-    const R = N !== null ? Math.max(0, Math.min(100, N)) : 0, F = String(
+    let N = (t.allMemUsed?.length ?? 0) > 1 && D !== null && O !== null && O > 0 ? Number((D / O * 100).toFixed(1)) : this._formatContainerNumber(t.memPct?.state, 1);
+    N === null && D !== null && O !== null && O > 0 && (N = Number((D / O * 100).toFixed(1)));
+    const R = N !== null ? Math.max(0, Math.min(100, N)) : 0, H = String(
       t.memUsed?.attributes.unit_of_measurement ?? t.memLimit?.attributes.unit_of_measurement ?? "MB"
-    ).trim(), I = (F.toUpperCase() === "MB" || F.toUpperCase() === "MIB") && ((O ?? 0) >= 1024 || (L ?? 0) >= 1024), C = (j) => I ? (j / 1024).toFixed(1) : j.toFixed(j >= 100 ? 0 : 1), E = I ? "GB" : F, z = L !== null && O !== null ? `${C(L)} / ${C(O)} ${E}` : L !== null ? `${C(L)} ${E}` : "", U = (j, ot, mt = !1) => d || !ot || !r && !l && j === 0 ? "muted" : mt || j >= 85 ? "error" : j >= 60 ? "warn" : "normal", K = U(P, T !== null), M = U(R, N !== null || L !== null, $), G = Math.PI * 40, q = (j) => (G * (1 - j / 100)).toFixed(2), J = (j) => !!(j && j.state !== "unavailable" && (j.entity_id.startsWith("button.") || j.state !== "unknown")), he = !r && !l && J(t.powerSwitch), xe = d || (he ? !1 : !J(t.btnRestart)), pe = l || !J(t.btnPause) && J(t.btnResume), ue = pe ? t.btnResume ?? t.btnPause : t.btnPause ?? t.btnResume, Pt = d || !J(ue), ut = d || !J(t.btnRecreate), at = J(t.btnKill) ? t.btnKill : t.powerSwitch, Zt = d || !at || (at.entity_id.startsWith("switch.") ? at.state !== "on" : !J(at)), rt = String(t.image?.state ?? "").trim(), Kt = k(t.allRestartCount, t.restartCount, 0), At = Kt !== null ? Kt : Number(t.restartCount?.state ?? NaN), ji = Number.isFinite(At) && At > 0, ba = Number.isFinite(At) ? String(At) : String(t.restartCount?.state ?? "0"), Gt = String(t.dockerEvent?.state ?? "").trim(), Es = !!t.dockerEvent && Gt !== "" && Gt.toLowerCase() !== "unknown" && Gt.toLowerCase() !== "unavailable", Ts = new Set(
+    ).trim(), A = (H.toUpperCase() === "MB" || H.toUpperCase() === "MIB") && ((O ?? 0) >= 1024 || (D ?? 0) >= 1024), C = (j) => A ? (j / 1024).toFixed(1) : j.toFixed(j >= 100 ? 0 : 1), E = A ? "GB" : H, z = D !== null && O !== null ? `${C(D)} / ${C(O)} ${E}` : D !== null ? `${C(D)} ${E}` : "", U = (j, ot, mt = !1) => d || !ot || !r && !l && j === 0 ? "muted" : mt || j >= 85 ? "error" : j >= 60 ? "warn" : "normal", K = U(P, T !== null), M = U(R, N !== null || D !== null, $), G = Math.PI * 40, q = (j) => (G * (1 - j / 100)).toFixed(2), J = (j) => !!(j && j.state !== "unavailable" && (j.entity_id.startsWith("button.") || j.state !== "unknown")), he = !r && !l && J(t.powerSwitch), xe = d || (he ? !1 : !J(t.btnRestart)), pe = l || !J(t.btnPause) && J(t.btnResume), ue = pe ? t.btnResume ?? t.btnPause : t.btnPause ?? t.btnResume, Pt = d || !J(ue), ut = d || !J(t.btnRecreate), at = J(t.btnKill) ? t.btnKill : t.powerSwitch, Zt = d || !at || (at.entity_id.startsWith("switch.") ? at.state !== "on" : !J(at)), rt = String(t.image?.state ?? "").trim(), Kt = k(t.allRestartCount, t.restartCount, 0), At = Kt !== null ? Kt : Number(t.restartCount?.state ?? NaN), ji = Number.isFinite(At) && At > 0, ba = Number.isFinite(At) ? String(At) : String(t.restartCount?.state ?? "0"), Gt = String(t.dockerEvent?.state ?? "").trim(), Es = !!t.dockerEvent && Gt !== "" && Gt.toLowerCase() !== "unknown" && Gt.toLowerCase() !== "unavailable", Ts = new Set(
       [
         t.powerSwitch?.entity_id,
         t.status?.entity_id,
@@ -16817,7 +16817,7 @@ let Y = class extends V {
                         </div>
                         <span class="c-ring-label">
                           RAM:
-                          ${N !== null ? `${N}%` : L !== null ? `${C(L)} ${E}` : "—"}
+                          ${N !== null ? `${N}%` : D !== null ? `${C(D)} ${E}` : "—"}
                         </span>
                         ${z ? p`<span class="c-ring-sublabel">${z}</span>` : _}
                       </button>
@@ -17071,7 +17071,7 @@ let Y = class extends V {
      ========================================================================= */
   render() {
     if (!this._config) return _;
-    const e = this._entity, t = He(this.hass, e, this._config.name, this._config.entity), i = this._isActive, s = i ? this._config.icon_active?.trim() || void 0 : this._config.icon_inactive?.trim() || this._config.icon_active?.trim() || void 0, a = this._resolvedPopupType, o = this._config.tap_action === "navigate" || this._config.tap_action === "more-info" || this._config.tap_action !== "toggle" && this._config.tap_action !== "none" && a !== "none", r = `style-${this._config.card_style ?? "default"}`, l = this._popupOpen ? Ei(this._statusEntity?.last_changed) : null, n = this._config.features ?? [], d = n.length > 0, c = this._config.features_position ?? "bottom", h = !!this._config.hide_state, u = h ? null : Ri(this.hass, e, this._config.state_content, this._stateLabel), f = h ? "" : u ?? this._stateLabel, m = this._entityPictureUrl, g = !!m, v = this.hass?.themes?.darkMode !== !1, x = g && this._artPalette ? `--art-bg: ${v ? this._artPalette.containerDark : this._artPalette.containerLight}; --art-fg: ${v ? this._artPalette.onContainerDark : this._artPalette.onContainerLight};` : "";
+    const e = this._entity, t = Fe(this.hass, e, this._config.name, this._config.entity), i = this._isActive, s = i ? this._config.icon_active?.trim() || void 0 : this._config.icon_inactive?.trim() || this._config.icon_active?.trim() || void 0, a = this._resolvedPopupType, o = this._config.tap_action === "navigate" || this._config.tap_action === "more-info" || this._config.tap_action !== "toggle" && this._config.tap_action !== "none" && a !== "none", r = `style-${this._config.card_style ?? "default"}`, l = this._popupOpen ? Ei(this._statusEntity?.last_changed) : null, n = this._config.features ?? [], d = n.length > 0, c = this._config.features_position ?? "bottom", h = !!this._config.hide_state, u = h ? null : Ri(this.hass, e, this._config.state_content, this._stateLabel), f = h ? "" : u ?? this._stateLabel, m = this._entityPictureUrl, g = !!m, v = this.hass?.themes?.darkMode !== !1, x = g && this._artPalette ? `--art-bg: ${v ? this._artPalette.containerDark : this._artPalette.containerLight}; --art-fg: ${v ? this._artPalette.onContainerDark : this._artPalette.onContainerLight};` : "";
     return p`
       ${this.popupOnly ? _ : p`
             <ha-card
@@ -17152,10 +17152,10 @@ let Y = class extends V {
         @cancel=${(y) => {
       y.preventDefault(), this._activeSheet ? this._closeActiveSheet() : this._remoteSelectorSheet ? this._closeRemoteSelectorSheet() : this.closePopup();
     }}
-        @touchmove=${(y) => Te(y, this._dialogEl)}
+        @touchmove=${(y) => Pe(y, this._dialogEl)}
       >
         ${this._popupOpen ? (() => {
-      const y = a === "power_strip", w = a === "container", $ = a === "sensor" || a === "custom" ? this._toggleablePowerEntity : void 0, k = y ? this._getPowerStripEntities() : [], S = !w && !!$ || y && k.length > 0, T = y ? k.some((L) => L.state === "on") : $?.state === "on", P = p`
+      const y = a === "power_strip", w = a === "container", $ = a === "sensor" || a === "custom" ? this._toggleablePowerEntity : void 0, k = y ? this._getPowerStripEntities() : [], S = !w && !!$ || y && k.length > 0, T = y ? k.some((D) => D.state === "on") : $?.state === "on", P = p`
                 <button
                   type="button"
                   class="icon-btn"
@@ -17178,9 +17178,9 @@ let Y = class extends V {
                           role="button"
                           tabindex="0"
                           aria-label="Close"
-                          @pointerdown=${(L) => ca(L, this._dialogSurfaceEl ?? null, () => this.closePopup())}
-                          @keydown=${(L) => {
-        (L.key === "Enter" || L.key === " ") && (L.preventDefault(), this.closePopup());
+                          @pointerdown=${(D) => ca(D, this._dialogSurfaceEl ?? null, () => this.closePopup())}
+                          @keydown=${(D) => {
+        (D.key === "Enter" || D.key === " ") && (D.preventDefault(), this.closePopup());
       }}
                         >
                           <div class="sheet-handle" aria-hidden="true"></div>
@@ -17255,7 +17255,7 @@ let Y = class extends V {
   }
 };
 Y.styles = [
-  ee,
+  Q,
   ko,
   W`
 
@@ -19823,10 +19823,10 @@ Y.styles = [
     `
 ];
 X([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Y.prototype, "hass", 2);
 X([
-  A({ type: Boolean })
+  I({ type: Boolean })
 ], Y.prototype, "popupOnly", 2);
 X([
   b()
@@ -19904,19 +19904,19 @@ X([
   b()
 ], Y.prototype, "_artPalette", 2);
 X([
-  H("dialog.status-dialog")
+  F("dialog.status-dialog")
 ], Y.prototype, "_dialogEl", 2);
 X([
-  H(".status-tile")
+  F(".status-tile")
 ], Y.prototype, "_tileEl", 2);
 X([
-  H("m3e-media-popup")
+  F("m3e-media-popup")
 ], Y.prototype, "_mediaPopupEl", 2);
 X([
-  H("m3e-plant-popup")
+  F("m3e-plant-popup")
 ], Y.prototype, "_plantPopupEl", 2);
 X([
-  H(".dialog-surface")
+  F(".dialog-surface")
 ], Y.prototype, "_dialogSurfaceEl", 2);
 X([
   b()
@@ -20355,7 +20355,7 @@ Pi.styles = W`
     }
   `;
 pa([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Pi.prototype, "hass", 2);
 pa([
   b()
@@ -20366,7 +20366,7 @@ pa([
 Pi = pa([
   Z("m3e-glance-card-editor")
 ], Pi);
-var sc = Object.defineProperty, ac = Object.getOwnPropertyDescriptor, Fi = (e, t, i, s) => {
+var sc = Object.defineProperty, ac = Object.getOwnPropertyDescriptor, Hi = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? ac(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && sc(t, i, a), a;
@@ -20388,7 +20388,7 @@ const rc = /* @__PURE__ */ new Set([
   "active",
   "true"
 ]);
-let Ht = class extends V {
+let Ft = class extends V {
   constructor() {
     super(...arguments), this._isMouseDragging = !1, this._dragMoved = !1, this._dragStartX = 0, this._dragScrollLeft = 0;
   }
@@ -20597,8 +20597,8 @@ let Ht = class extends V {
     return t ? p`${i}${s}` : p`<ha-card>${i}</ha-card>${s}`;
   }
 };
-Ht.styles = [
-  ee,
+Ft.styles = [
+  Q,
   W`
       :host {
         display: block;
@@ -20736,25 +20736,25 @@ Ht.styles = [
       }
     `
 ];
-Fi([
-  A({ attribute: !1 })
-], Ht.prototype, "hass", 2);
-Fi([
+Hi([
+  I({ attribute: !1 })
+], Ft.prototype, "hass", 2);
+Hi([
   b()
-], Ht.prototype, "_config", 2);
-Fi([
+], Ft.prototype, "_config", 2);
+Hi([
   b()
-], Ht.prototype, "_popupItem", 2);
-Fi([
-  H(".glance-strip")
-], Ht.prototype, "_stripEl", 2);
-Fi([
-  H("m3e-status-card")
-], Ht.prototype, "_popupHost", 2);
-Ht = Fi([
+], Ft.prototype, "_popupItem", 2);
+Hi([
+  F(".glance-strip")
+], Ft.prototype, "_stripEl", 2);
+Hi([
+  F("m3e-status-card")
+], Ft.prototype, "_popupHost", 2);
+Ft = Hi([
   Z("m3e-glance-card")
-], Ht);
-var oc = Object.defineProperty, nc = Object.getOwnPropertyDescriptor, Re = (e, t, i, s) => {
+], Ft);
+var oc = Object.defineProperty, nc = Object.getOwnPropertyDescriptor, He = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? nc(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && oc(t, i, a), a;
@@ -20822,11 +20822,11 @@ function Rs(e, t, i) {
   const s = bi(i), a = s ? "it-IT" : "en-US", o = /* @__PURE__ */ new Date(), r = (v) => v && v.charAt(0).toUpperCase() + v.slice(1);
   if (e === "W") {
     const v = new Date(o.getFullYear(), o.getMonth(), o.getDate() + t * 7), x = new Date(v.getFullYear(), v.getMonth(), v.getDate() - 6), y = [], w = [], $ = [], k = new Intl.DateTimeFormat(a, { weekday: "short" });
-    for (let L = 0; L < 7; L++) {
-      const O = new Date(x.getFullYear(), x.getMonth(), x.getDate() + L), N = new Date(x.getFullYear(), x.getMonth(), x.getDate() + L + 1);
+    for (let D = 0; D < 7; D++) {
+      const O = new Date(x.getFullYear(), x.getMonth(), x.getDate() + D), N = new Date(x.getFullYear(), x.getMonth(), x.getDate() + D + 1);
       y.push(O.getTime()), w.push(N.getTime());
       const R = k.format(O).replace(/\.$/, "");
-      $.push({ index: L, text: r(R.slice(0, 3)) });
+      $.push({ index: D, text: r(R.slice(0, 3)) });
     }
     const S = y[0], T = w[6], P = t === 0 ? s ? "Ultimi 7 giorni" : "Last 7 days" : Kr(x, v, a, s);
     return { range: e, offset: t, start: S, end: T, bucketStarts: y, bucketEnds: w, periodLabel: P, xLabels: $ };
@@ -20848,7 +20848,7 @@ function hc(e) {
   const t = String(e?.attributes.device_class ?? "").toLowerCase(), i = String(e?.attributes.unit_of_measurement ?? "").toLowerCase();
   return t === "temperature" || i === "°c" || i === "°f" ? "temperature" : t === "moisture" ? "moisture" : t === "illuminance" || t === "energy" || t === "power" || i === "lx" || i === "lux" ? "illuminance" : "humidity";
 }
-let Pe = class extends V {
+let Ae = class extends V {
   constructor() {
     super(...arguments), this._range = "M", this._offset = 0, this._loading = !1, this._showLoading = !1, this._values = [], this._plotWidth = 320, this._scrubIdx = null, this._prevExtraSig = "", this._cache = /* @__PURE__ */ new Map(), this._fetchSeq = 0, this._lastQueryKey = "", this._loadingDelayTimer = null, this._pendingAnimDir = 0, this._animTimer = null, this._scrubPointerId = null, this._scrubStartX = 0, this._scrubStartY = 0, this._scrubActive = !1;
   }
@@ -21366,7 +21366,7 @@ let Pe = class extends V {
         const R = t[N];
         R !== null && R > 0 && (y += R, R > w && (w = R));
       }
-      const k = Math.max(1, $), S = y / k, T = w > 0, P = i ? Zr(S) : Xi(S, a, this.hass), L = l || (o ? "al giorno (media)" : "per day (avg)");
+      const k = Math.max(1, $), S = y / k, T = w > 0, P = i ? Zr(S) : Xi(S, a, this.hass), D = l || (o ? "al giorno (media)" : "per day (avg)");
       let O;
       if (!T)
         O = o ? "Nessun dato registrato in questo periodo" : "No data tracked in this period";
@@ -21374,7 +21374,7 @@ let Pe = class extends V {
         const N = i ? dc(y, o) : Xi(y, a, this.hass);
         e.offset === 0 ? O = o ? `Totale di ${N} negli ultimi ${e.range === "M" ? "30 giorni" : "7 giorni"}` : `Total of ${N} in the last ${e.range === "M" ? "30 days" : "7 days"}` : O = o ? `Totale di ${N} in questo periodo` : `Total of ${N} in this period`;
       }
-      return { heroText: P, heroLabel: L, subtitleText: O, hasPositiveBars: T, maxBarVal: w };
+      return { heroText: P, heroLabel: D, subtitleText: O, hasPositiveBars: T, maxBarVal: w };
     }
     const n = t.filter((y) => y !== null && Number.isFinite(y));
     if (n.length === 0)
@@ -21389,17 +21389,17 @@ let Pe = class extends V {
     return { heroText: f, heroLabel: m, subtitleText: x, hasPositiveBars: u, maxBarVal: h };
   }
   _renderCapsuleSvg(e, t) {
-    const { spec: i, values: s, isDuration: a, unit: o } = e, r = !!this._config?.compact, l = Math.max(1, i.bucketStarts.length), n = Math.max(240, this._plotWidth), d = r ? 152 : 228, c = 6, h = 46, u = r ? 14 : 18, f = d - (r ? 20 : 22), m = d - 4, g = f - (r ? 6 : 7), v = Math.max(120, n - c - h), x = Math.max(48, g - u), y = v / l, w = i.range === "W" ? Math.max(18, Math.min(28, y * 0.54)) : Math.max(5, Math.min(8, y * 0.62)), $ = w / 2, k = s.filter((F) => F !== null && F > 0), S = k.length > 0, T = S ? Math.max(...k) : 0, P = T > 0 ? Math.max(T * 1.08, a ? Math.ceil(T) : T) : 1, L = S ? [0, 1, 2, 3].map((F) => {
-      const I = F / 3, C = I * P;
+    const { spec: i, values: s, isDuration: a, unit: o } = e, r = !!this._config?.compact, l = Math.max(1, i.bucketStarts.length), n = Math.max(240, this._plotWidth), d = r ? 152 : 228, c = 6, h = 46, u = r ? 14 : 18, f = d - (r ? 20 : 22), m = d - 4, g = f - (r ? 6 : 7), v = Math.max(120, n - c - h), x = Math.max(48, g - u), y = v / l, w = i.range === "W" ? Math.max(18, Math.min(28, y * 0.54)) : Math.max(5, Math.min(8, y * 0.62)), $ = w / 2, k = s.filter((H) => H !== null && H > 0), S = k.length > 0, T = S ? Math.max(...k) : 0, P = T > 0 ? Math.max(T * 1.08, a ? Math.ceil(T) : T) : 1, D = S ? [0, 1, 2, 3].map((H) => {
+      const A = H / 3, C = A * P;
       return {
-        y: g - I * x,
+        y: g - A * x,
         label: pc(C, a, o, this.hass)
       };
-    }) : [], O = (F) => c + (F + 0.5) * y, N = t ? this._scrubIdx : null, R = N !== null && N >= 0 && N < s.length && s[N] !== null && s[N] > 0;
-    return we`
+    }) : [], O = (H) => c + (H + 0.5) * y, N = t ? this._scrubIdx : null, R = N !== null && N >= 0 && N < s.length && s[N] !== null && s[N] > 0;
+    return $e`
       <svg class="chart-svg" viewBox="0 0 ${n} ${d}" role="img" aria-label=${i.periodLabel}>
         <!-- Top max horizontal reference line while scrubbing -->
-        ${R && S ? we`
+        ${R && S ? $e`
               <line
                 x1=${c}
                 y1=${u}
@@ -21410,41 +21410,41 @@ let Pe = class extends V {
             ` : _}
 
         <!-- Minimal right-aligned Y-axis labels (completely hidden when no data) -->
-        ${L.map(
-      (F) => we`
+        ${D.map(
+      (H) => $e`
             <text
               x=${n - 2}
-              y=${(F.y + 4).toFixed(1)}
+              y=${(H.y + 4).toFixed(1)}
               text-anchor="end"
               class="y-tick-label"
-            >${F.label}</text>
+            >${H.label}</text>
           `
     )}
 
         <!-- X-axis scan dots & day labels -->
-        ${i.bucketStarts.map((F, I) => {
-      const C = O(I);
-      return we`<circle cx=${C.toFixed(1)} cy=${f} r="1.35" class="x-scan-dot" />`;
+        ${i.bucketStarts.map((H, A) => {
+      const C = O(A);
+      return $e`<circle cx=${C.toFixed(1)} cy=${f} r="1.35" class="x-scan-dot" />`;
     })}
 
-        ${i.xLabels.map((F) => {
-      const I = O(F.index);
-      return we`
+        ${i.xLabels.map((H) => {
+      const A = O(H.index);
+      return $e`
             <text
-              x=${I.toFixed(1)}
+              x=${A.toFixed(1)}
               y=${m}
               text-anchor="middle"
               class="x-tick-label"
-            >${F.text}</text>
+            >${H.text}</text>
           `;
     })}
 
         <!-- Floating Vertical Capsule Bars (Stadium ends) -->
-        ${s.map((F, I) => {
-      if (F === null || F <= 0) return _;
-      const C = O(I), E = F / P * x, z = Math.max(w, Math.min(x, E)), U = g - z;
-      return we`
-            <g class="bar-group ${R && N === I ? "is-hovered" : ""}">
+        ${s.map((H, A) => {
+      if (H === null || H <= 0) return _;
+      const C = O(A), E = H / P * x, z = Math.max(w, Math.min(x, E)), U = g - z;
+      return $e`
+            <g class="bar-group ${R && N === A ? "is-hovered" : ""}">
               <rect
                 class="capsule-bar"
                 x=${(C - w / 2).toFixed(2)}
@@ -21461,18 +21461,18 @@ let Pe = class extends V {
 
         <!-- Native Vertical Snap Scrubber + Hollow Anchor Circle -->
         ${R && N !== null ? (() => {
-      const F = s[N], I = O(N), C = F / P * x, E = Math.max(w, Math.min(x, C)), z = Math.max(u + 2, g - E);
-      return we`
+      const H = s[N], A = O(N), C = H / P * x, E = Math.max(w, Math.min(x, C)), z = Math.max(u + 2, g - E);
+      return $e`
                 <g class="scrubber-group" pointer-events="none">
                   <line
-                    x1=${I.toFixed(2)}
+                    x1=${A.toFixed(2)}
                     y1=${u}
-                    x2=${I.toFixed(2)}
+                    x2=${A.toFixed(2)}
                     y2=${z.toFixed(2)}
                     class="scrubber-line"
                   />
                   <circle
-                    cx=${I.toFixed(2)}
+                    cx=${A.toFixed(2)}
                     cy=${z.toFixed(2)}
                     r="4.5"
                     class="scrubber-anchor"
@@ -21490,7 +21490,7 @@ let Pe = class extends V {
       isDuration: s,
       isAdditive: i,
       unit: a
-    }, m = e ? "Settimana" : "Week", g = e ? "Mese" : "Month", v = He(
+    }, m = e ? "Settimana" : "Week", g = e ? "Mese" : "Month", v = Fe(
       this.hass,
       t,
       this._config?.name,
@@ -21640,7 +21640,7 @@ let Pe = class extends V {
     i.length === 0 && i.push(e);
     for (const d of this._config?.entities ?? [])
       d && !i.includes(d) && i.push(d);
-    const a = this.hass.states[i[0]] ?? t, o = hc(a), r = String(a?.attributes.unit_of_measurement ?? "").trim(), l = this._config?.accent_color ?? this._config?.bar_color, n = He(this.hass, t, this._config?.name, e);
+    const a = this.hass.states[i[0]] ?? t, o = hc(a), r = String(a?.attributes.unit_of_measurement ?? "").trim(), l = this._config?.accent_color ?? this._config?.bar_color, n = Fe(this.hass, t, this._config?.name, e);
     return p`
       <m3e-history-chart
         .hass=${this.hass}
@@ -21665,8 +21665,8 @@ let Pe = class extends V {
     ` : _;
   }
 };
-Pe.styles = [
-  ee,
+Ae.styles = [
+  Q,
   W`
       :host {
         display: block;
@@ -22055,52 +22055,52 @@ Pe.styles = [
       }
     `
 ];
-Re([
-  A({ attribute: !1 })
-], Pe.prototype, "hass", 2);
-Re([
+He([
+  I({ attribute: !1 })
+], Ae.prototype, "hass", 2);
+He([
   b()
-], Pe.prototype, "_config", 2);
-Re([
+], Ae.prototype, "_config", 2);
+He([
   b()
-], Pe.prototype, "_range", 2);
-Re([
+], Ae.prototype, "_range", 2);
+He([
   b()
-], Pe.prototype, "_offset", 2);
-Re([
+], Ae.prototype, "_offset", 2);
+He([
   b()
-], Pe.prototype, "_loading", 2);
-Re([
+], Ae.prototype, "_loading", 2);
+He([
   b()
-], Pe.prototype, "_showLoading", 2);
-Re([
+], Ae.prototype, "_showLoading", 2);
+He([
   b()
-], Pe.prototype, "_values", 2);
-Re([
+], Ae.prototype, "_values", 2);
+He([
   b()
-], Pe.prototype, "_spec", 2);
-Re([
+], Ae.prototype, "_spec", 2);
+He([
   b()
-], Pe.prototype, "_plotWidth", 2);
-Re([
+], Ae.prototype, "_plotWidth", 2);
+He([
   b()
-], Pe.prototype, "_scrubIdx", 2);
-Re([
+], Ae.prototype, "_scrubIdx", 2);
+He([
   b()
-], Pe.prototype, "_prevSlide", 2);
-Re([
-  H(".chart-stage")
-], Pe.prototype, "_stageEl", 2);
-Re([
-  H(".chart-layer.outgoing")
-], Pe.prototype, "_outgoingEl", 2);
-Re([
-  H(".chart-layer.incoming")
-], Pe.prototype, "_incomingEl", 2);
-Pe = Re([
+], Ae.prototype, "_prevSlide", 2);
+He([
+  F(".chart-stage")
+], Ae.prototype, "_stageEl", 2);
+He([
+  F(".chart-layer.outgoing")
+], Ae.prototype, "_outgoingEl", 2);
+He([
+  F(".chart-layer.incoming")
+], Ae.prototype, "_incomingEl", 2);
+Ae = He([
   Z("m3e-history-card")
-], Pe);
-var uc = Object.defineProperty, mc = Object.getOwnPropertyDescriptor, De = (e, t, i, s) => {
+], Ae);
+var uc = Object.defineProperty, mc = Object.getOwnPropertyDescriptor, Le = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? mc(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && uc(t, i, a), a;
@@ -22148,7 +22148,7 @@ function bc([e, t, i]) {
   });
   return 0.2126 * s + 0.7152 * a + 0.0722 * o;
 }
-let $e = class extends V {
+let Se = class extends V {
   constructor() {
     super(...arguments), this._dragging = !1, this._pressed = !1, this._dragPct = null, this._popupOpen = !1, this._popupDragging = !1, this._popupDragPct = null, this._selectedPresetId = null, this._scenesSheetOpen = !1, this._scenesSheetClosing = !1, this._activeSceneId = null, this._scenesSheetCloseTimer = null, this._pointerId = null, this._pointerStartX = 0, this._pointerStartY = 0, this._hasMoved = !1, this._longPressTriggered = !1, this._longPressTimer = null, this._scenesSheetToken = null, this._pending = new qe(this), this._onDialogBackdropClick = (e) => {
       e.target === this._dialogEl && this.closePopup();
@@ -22552,7 +22552,7 @@ let $e = class extends V {
       this._popupOpen = !1;
       return;
     }
-    Me(t, i, {
+    Ee(t, i, {
       originRect: e,
       onRequestClose: () => this.closePopup(),
       onForceReset: () => {
@@ -22561,7 +22561,7 @@ let $e = class extends V {
     });
   }
   closePopup() {
-    fe(this._scenesSheetToken), this._scenesSheetToken = null, Ee(this._dialogEl, this._dialogSurfaceEl, () => {
+    fe(this._scenesSheetToken), this._scenesSheetToken = null, Te(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = !1, this._scenesSheetOpen = !1, this._scenesSheetClosing = !1;
     });
   }
@@ -22630,7 +22630,7 @@ let $e = class extends V {
      ========================================================================= */
   render() {
     if (!this._config) return _;
-    const e = this._entity, t = He(this.hass, e, this._config.name, this._config.entity), i = this._config.icon?.trim() || void 0, s = this._isOn, a = this._brightnessPct, o = this._isUnavailable ? "Offline" : this._dragging && this._supportsBrightness ? `${a}%` : s ? this._supportsBrightness ? `On · ${a}%` : "On" : "Off", r = !!this._config.hide_state, l = !r && !this._dragging ? Ri(this.hass, e, this._config.state_content, o) : null, n = r && !this._dragging ? "" : l ?? o, d = this._computeColorVars(), c = this._matchedPresetId, h = this._popupOpen ? this._getAvailableScenes() : [], u = this._popupOpen ? Ei(e?.last_changed) : null, f = `style-${this._config.card_style ?? "default"}`;
+    const e = this._entity, t = Fe(this.hass, e, this._config.name, this._config.entity), i = this._config.icon?.trim() || void 0, s = this._isOn, a = this._brightnessPct, o = this._isUnavailable ? "Offline" : this._dragging && this._supportsBrightness ? `${a}%` : s ? this._supportsBrightness ? `On · ${a}%` : "On" : "Off", r = !!this._config.hide_state, l = !r && !this._dragging ? Ri(this.hass, e, this._config.state_content, o) : null, n = r && !this._dragging ? "" : l ?? o, d = this._computeColorVars(), c = this._matchedPresetId, h = this._popupOpen ? this._getAvailableScenes() : [], u = this._popupOpen ? Ei(e?.last_changed) : null, f = `style-${this._config.card_style ?? "default"}`;
     return p`
       <ha-card
         class="tile-card ${f} ${s ? "is-on" : "is-off"} ${this._dragging ? "is-dragging" : ""} ${this._pressed ? "is-pressed" : ""} ${this._isUnavailable ? "is-unavailable" : ""}"
@@ -22680,7 +22680,7 @@ let $e = class extends V {
         style="${d}"
         @click=${this._onDialogBackdropClick}
         @cancel=${this._onDialogCancel}
-        @touchmove=${(m) => Te(m, this._dialogEl)}
+        @touchmove=${(m) => Pe(m, this._dialogEl)}
       >
         ${this._popupOpen ? p`
               <div class="dialog-surface ${s ? "is-on" : "is-off"}">
@@ -22879,8 +22879,8 @@ let $e = class extends V {
     `;
   }
 };
-$e.styles = [
-  ee,
+Se.styles = [
+  Q,
   W`
       :host {
         /* MediumBouncy, Low stiffness spring for M3 Expressive On <-> Off morphing */
@@ -23565,54 +23565,54 @@ $e.styles = [
       }
     `
 ];
-De([
-  A({ attribute: !1 })
-], $e.prototype, "hass", 2);
-De([
+Le([
+  I({ attribute: !1 })
+], Se.prototype, "hass", 2);
+Le([
   b()
-], $e.prototype, "_config", 2);
-De([
+], Se.prototype, "_config", 2);
+Le([
   b()
-], $e.prototype, "_dragging", 2);
-De([
+], Se.prototype, "_dragging", 2);
+Le([
   b()
-], $e.prototype, "_pressed", 2);
-De([
+], Se.prototype, "_pressed", 2);
+Le([
   b()
-], $e.prototype, "_dragPct", 2);
-De([
+], Se.prototype, "_dragPct", 2);
+Le([
   b()
-], $e.prototype, "_popupOpen", 2);
-De([
+], Se.prototype, "_popupOpen", 2);
+Le([
   b()
-], $e.prototype, "_popupDragging", 2);
-De([
+], Se.prototype, "_popupDragging", 2);
+Le([
   b()
-], $e.prototype, "_popupDragPct", 2);
-De([
+], Se.prototype, "_popupDragPct", 2);
+Le([
   b()
-], $e.prototype, "_selectedPresetId", 2);
-De([
+], Se.prototype, "_selectedPresetId", 2);
+Le([
   b()
-], $e.prototype, "_scenesSheetOpen", 2);
-De([
+], Se.prototype, "_scenesSheetOpen", 2);
+Le([
   b()
-], $e.prototype, "_scenesSheetClosing", 2);
-De([
+], Se.prototype, "_scenesSheetClosing", 2);
+Le([
   b()
-], $e.prototype, "_activeSceneId", 2);
-De([
-  H("dialog.light-dialog")
-], $e.prototype, "_dialogEl", 2);
-De([
-  H(".tile-card")
-], $e.prototype, "_tileEl", 2);
-De([
-  H(".dialog-surface")
-], $e.prototype, "_dialogSurfaceEl", 2);
-$e = De([
+], Se.prototype, "_activeSceneId", 2);
+Le([
+  F("dialog.light-dialog")
+], Se.prototype, "_dialogEl", 2);
+Le([
+  F(".tile-card")
+], Se.prototype, "_tileEl", 2);
+Le([
+  F(".dialog-surface")
+], Se.prototype, "_dialogSurfaceEl", 2);
+Se = Le([
   Z("m3e-light-card")
-], $e);
+], Se);
 var yc = Object.defineProperty, xc = Object.getOwnPropertyDescriptor, ha = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? xc(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
@@ -23752,7 +23752,7 @@ let Ai = class extends V {
   }
 };
 Ai.styles = [
-  ee,
+  Q,
   W`
       .control-pill {
         position: relative;
@@ -23864,7 +23864,7 @@ Ai.styles = [
     `
 ];
 ha([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ai.prototype, "hass", 2);
 ha([
   b()
@@ -23970,7 +23970,7 @@ var Mc = Object.defineProperty, Ec = Object.getOwnPropertyDescriptor, Xe = (e, t
   return s && a && Mc(t, i, a), a;
 };
 const Yr = 8;
-let Ne = class extends V {
+let Re = class extends V {
   constructor() {
     super(...arguments), this._expanded = !1, this._popupOpen = !1, this._dragging = !1, this._pressed = !1, this._dragPct = null, this._popupDragging = !1, this._popupDragPct = null, this._pointerId = null, this._pointerStartX = 0, this._pointerStartY = 0, this._hasMoved = !1, this._prevStates = {}, this._pending = new qe(this), this._onHeaderPointerDown = (e) => {
       if (e.button !== 0 || this._aggregateStats.isUnavailable) return;
@@ -24215,7 +24215,7 @@ let Ne = class extends V {
       return;
     }
     const i = this._dialogSurfaceEl ?? this.shadowRoot?.querySelector(".dialog-surface");
-    Me(t, i, {
+    Ee(t, i, {
       originRect: e,
       onRequestClose: () => this._closePopup(),
       onForceReset: () => {
@@ -24225,7 +24225,7 @@ let Ne = class extends V {
   }
   _closePopup() {
     const e = this._dialogSurfaceEl ?? this.shadowRoot?.querySelector(".dialog-surface");
-    Ee(this._dialogEl, e, () => {
+    Te(this._dialogEl, e, () => {
       this._popupOpen = !1;
     });
   }
@@ -24271,7 +24271,7 @@ let Ne = class extends V {
   }
   render() {
     if (!this._config) return _;
-    const e = this._groupEntity, t = He(this.hass, e, this._config.name, this._config.entity), i = this._config.icon?.trim() || void 0, s = this._childEntityIds, { onCount: a, totalCount: o, avgPct: r, isOn: l, isUnavailable: n } = this._aggregateStats, d = n ? "Offline" : this._dragging ? `${r}%` : l ? o > 1 ? `${a} on · ${r}%` : `On · ${r}%` : "Off", c = !!this._config.hide_state, h = !c && !this._dragging ? Ri(this.hass, e, this._config.state_content, d) : null, u = c && !this._dragging ? "" : h ?? d, f = `style-${this._config.card_style ?? "default"}`, m = this._computeAccentCss(), g = !!this._config.compact;
+    const e = this._groupEntity, t = Fe(this.hass, e, this._config.name, this._config.entity), i = this._config.icon?.trim() || void 0, s = this._childEntityIds, { onCount: a, totalCount: o, avgPct: r, isOn: l, isUnavailable: n } = this._aggregateStats, d = n ? "Offline" : this._dragging ? `${r}%` : l ? o > 1 ? `${a} on · ${r}%` : `On · ${r}%` : "Off", c = !!this._config.hide_state, h = !c && !this._dragging ? Ri(this.hass, e, this._config.state_content, d) : null, u = c && !this._dragging ? "" : h ?? d, f = `style-${this._config.card_style ?? "default"}`, m = this._computeAccentCss(), g = !!this._config.compact;
     return p`
       <div class="group-wrapper ${g ? "is-compact" : ""}">
         <ha-card
@@ -24371,7 +24371,7 @@ let Ne = class extends V {
               @cancel=${(v) => {
       v.preventDefault(), this._closePopup();
     }}
-              @touchmove=${(v) => Te(v, this._dialogEl)}
+              @touchmove=${(v) => Pe(v, this._dialogEl)}
             >
               ${this._popupOpen ? p`
                     <div class="dialog-surface">
@@ -24483,8 +24483,8 @@ let Ne = class extends V {
     };
   }
 };
-Ne.styles = [
-  ee,
+Re.styles = [
+  Q,
   W`
       .group-wrapper {
         display: flex;
@@ -25072,44 +25072,44 @@ Ne.styles = [
     `
 ];
 Xe([
-  A({ attribute: !1 })
-], Ne.prototype, "hass", 2);
+  I({ attribute: !1 })
+], Re.prototype, "hass", 2);
 Xe([
   b()
-], Ne.prototype, "_config", 2);
+], Re.prototype, "_config", 2);
 Xe([
   b()
-], Ne.prototype, "_expanded", 2);
+], Re.prototype, "_expanded", 2);
 Xe([
   b()
-], Ne.prototype, "_popupOpen", 2);
+], Re.prototype, "_popupOpen", 2);
 Xe([
   b()
-], Ne.prototype, "_dragging", 2);
+], Re.prototype, "_dragging", 2);
 Xe([
   b()
-], Ne.prototype, "_pressed", 2);
+], Re.prototype, "_pressed", 2);
 Xe([
   b()
-], Ne.prototype, "_dragPct", 2);
+], Re.prototype, "_dragPct", 2);
 Xe([
   b()
-], Ne.prototype, "_popupDragging", 2);
+], Re.prototype, "_popupDragging", 2);
 Xe([
   b()
-], Ne.prototype, "_popupDragPct", 2);
+], Re.prototype, "_popupDragPct", 2);
 Xe([
-  H("dialog.group-dialog")
-], Ne.prototype, "_dialogEl", 2);
+  F("dialog.group-dialog")
+], Re.prototype, "_dialogEl", 2);
 Xe([
-  H(".dialog-surface")
-], Ne.prototype, "_dialogSurfaceEl", 2);
+  F(".dialog-surface")
+], Re.prototype, "_dialogSurfaceEl", 2);
 Xe([
-  H(".group-header")
-], Ne.prototype, "_headerEl", 2);
-Ne = Xe([
+  F(".group-header")
+], Re.prototype, "_headerEl", 2);
+Re = Xe([
   Z("m3e-light-group-card")
-], Ne);
+], Re);
 var Tc = Object.defineProperty, Pc = Object.getOwnPropertyDescriptor, pt = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Pc(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
@@ -25438,7 +25438,7 @@ let Ke = class extends V {
   }
 };
 Ke.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -25873,7 +25873,7 @@ Ke.styles = [
     `
 ];
 pt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ke.prototype, "hass", 2);
 pt([
   b()
@@ -25891,16 +25891,16 @@ pt([
   b()
 ], Ke.prototype, "_pressed", 2);
 pt([
-  H(".media-bar")
+  F(".media-bar")
 ], Ke.prototype, "_barEl", 2);
 pt([
-  H(".marquee-viewport")
+  F(".marquee-viewport")
 ], Ke.prototype, "_marqueeViewport", 2);
 pt([
-  H(".marquee-measure")
+  F(".marquee-measure")
 ], Ke.prototype, "_marqueeMeasure", 2);
 pt([
-  H("m3e-media-popup")
+  F("m3e-media-popup")
 ], Ke.prototype, "_popupEl", 2);
 Ke = pt([
   Z("m3e-media-bar-card")
@@ -26415,7 +26415,7 @@ Ii.styles = W`
     }
   `;
 ua([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ii.prototype, "hass", 2);
 ua([
   b()
@@ -26614,7 +26614,7 @@ let Ue = class extends V {
       this._popupOpen = !1, this._activeItem = null;
       return;
     }
-    Me(i, this._dialogSurfaceEl ?? null, {
+    Ee(i, this._dialogSurfaceEl ?? null, {
       originRect: t,
       onRequestClose: () => this._closeMapPopup(),
       onForceReset: () => {
@@ -26623,7 +26623,7 @@ let Ue = class extends V {
     }), this._watchMapReady();
   }
   _closeMapPopup() {
-    this._clearMapTimers(), Ee(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
+    this._clearMapTimers(), Te(this._dialogEl, this._dialogSurfaceEl ?? null, () => {
       this._popupOpen = !1, this._activeItem = null, this._mapTilesLoaded = !1, this._toastMsg = null;
     });
   }
@@ -26762,7 +26762,7 @@ let Ue = class extends V {
         @cancel=${(c) => {
       c.preventDefault(), this._closeMapPopup();
     }}
-        @touchmove=${(c) => Te(c, this._dialogEl)}
+        @touchmove=${(c) => Pe(c, this._dialogEl)}
       >
         ${this._popupOpen && e && i ? p`
               <div class="m3e-dialog-surface people-dialog-surface">
@@ -26868,7 +26868,7 @@ let Ue = class extends V {
   }
 };
 Ue.styles = [
-  ee,
+  Q,
   yt,
   W`
       :host {
@@ -27347,7 +27347,7 @@ Ue.styles = [
     `
 ];
 it([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ue.prototype, "hass", 2);
 it([
   b()
@@ -27371,13 +27371,13 @@ it([
   b()
 ], Ue.prototype, "_toastMsg", 2);
 it([
-  H(".people-container")
+  F(".people-container")
 ], Ue.prototype, "_containerEl", 2);
 it([
-  H("dialog.people-dialog")
+  F("dialog.people-dialog")
 ], Ue.prototype, "_dialogEl", 2);
 it([
-  H(".people-dialog-surface")
+  F(".people-dialog-surface")
 ], Ue.prototype, "_dialogSurfaceEl", 2);
 Ue = it([
   Z("m3e-people-card")
@@ -27635,7 +27635,7 @@ _s.styles = W`
     }
   `;
 or([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], _s.prototype, "hass", 2);
 or([
   b()
@@ -27643,8 +27643,8 @@ or([
 _s = or([
   Z("m3e-plant-card-editor")
 ], _s);
-var Rc = Object.defineProperty, Fc = Object.getOwnPropertyDescriptor, fi = (e, t, i, s) => {
-  for (var a = s > 1 ? void 0 : s ? Fc(t, i) : t, o = e.length - 1, r; o >= 0; o--)
+var Rc = Object.defineProperty, Hc = Object.getOwnPropertyDescriptor, fi = (e, t, i, s) => {
+  for (var a = s > 1 ? void 0 : s ? Hc(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Rc(t, i, a), a;
 };
@@ -27726,7 +27726,7 @@ let bt = class extends V {
   }
   render() {
     if (!this._config) return _;
-    const e = oe(this.hass) === "it", t = Js(this.hass, this._config), i = t.backend === "generic", s = t.primaryEntityId ? this.hass?.states[t.primaryEntityId] : void 0, a = He(
+    const e = oe(this.hass) === "it", t = Js(this.hass, this._config), i = t.backend === "generic", s = t.primaryEntityId ? this.hass?.states[t.primaryEntityId] : void 0, a = Fe(
       this.hass,
       s,
       this._config.name,
@@ -27880,7 +27880,7 @@ let bt = class extends V {
   }
 };
 bt.styles = [
-  ee,
+  Q,
   W`
       .plant-glance-card {
         min-height: 110px;
@@ -28276,7 +28276,7 @@ bt.styles = [
     `
 ];
 fi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], bt.prototype, "hass", 2);
 fi([
   b()
@@ -28288,16 +28288,16 @@ fi([
   b()
 ], bt.prototype, "_pressed", 2);
 fi([
-  H(".plant-glance-card")
+  F(".plant-glance-card")
 ], bt.prototype, "_cardEl", 2);
 fi([
-  H("m3e-plant-popup")
+  F("m3e-plant-popup")
 ], bt.prototype, "_popupEl", 2);
 bt = fi([
   Z("m3e-plant-card")
 ], bt);
 const yi = /* @__PURE__ */ new Set(), cs = /* @__PURE__ */ new Set();
-function Hc(e) {
+function Fc(e) {
   cs.add(e);
 }
 function Bc(e) {
@@ -28486,7 +28486,7 @@ async function Xr(e, t, i, s, a) {
     return c(), null;
   }
 }
-async function Fa(e) {
+async function Ha(e) {
   const t = ma(), i = vs(), s = i?._params ? { ...i._params } : null;
   if (!t || !s) return !1;
   const a = jc(i, e.parentConfig);
@@ -28545,7 +28545,7 @@ async function Fa(e) {
   ), n ? !0 : (t.removeEventListener("show-dialog", d, !0), !1);
 }
 async function Jr(e) {
-  return Fa({
+  return Ha({
     hass: e.hass,
     parentConfig: e.popupConfig,
     cards: e.popupConfig.cards ?? [],
@@ -28696,10 +28696,10 @@ Oi.styles = W`
     }
   `;
 fa([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Oi.prototype, "hass", 2);
 fa([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Oi.prototype, "lovelace", 2);
 fa([
   b()
@@ -28707,7 +28707,7 @@ fa([
 Oi = fa([
   Z("m3e-popup-card-editor")
 ], Oi);
-const Ha = "m3e_popups", Ro = "M3E Pop-ups", vt = [];
+const Fa = "m3e_popups", Ro = "M3E Pop-ups", vt = [];
 function nr() {
   try {
     return window.location.pathname || "/";
@@ -28715,12 +28715,12 @@ function nr() {
     return "/";
   }
 }
-function Fo() {
+function Ho() {
   for (let e = vt.length - 1; e >= 0; e--)
     vt[e].ref.deref()?.isConnected || vt.splice(e, 1);
 }
 function Yc(e, t, i = {}) {
-  Fo();
+  Ho();
   const s = Je(t), a = vt.findIndex((r) => r.ref.deref() === e);
   if (!s || !e.isConnected) {
     a !== -1 && vt.splice(a, 1);
@@ -28774,7 +28774,7 @@ function Jc(e, t) {
   ) : e;
 }
 function Qc() {
-  Fo();
+  Ho();
   const e = nr(), t = /* @__PURE__ */ new Map();
   for (const o of vt)
     o.path === e && o.ref.deref()?.isConnected && !t.has(o.hash) && t.set(o.hash, o);
@@ -28806,10 +28806,10 @@ function Ba(e) {
 function ed(e) {
   const t = e.renderRoot?.querySelector("ha-generic-picker");
   if (!t) return;
-  const i = (e.__m3ePopUpItems?.length ?? 0) > 0, s = Array.isArray(t.sections) ? t.sections : [], a = s.filter((o) => o?.id !== Ha);
+  const i = (e.__m3ePopUpItems?.length ?? 0) > 0, s = Array.isArray(t.sections) ? t.sections : [], a = s.filter((o) => o?.id !== Fa);
   i ? t.sections = [
     ...a,
-    { id: Ha, label: Ro }
+    { id: Fa, label: Ro }
   ] : a.length !== s.length && (t.sections = a);
 }
 function Qr(e) {
@@ -28818,7 +28818,7 @@ function Qr(e) {
   typeof t == "function" && (e._getItems = function(i, s) {
     Ba(e);
     const a = Jc(e.__m3ePopUpItems ?? [], i);
-    if (s === Ha) return a;
+    if (s === Fa) return a;
     const o = t.call(e, i, s);
     return s || a.length === 0 ? o : [...o, Ro, ...a];
   }, e.__m3eGetItemsPatched = !0);
@@ -28955,7 +28955,7 @@ let Ve = class extends V {
   _syncRegistration() {
     const e = Je(this._config?.hash);
     e !== this._registeredTarget && (Dr(this._registeredTarget), this._registeredTarget = al(e));
-    const t = He(this.hass, this._entity, this._config?.name);
+    const t = Fe(this.hass, this._entity, this._config?.name);
     Yc(this, this._config?.hash, {
       name: t || void 0,
       icon: this._config?.icon
@@ -29066,7 +29066,7 @@ let Ve = class extends V {
     const e = this._dialogEl;
     if (e) {
       const t = Je(this._config?.hash), i = t.startsWith("#") && window.location.hash.trim().toLowerCase() === t;
-      Me(e, this._surfaceEl, {
+      Ee(e, this._surfaceEl, {
         pushHistory: !i,
         onRequestClose: () => this.closePopup(!0),
         onForceReset: () => {
@@ -29085,7 +29085,7 @@ let Ve = class extends V {
         i.startsWith("#") && window.location.hash.trim().toLowerCase() === i && window.history.replaceState(null, "", window.location.pathname + window.location.search);
       }
     };
-    this._dialogEl ? Ee(this._dialogEl, this._surfaceEl, t) : t();
+    this._dialogEl ? Te(this._dialogEl, this._surfaceEl, t) : t();
   }
   _persistPreviewCards(e, t = !0) {
     if (!this._config) return;
@@ -29307,7 +29307,7 @@ let Ve = class extends V {
     return Ci(e, this._isEntityActive);
   }
   _renderHeaderBar(e) {
-    const t = this._entity, i = this._isEntityActive, s = He(this.hass, t, this._config?.name) || this._config?.hash || "Pop-up", a = !!this._config?.entity && this._config?.show_header_button !== !1, r = !!t && this._config?.show_state !== !1 && t ? this.hass && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(t) : String(t.state ?? "") : "";
+    const t = this._entity, i = this._isEntityActive, s = Fe(this.hass, t, this._config?.name) || this._config?.hash || "Pop-up", a = !!this._config?.entity && this._config?.show_header_button !== !1, r = !!t && this._config?.show_state !== !1 && t ? this.hass && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(t) : String(t.state ?? "") : "";
     return p`
       <header class="dialog-header ${e ? "is-preview" : ""}">
         <!-- Close (X) ALWAYS on the left per M3E guidelines -->
@@ -29368,7 +29368,7 @@ let Ve = class extends V {
         @cancel=${(e) => {
       e.preventDefault(), this.closePopup(!0);
     }}
-        @touchmove=${Te}
+        @touchmove=${Pe}
       >
         <div class="m3e-dialog-surface dialog-surface">
           ${this._renderHeaderBar(!1)}
@@ -29383,7 +29383,7 @@ let Ve = class extends V {
   }
 };
 Ve.styles = [
-  ee,
+  Q,
   yt,
   W`
       :host {
@@ -29615,7 +29615,7 @@ Ve.styles = [
     `
 ];
 st([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ve.prototype, "hass", 2);
 st([
   b()
@@ -29633,19 +29633,19 @@ st([
   b()
 ], Ve.prototype, "_isSectionGrid", 2);
 st([
-  H("dialog.m3e-popup-dialog")
+  F("dialog.m3e-popup-dialog")
 ], Ve.prototype, "_dialogEl", 2);
 st([
-  H(".dialog-surface")
+  F(".dialog-surface")
 ], Ve.prototype, "_surfaceEl", 2);
 st([
-  H(".cards-host")
+  F(".cards-host")
 ], Ve.prototype, "_cardsHostEl", 2);
 st([
-  H(".preview-cards-host")
+  F(".preview-cards-host")
 ], Ve.prototype, "_previewHostEl", 2);
 st([
-  H(".stack-portal")
+  F(".stack-portal")
 ], Ve.prototype, "_stackPortalEl", 2);
 Ve = st([
   Z("m3e-popup-card")
@@ -29875,7 +29875,7 @@ bs.styles = W`
     }
   `;
 lr([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], bs.prototype, "hass", 2);
 lr([
   b()
@@ -29892,7 +29892,7 @@ const to = p`
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path fill="currentColor" d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6 1.41 1.41Z" />
   </svg>
-`, Fs = p`
+`, Hs = p`
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path fill="currentColor" d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41Z" />
   </svg>
@@ -30057,7 +30057,7 @@ let Ge = class extends V {
       this._selectorSheet = null;
       return;
     }
-    Me(i, this._sourceSurfaceEl ?? null, {
+    Ee(i, this._sourceSurfaceEl ?? null, {
       onRequestClose: () => this._closeSourceDialog(),
       onForceReset: () => {
         this._clearPendingSelector(), this._selectorSheet = null;
@@ -30067,7 +30067,7 @@ let Ge = class extends V {
   _closeSourceDialog() {
     this._clearPendingSelector();
     const e = this._sourceDialogEl;
-    Ee(e, this._sourceSurfaceEl ?? null, () => {
+    Te(e, this._sourceSurfaceEl ?? null, () => {
       this._selectorSheet = null;
     });
   }
@@ -30115,7 +30115,7 @@ let Ge = class extends V {
       new Set(
         i.attributes.sound_mode_list.map((O) => String(O ?? "").trim()).filter(Boolean)
       )
-    ) : [], g = He(this.hass, e, this._config.name) || this._config.entity, v = this.hass && s?.state && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(s) : a ? a.charAt(0).toUpperCase() + a.slice(1) : B(this.hass, "off"), x = o && (h || c) ? `${v} · ${h || c}` : v, y = !!t, w = this._config.show_touchpad ?? y, $ = this._config.show_volume !== !1, k = this._config.show_essentials ?? y, S = this._config.show_transport !== !1, T = this._config.show_channels === !0, P = this._config.show_source !== !1, L = this._config.show_power !== !1;
+    ) : [], g = Fe(this.hass, e, this._config.name) || this._config.entity, v = this.hass && s?.state && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(s) : a ? a.charAt(0).toUpperCase() + a.slice(1) : B(this.hass, "off"), x = o && (h || c) ? `${v} · ${h || c}` : v, y = !!t, w = this._config.show_touchpad ?? y, $ = this._config.show_volume !== !1, k = this._config.show_essentials ?? y, S = this._config.show_transport !== !1, T = this._config.show_channels === !0, P = this._config.show_source !== !1, D = this._config.show_power !== !1;
     return p`
       <ha-card
         class="remote-card is-wide-card ${this._config.transparent ? "is-transparent" : ""}"
@@ -30135,7 +30135,7 @@ let Ge = class extends V {
           </button>
 
           <div class="header-actions">
-            ${L ? p`
+            ${D ? p`
                   <button
                     type="button"
                     class="power-btn ${o ? "is-on" : ""}"
@@ -30189,7 +30189,7 @@ let Ge = class extends V {
                           />
                         </svg>
                         <span class="source-chip-label">${c || B(this.hass, "sources")}</span>
-                        <span class="source-chip-chevron">${Fs}</span>
+                        <span class="source-chip-chevron">${Hs}</span>
                       </button>
                     ` : _}
 
@@ -30221,7 +30221,7 @@ let Ge = class extends V {
                           />
                         </svg>
                         <span class="source-chip-label">${f || "Sound mode"}</span>
-                        <span class="source-chip-chevron">${Fs}</span>
+                        <span class="source-chip-chevron">${Hs}</span>
                       </button>
                     ` : _}
               </div>
@@ -30270,7 +30270,7 @@ let Ge = class extends V {
                             aria-label="Down"
                             @click=${() => this._triggerKey("dpad_down")}
                           >
-                            ${Fs}
+                            ${Hs}
                           </button>
                         </div>
                       ` : p`
@@ -30462,7 +30462,7 @@ let Ge = class extends V {
                   aria-label="Channel down"
                   @click=${() => this._triggerKey("ch_down")}
                 >
-                  ${Fs}
+                  ${Hs}
                 </button>
                 <span class="channel-label">CH</span>
                 <button
@@ -30498,7 +30498,7 @@ let Ge = class extends V {
         @cancel=${(O) => {
       O.preventDefault(), this._closeSourceDialog();
     }}
-        @touchmove=${Te}
+        @touchmove=${Pe}
       >
         <div class="m3e-dialog-surface source-dialog-surface">
           <m3e-option-selector
@@ -30528,7 +30528,7 @@ let Ge = class extends V {
   }
 };
 Ge.styles = [
-  ee,
+  Q,
   yt,
   ko,
   W`
@@ -31319,7 +31319,7 @@ Ge.styles = [
     `
 ];
 ht([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ge.prototype, "hass", 2);
 ht([
   b()
@@ -31343,10 +31343,10 @@ ht([
   b()
 ], Ge.prototype, "_pendingSelectorOpt", 2);
 ht([
-  H("dialog.source-dialog")
+  F("dialog.source-dialog")
 ], Ge.prototype, "_sourceDialogEl", 2);
 ht([
-  H(".source-dialog-surface")
+  F(".source-dialog-surface")
 ], Ge.prototype, "_sourceSurfaceEl", 2);
 Ge = ht([
   Z("m3e-remote-card")
@@ -31528,7 +31528,7 @@ let di = class extends V {
   }
   render() {
     if (!this._config) return _;
-    const e = this._entity, t = He(this.hass, e, this._config.name, this._config.entity), i = this._config.icon?.trim() || void 0, s = this._config.accent ?? "primary", a = `style-${this._config.card_style ?? "default"}`, o = this._config.subtitle?.trim() || "", r = this._isUnavailable ? B(this.hass, "offline") : this._activated ? B(this.hass, "started") : o, l = !!this._config.hide_state, n = !l && !this._activated ? Ri(this.hass, e, this._config.state_content, r) : null, d = l ? "" : n ?? r;
+    const e = this._entity, t = Fe(this.hass, e, this._config.name, this._config.entity), i = this._config.icon?.trim() || void 0, s = this._config.accent ?? "primary", a = `style-${this._config.card_style ?? "default"}`, o = this._config.subtitle?.trim() || "", r = this._isUnavailable ? B(this.hass, "offline") : this._activated ? B(this.hass, "started") : o, l = !!this._config.hide_state, n = !l && !this._activated ? Ri(this.hass, e, this._config.state_content, r) : null, d = l ? "" : n ?? r;
     return p`
       <ha-card
         class="scene-tile ${a} accent-${s} ${this._activated ? "is-on is-activated" : ""} ${this._pressed ? "is-pressed" : ""} ${this._isUnavailable ? "is-unavailable" : ""}"
@@ -31586,7 +31586,7 @@ let di = class extends V {
   }
 };
 di.styles = [
-  ee,
+  Q,
   W`
       .scene-tile {
         height: 100%;
@@ -31765,7 +31765,7 @@ di.styles = [
     `
 ];
 Cs([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], di.prototype, "hass", 2);
 Cs([
   b()
@@ -32137,7 +32137,7 @@ Di.styles = W`
     }
   `;
 ga([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Di.prototype, "hass", 2);
 ga([
   b()
@@ -32262,7 +32262,7 @@ let ys = class extends V {
   }
 };
 ys.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -32358,7 +32358,7 @@ ys.styles = [
     `
 ];
 cr([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ys.prototype, "hass", 2);
 cr([
   b()
@@ -32366,7 +32366,7 @@ cr([
 ys = cr([
   Z("m3e-stack-card")
 ], ys);
-const Ho = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/, bd = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/, Bo = /* @__PURE__ */ new Set(["s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes", "m", "h", "hr", "hrs", "hour", "hours", "d", "day", "days"]);
+const Fo = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/, bd = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/, Bo = /* @__PURE__ */ new Set(["s", "sec", "secs", "second", "seconds", "min", "mins", "minute", "minutes", "m", "h", "hr", "hrs", "hour", "hours", "d", "day", "days"]);
 function io(e) {
   return Number.isFinite(e) ? Math.max(0, Math.min(100, e)) : 0;
 }
@@ -32416,7 +32416,7 @@ function Qi(e, t) {
     const a = /* @__PURE__ */ new Date();
     return a.setHours(Number(s[1]), Number(s[2]), Number(s[3] ?? 0), 0), a.getTime();
   }
-  if (Ho.test(i) || t?.attributes.device_class === "timestamp") {
+  if (Fo.test(i) || t?.attributes.device_class === "timestamp") {
     const a = Date.parse(i);
     if (Number.isFinite(a)) return a;
   }
@@ -32503,7 +32503,7 @@ function ro(e, t, i = Date.now()) {
   const d = Qi(a?.state, a), c = !!t.progress_start_now || String(t.progress_start_value ?? "").trim().toLowerCase() === "now", h = o ? Qi(o.state, o) : c ? null : Qi(t.progress_start_value), u = r ? Qi(r.state, r) : Qi(t.progress_end_value);
   let f = u ?? d;
   if (f !== null) {
-    c && f < i - 6e4 && !Ho.test(String(r?.state ?? a?.state ?? "")) && (f += 864e5);
+    c && f < i - 6e4 && !Fo.test(String(r?.state ?? a?.state ?? "")) && (f += 864e5);
     let w = h;
     if (w === null) {
       const T = !c && t.progress_start_value !== void 0 && t.progress_start_value !== "" ? Number(t.progress_start_value) : NaN;
@@ -32916,7 +32916,7 @@ let ct = class extends V {
   }
   render() {
     if (!this._config) return _;
-    const e = this._entity, t = this._config.badge_style ?? "glance", i = t === "alert" ? "split" : t, s = this._isUnavailable, a = this._isActive, o = !s && this._isAlertTriggered(a, t), r = He(this.hass, e, this._config.name, this._config.entity), l = this.hass?.themes?.darkMode !== !1, n = s ? null : o && this._config.alert_custom_color ? Ti(this._config.alert_custom_color, l) : !o && this._config.base_color ? Ti(this._config.base_color, l) : null, d = ro(this.hass, this._config), c = d.percent !== null, h = d.percent ?? 0, u = this._config.progress_enabled && this._config.progress_show_entity_state && this._config.progress_entity ? this.hass?.states[this._config.progress_entity] : void 0, f = u ?? e, m = d.liveRemainingText || this._formatEntityValue(f), g = !!this._config.hide_state, v = !g && !u ? Ri(this.hass, e, this._config.state_content, m) : null;
+    const e = this._entity, t = this._config.badge_style ?? "glance", i = t === "alert" ? "split" : t, s = this._isUnavailable, a = this._isActive, o = !s && this._isAlertTriggered(a, t), r = Fe(this.hass, e, this._config.name, this._config.entity), l = this.hass?.themes?.darkMode !== !1, n = s ? null : o && this._config.alert_custom_color ? Ti(this._config.alert_custom_color, l) : !o && this._config.base_color ? Ti(this._config.base_color, l) : null, d = ro(this.hass, this._config), c = d.percent !== null, h = d.percent ?? 0, u = this._config.progress_enabled && this._config.progress_show_entity_state && this._config.progress_entity ? this.hass?.states[this._config.progress_entity] : void 0, f = u ?? e, m = d.liveRemainingText || this._formatEntityValue(f), g = !!this._config.hide_state, v = !g && !u ? Ri(this.hass, e, this._config.state_content, m) : null;
     let x = g ? "" : v ?? m;
     if (!g && this._config.progress_show_percent && c) {
       const P = `${Math.round(h)}%`;
@@ -33001,7 +33001,7 @@ let ct = class extends V {
   }
 };
 ct.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: inline-flex;
@@ -33470,7 +33470,7 @@ ct.styles = [
     `
 ];
 Et([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ct.prototype, "hass", 2);
 Et([
   b()
@@ -33488,10 +33488,10 @@ Et([
   b()
 ], ct.prototype, "_popupMounted", 2);
 Et([
-  H(".m3e-badge")
+  F(".m3e-badge")
 ], ct.prototype, "_badgeEl", 2);
 Et([
-  H("m3e-status-card")
+  F("m3e-status-card")
 ], ct.prototype, "_popupHost", 2);
 ct = Et([
   Z("m3e-status-badge")
@@ -33750,7 +33750,7 @@ xs.styles = W`
     }
   `;
 dr([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], xs.prototype, "hass", 2);
 dr([
   b()
@@ -33758,7 +33758,7 @@ dr([
 xs = dr([
   Z("m3e-gallery-card-editor")
 ], xs);
-var Md = Object.defineProperty, Ed = Object.getOwnPropertyDescriptor, Le = (e, t, i, s) => {
+var Md = Object.defineProperty, Ed = Object.getOwnPropertyDescriptor, ze = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Ed(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Md(t, i, a), a;
@@ -33785,7 +33785,7 @@ function Ad(e) {
 function oo(e) {
   return /^https?:\/\//i.test(e) || e.startsWith("data:") ? e : typeof window < "u" && window.location?.origin ? `${window.location.origin}${e.startsWith("/") ? e : `/${e}`}` : e;
 }
-let Se = class extends V {
+let ke = class extends V {
   constructor() {
     super(...arguments), this._activeFolderKey = null, this._selectedIndex = null, this._popupOpen = !1, this._folderSheetOpen = !1, this._targetSheetOpen = !1, this._targetSheetClosing = !1, this._activeTargetOverride = null, this._ctaFeedback = null, this._pending = new qe(this), this._folderSets = [], this._images = [], this._lastSensorKey = "", this._rafId = null, this._ctaFeedbackTimer = null, this._targetSheetCloseTimer = null, this._targetSheetToken = null, this._mouseDown = !1, this._mouseMoved = !1, this._mouseStartX = 0, this._mouseStartScroll = 0, this._swipeStartX = null, this._onTrackMouseDown = (e) => {
       !this._trackEl || e.button !== 0 || (this._mouseDown = !0, this._mouseMoved = !1, this._mouseStartX = e.pageX, this._mouseStartScroll = this._trackEl.scrollLeft);
@@ -34093,7 +34093,7 @@ let Se = class extends V {
       this._popupOpen = !1;
       return;
     }
-    Me(s, this._dialogSurfaceEl, {
+    Ee(s, this._dialogSurfaceEl, {
       originRect: t?.getBoundingClientRect() ?? null,
       onRequestClose: () => this._closePreview(),
       onForceReset: () => {
@@ -34102,7 +34102,7 @@ let Se = class extends V {
     });
   }
   _closePreview() {
-    fe(this._targetSheetToken), this._targetSheetToken = null, Ee(this._dialogEl, this._dialogSurfaceEl, () => {
+    fe(this._targetSheetToken), this._targetSheetToken = null, Te(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = !1, this._selectedIndex = null, this._targetSheetOpen = !1, this._targetSheetClosing = !1;
     });
   }
@@ -34127,7 +34127,7 @@ let Se = class extends V {
       this._folderSheetOpen = !1;
       return;
     }
-    Me(e, this._folderSurfaceEl, {
+    Ee(e, this._folderSurfaceEl, {
       onRequestClose: () => this._closeFolderSheet(),
       onForceReset: () => {
         this._folderSheetOpen = !1;
@@ -34135,7 +34135,7 @@ let Se = class extends V {
     });
   }
   _closeFolderSheet() {
-    Ee(this._folderDialogEl, this._folderSurfaceEl, () => {
+    Te(this._folderDialogEl, this._folderSurfaceEl, () => {
       this._folderSheetOpen = !1;
     });
   }
@@ -34360,7 +34360,7 @@ let Se = class extends V {
         @cancel=${(c) => {
       c.preventDefault(), this._targetSheetOpen ? this._closeTargetSheet() : this._closePreview();
     }}
-        @touchmove=${(c) => Te(c, this._dialogEl)}
+        @touchmove=${(c) => Pe(c, this._dialogEl)}
       >
         ${this._popupOpen && r ? p`
               <div
@@ -34497,7 +34497,7 @@ let Se = class extends V {
         @cancel=${(c) => {
       c.preventDefault(), this._closeFolderSheet();
     }}
-        @touchmove=${(c) => Te(c, this._folderDialogEl)}
+        @touchmove=${(c) => Pe(c, this._folderDialogEl)}
       >
         ${this._folderSheetOpen ? p`
               <div class="m3e-dialog-surface folder-dialog-surface">
@@ -34522,8 +34522,8 @@ let Se = class extends V {
     `;
   }
 };
-Se.styles = [
-  ee,
+ke.styles = [
+  Q,
   yt,
   W`
       .gallery-card {
@@ -35003,60 +35003,60 @@ Se.styles = [
       }
     `
 ];
-Le([
-  A({ attribute: !1 })
-], Se.prototype, "hass", 2);
-Le([
+ze([
+  I({ attribute: !1 })
+], ke.prototype, "hass", 2);
+ze([
   b()
-], Se.prototype, "_config", 2);
-Le([
+], ke.prototype, "_config", 2);
+ze([
   b()
-], Se.prototype, "_activeFolderKey", 2);
-Le([
+], ke.prototype, "_activeFolderKey", 2);
+ze([
   b()
-], Se.prototype, "_selectedIndex", 2);
-Le([
+], ke.prototype, "_selectedIndex", 2);
+ze([
   b()
-], Se.prototype, "_popupOpen", 2);
-Le([
+], ke.prototype, "_popupOpen", 2);
+ze([
   b()
-], Se.prototype, "_folderSheetOpen", 2);
-Le([
+], ke.prototype, "_folderSheetOpen", 2);
+ze([
   b()
-], Se.prototype, "_targetSheetOpen", 2);
-Le([
+], ke.prototype, "_targetSheetOpen", 2);
+ze([
   b()
-], Se.prototype, "_targetSheetClosing", 2);
-Le([
+], ke.prototype, "_targetSheetClosing", 2);
+ze([
   b()
-], Se.prototype, "_activeTargetOverride", 2);
-Le([
+], ke.prototype, "_activeTargetOverride", 2);
+ze([
   b()
-], Se.prototype, "_ctaFeedback", 2);
-Le([
-  H(".carousel-track")
-], Se.prototype, "_trackEl", 2);
-Le([
-  H("dialog.gallery-dialog")
-], Se.prototype, "_dialogEl", 2);
-Le([
-  H(".gallery-dialog-surface")
-], Se.prototype, "_dialogSurfaceEl", 2);
-Le([
-  H("dialog.folder-dialog")
-], Se.prototype, "_folderDialogEl", 2);
-Le([
-  H(".folder-dialog-surface")
-], Se.prototype, "_folderSurfaceEl", 2);
-Se = Le([
+], ke.prototype, "_ctaFeedback", 2);
+ze([
+  F(".carousel-track")
+], ke.prototype, "_trackEl", 2);
+ze([
+  F("dialog.gallery-dialog")
+], ke.prototype, "_dialogEl", 2);
+ze([
+  F(".gallery-dialog-surface")
+], ke.prototype, "_dialogSurfaceEl", 2);
+ze([
+  F("dialog.folder-dialog")
+], ke.prototype, "_folderDialogEl", 2);
+ze([
+  F(".folder-dialog-surface")
+], ke.prototype, "_folderSurfaceEl", 2);
+ke = ze([
   Z("m3e-gallery-card")
-], Se);
+], ke);
 var Id = Object.defineProperty, Od = Object.getOwnPropertyDescriptor, _a = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Od(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Id(t, i, a), a;
 };
-const Hs = 4, si = [
+const Fs = 4, si = [
   "mdi:heart-outline",
   "mdi:view-grid-outline",
   "mdi:lightbulb-outline",
@@ -35103,13 +35103,13 @@ let Li = class extends V {
     })[e.name] ?? e.name;
   }
   connectedCallback() {
-    super.connectedCallback(), Hc(this._bridgeHandle), requestAnimationFrame(() => No());
+    super.connectedCallback(), Fc(this._bridgeHandle), requestAnimationFrame(() => No());
   }
   disconnectedCallback() {
     super.disconnectedCallback(), Bc(this._bridgeHandle);
   }
   setConfig(e) {
-    const t = Array.isArray(e.tabs) ? e.tabs.slice(0, Hs) : [], i = t.length > 0 ? t.map((s, a) => ({
+    const t = Array.isArray(e.tabs) ? e.tabs.slice(0, Fs) : [], i = t.length > 0 ? t.map((s, a) => ({
       title: s.title ?? `Tab ${a + 1}`,
       icon: s.icon || si[a % si.length],
       cards: Array.isArray(s.cards) ? s.cards : []
@@ -35137,7 +35137,7 @@ let Li = class extends V {
     this._emit({ ...this._config, tabs: i });
   }
   async _openAddCard(e) {
-    !this.hass || !this._config || (this._activeTab = e, await Fa({
+    !this.hass || !this._config || (this._activeTab = e, await Ha({
       hass: this.hass,
       parentConfig: this._config,
       cards: this._config.tabs[e]?.cards ?? [],
@@ -35150,7 +35150,7 @@ let Li = class extends V {
     }));
   }
   async _openEditCard(e, t) {
-    !this.hass || !this._config || (this._activeTab = e, await Fa({
+    !this.hass || !this._config || (this._activeTab = e, await Ha({
       hass: this.hass,
       parentConfig: this._config,
       cards: this._config.tabs[e]?.cards ?? [],
@@ -35164,7 +35164,7 @@ let Li = class extends V {
     }));
   }
   _addTab() {
-    if (!this._config || this._config.tabs.length >= Hs) return;
+    if (!this._config || this._config.tabs.length >= Fs) return;
     const e = this._config.tabs.length, t = [
       ...this._config.tabs,
       {
@@ -35227,7 +35227,7 @@ let Li = class extends V {
       <div class="editor-root">
         <ha-expansion-panel outlined expanded>
           <ha-icon slot="leading-icon" icon="mdi:tab"></ha-icon>
-          <span slot="header">Tab (${e.length} / ${Hs})</span>
+          <span slot="header">Tab (${e.length} / ${Fs})</span>
           <div class="panel-body">
             <ha-sortable handle-selector=".drag-handle" @item-moved=${this._onTabMoved}>
               <div class="tabs-list">
@@ -35301,7 +35301,7 @@ let Li = class extends V {
               </div>
             </ha-sortable>
 
-            ${e.length < Hs ? p`
+            ${e.length < Fs ? p`
                   <div class="add-row">
                     <ha-button appearance="filled" size="small" @click=${this._addTab}>
                       <ha-icon slot="start" icon="mdi:plus"></ha-icon>
@@ -35490,7 +35490,7 @@ Li.styles = W`
     }
   `;
 _a([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Li.prototype, "hass", 2);
 _a([
   b()
@@ -35501,7 +35501,7 @@ _a([
 Li = _a([
   Z("m3e-tabs-card-editor")
 ], Li);
-var Dd = Object.defineProperty, Ld = Object.getOwnPropertyDescriptor, Hi = (e, t, i, s) => {
+var Dd = Object.defineProperty, Ld = Object.getOwnPropertyDescriptor, Fi = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? Ld(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && Dd(t, i, a), a;
@@ -35902,7 +35902,7 @@ let Bt = class extends V {
   }
 };
 Bt.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -36115,22 +36115,22 @@ Bt.styles = [
       }
     `
 ];
-Hi([
-  A({ attribute: !1 })
+Fi([
+  I({ attribute: !1 })
 ], Bt.prototype, "hass", 2);
-Hi([
+Fi([
   b()
 ], Bt.prototype, "_config", 2);
-Hi([
+Fi([
   b()
 ], Bt.prototype, "_activeTab", 2);
-Hi([
+Fi([
   b()
 ], Bt.prototype, "_isDialogPreview", 2);
-Hi([
-  H(".tab-content-stage")
+Fi([
+  F(".tab-content-stage")
 ], Bt.prototype, "_stageEl", 2);
-Bt = Hi([
+Bt = Fi([
   Z("m3e-tabs-card")
 ], Bt);
 var Nd = Object.defineProperty, Rd = Object.getOwnPropertyDescriptor, Bi = (e, t, i, s) => {
@@ -36433,7 +36433,7 @@ let Ut = class extends V {
   }
 };
 Ut.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -36634,7 +36634,7 @@ Ut.styles = [
     `
 ];
 Bi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ut.prototype, "hass", 2);
 Bi([
   b()
@@ -36646,15 +36646,15 @@ Bi([
   b()
 ], Ut.prototype, "_pressed", 2);
 Bi([
-  H(".thermostat-card")
+  F(".thermostat-card")
 ], Ut.prototype, "_cardEl", 2);
 Ut = Bi([
   Z("m3e-thermostat-card")
 ], Ut);
-var Fd = Object.defineProperty, Hd = Object.getOwnPropertyDescriptor, pr = (e, t, i, s) => {
-  for (var a = s > 1 ? void 0 : s ? Hd(t, i) : t, o = e.length - 1, r; o >= 0; o--)
+var Hd = Object.defineProperty, Fd = Object.getOwnPropertyDescriptor, pr = (e, t, i, s) => {
+  for (var a = s > 1 ? void 0 : s ? Fd(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
-  return s && a && Fd(t, i, a), a;
+  return s && a && Hd(t, i, a), a;
 };
 let ws = class extends V {
   constructor() {
@@ -36851,7 +36851,7 @@ ws.styles = W`
     }
   `;
 pr([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ws.prototype, "hass", 2);
 pr([
   b()
@@ -36990,7 +36990,7 @@ let Vt = class extends V {
   }
   render() {
     if (!this._config) return _;
-    const e = this._entity, t = this._isIt, i = this._isEntityActive(e), s = this._config.compact === !0, a = He(this.hass, e, this._config.name) || this._config.entity, o = this.hass && e && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(e) : String(e?.state ?? (t ? "Sconosciuto" : "Unknown")), r = this._summary && this._summary.activeMs > 0 ? ss(this._summary.activeMs, t) : null, l = r ? `${o} · ${r} ${t ? "attivo" : "active"}` : o, n = this._scrub ? `${this._scrub.stateLabel} · ${this._scrub.timeRange} (${this._scrub.duration})` : l, d = (this._config.tap_action ?? "more-info") !== "none", c = s ? Math.min(Number(this._config.track_height) || 10, 12) : Number(this._config.track_height) || 14;
+    const e = this._entity, t = this._isIt, i = this._isEntityActive(e), s = this._config.compact === !0, a = Fe(this.hass, e, this._config.name) || this._config.entity, o = this.hass && e && typeof this.hass.formatEntityState == "function" ? this.hass.formatEntityState(e) : String(e?.state ?? (t ? "Sconosciuto" : "Unknown")), r = this._summary && this._summary.activeMs > 0 ? ss(this._summary.activeMs, t) : null, l = r ? `${o} · ${r} ${t ? "attivo" : "active"}` : o, n = this._scrub ? `${this._scrub.stateLabel} · ${this._scrub.timeRange} (${this._scrub.duration})` : l, d = (this._config.tap_action ?? "more-info") !== "none", c = s ? Math.min(Number(this._config.track_height) || 10, 12) : Number(this._config.track_height) || 14;
     return p`
       <ha-card
         class="timeline-card is-horizontal ${s ? "is-compact" : ""} ${this._config.transparent ? "is-transparent" : ""} ${this._pressed ? "is-pressed" : ""}"
@@ -37055,7 +37055,7 @@ let Vt = class extends V {
   }
 };
 Vt.styles = [
-  ee,
+  Q,
   W`
       :host {
         display: block;
@@ -37232,7 +37232,7 @@ Vt.styles = [
     `
 ];
 Ui([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Vt.prototype, "hass", 2);
 Ui([
   b()
@@ -37487,7 +37487,7 @@ $s.styles = W`
     }
   `;
 hr([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], $s.prototype, "hass", 2);
 hr([
   b()
@@ -38075,7 +38075,7 @@ let de = class extends V {
       }
       this._popupOpen = !1;
     }
-    this._seedPopup(e, t), this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Me(this._dialogEl, this._surfaceEl ?? null, {
+    this._seedPopup(e, t), this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, this._dialogEl && Ee(this._dialogEl, this._surfaceEl ?? null, {
       originRect: i,
       onRequestClose: () => this._closePopup(),
       onForceReset: () => {
@@ -38084,7 +38084,7 @@ let de = class extends V {
     });
   }
   _closePopup() {
-    !this._dialogEl || this._isClosing || (this._isClosing = !0, Ee(this._dialogEl, this._surfaceEl ?? null, () => {
+    !this._dialogEl || this._isClosing || (this._isClosing = !0, Te(this._dialogEl, this._surfaceEl ?? null, () => {
       this._popupOpen = !1, this._isClosing = !1;
     }));
   }
@@ -38212,11 +38212,11 @@ let de = class extends V {
       "is-unavailable": s,
       "is-pressed": this._pressedId === e.id,
       "is-wide-card": t || !!this._config?.wide
-    }, L = this.hass?.states[e.entityId], O = s ? "--:--" : Bs(e.remainingSec), N = O.length > 5;
+    }, D = this.hass?.states[e.entityId], O = s ? "--:--" : Bs(e.remainingSec), N = O.length > 5;
     return p`
       <div class="carousel-slide ${t ? "is-full" : "is-half"}">
         <ha-card
-          class=${Q(P)}
+          class=${ee(P)}
           @pointerdown=${(R) => {
       R.target?.closest("button") || (this._pressedId = e.id);
     }}
@@ -38235,10 +38235,10 @@ let de = class extends V {
 
           <div class="header">
             <div class="title-wrap">
-              ${!t && L ? p`<ha-state-icon
+              ${!t && D ? p`<ha-state-icon
                     class="leading-icon"
                     .hass=${this.hass}
-                    .stateObj=${L}
+                    .stateObj=${D}
                   ></ha-state-icon>` : p`<ha-icon class="leading-icon" .icon=${c}></ha-icon>`}
               <span class="title">${d}</span>
             </div>
@@ -38364,7 +38364,7 @@ let de = class extends V {
       >
         <div
           class="m3e-dialog-surface timer-sheet"
-          @touchmove=${(w) => Te(w, this._dialogEl)}
+          @touchmove=${(w) => Pe(w, this._dialogEl)}
         >
           <header class="sheet-header">
             <button
@@ -38498,7 +38498,7 @@ let de = class extends V {
       (w) => p`
                     <button
                       type="button"
-                      class=${Q({ "icon-swatch": !0, selected: this._editIcon === w })}
+                      class=${ee({ "icon-swatch": !0, selected: this._editIcon === w })}
                       aria-label=${w}
                       @click=${() => {
         this._editIcon = w;
@@ -38529,7 +38529,7 @@ let de = class extends V {
                 type="button"
                 role="switch"
                 aria-checked=${String(this._editRestore)}
-                class=${Q({ "m3-switch": !0, checked: this._editRestore })}
+                class=${ee({ "m3-switch": !0, checked: this._editRestore })}
               >
                 <span class="m3-switch-thumb"></span>
               </button>
@@ -38606,7 +38606,7 @@ let de = class extends V {
   }
 };
 de.styles = [
-  ee,
+  Q,
   yt,
   W`
       :host {
@@ -39518,7 +39518,7 @@ de.styles = [
     `
 ];
 be([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], de.prototype, "hass", 2);
 be([
   b()
@@ -39566,13 +39566,13 @@ be([
   b()
 ], de.prototype, "_saving", 2);
 be([
-  H("dialog.m3e-dialog")
+  F("dialog.m3e-dialog")
 ], de.prototype, "_dialogEl", 2);
 be([
-  H(".m3e-dialog-surface")
+  F(".m3e-dialog-surface")
 ], de.prototype, "_surfaceEl", 2);
 be([
-  H(".timer-carousel")
+  F(".timer-carousel")
 ], de.prototype, "_trackEl", 2);
 de = be([
   Z("m3e-timer-card")
@@ -39887,10 +39887,10 @@ jt.styles = W`
     }
   `;
 Vi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], jt.prototype, "hass", 2);
 Vi([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], jt.prototype, "lovelace", 2);
 Vi([
   b()
@@ -40064,7 +40064,7 @@ let dt = class extends V {
       this._popupOpen = !1;
       return;
     }
-    Me(t, i, {
+    Ee(t, i, {
       originRect: e,
       onRequestClose: () => this.closePopup(),
       onForceReset: () => {
@@ -40073,7 +40073,7 @@ let dt = class extends V {
     });
   }
   closePopup() {
-    Ee(this._dialogEl, this._dialogSurfaceEl, () => {
+    Te(this._dialogEl, this._dialogSurfaceEl, () => {
       this._popupOpen = !1;
     });
   }
@@ -40144,7 +40144,7 @@ let dt = class extends V {
   }
   render() {
     if (!this._config) return _;
-    const e = this._entity, t = He(this.hass, e, this._config.name, this._config.entity), i = this._isOn, s = i ? this._config.icon_on?.trim() || void 0 : this._config.icon_off?.trim() || this._config.icon_on?.trim() || void 0, a = this._isUnavailable ? "Offline" : i ? this._config.label_on || "On" : this._config.label_off || "Off", o = !!this._config.hide_state, r = o ? null : Ri(this.hass, e, this._config.state_content, a), l = o ? "" : r ?? a, n = `style-${this._config.card_style ?? "default"}`, d = this._popupOpen ? Ei(e?.last_changed) : null, c = this._popupOpen ? this._getPowerSiblings() : [], h = this._config.features ?? [], u = h.length > 0, f = this._config.features_position ?? "bottom";
+    const e = this._entity, t = Fe(this.hass, e, this._config.name, this._config.entity), i = this._isOn, s = i ? this._config.icon_on?.trim() || void 0 : this._config.icon_off?.trim() || this._config.icon_on?.trim() || void 0, a = this._isUnavailable ? "Offline" : i ? this._config.label_on || "On" : this._config.label_off || "Off", o = !!this._config.hide_state, r = o ? null : Ri(this.hass, e, this._config.state_content, a), l = o ? "" : r ?? a, n = `style-${this._config.card_style ?? "default"}`, d = this._popupOpen ? Ei(e?.last_changed) : null, c = this._popupOpen ? this._getPowerSiblings() : [], h = this._config.features ?? [], u = h.length > 0, f = this._config.features_position ?? "bottom";
     return p`
       <ha-card
         class="toggle-tile ${n} ${i ? "is-on" : "is-off"} ${this._pressed ? "is-pressed" : ""} ${this._isUnavailable ? "is-unavailable" : ""} ${u ? `has-features features-${f}` : ""}"
@@ -40213,7 +40213,7 @@ let dt = class extends V {
         @cancel=${(m) => {
       m.preventDefault(), this.closePopup();
     }}
-        @touchmove=${(m) => Te(m, this._dialogEl)}
+        @touchmove=${(m) => Pe(m, this._dialogEl)}
       >
         ${this._popupOpen ? p`
               <div class="dialog-surface">
@@ -40319,7 +40319,7 @@ let dt = class extends V {
   }
 };
 dt.styles = [
-  ee,
+  Q,
   W`
       :host {
         --m3e-spring-bouncy: 540ms linear(
@@ -40720,7 +40720,7 @@ dt.styles = [
     `
 ];
 Tt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], dt.prototype, "hass", 2);
 Tt([
   b()
@@ -40735,13 +40735,13 @@ Tt([
   b()
 ], dt.prototype, "_featuresLoaded", 2);
 Tt([
-  H("dialog.toggle-dialog")
+  F("dialog.toggle-dialog")
 ], dt.prototype, "_dialogEl", 2);
 Tt([
-  H(".toggle-tile")
+  F(".toggle-tile")
 ], dt.prototype, "_tileEl", 2);
 Tt([
-  H(".dialog-surface")
+  F(".dialog-surface")
 ], dt.prototype, "_dialogSurfaceEl", 2);
 dt = Tt([
   Z("m3e-toggle-card")
@@ -40924,7 +40924,7 @@ Ss.styles = W`
     }
   `;
 ur([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], Ss.prototype, "hass", 2);
 ur([
   b()
@@ -41002,7 +41002,7 @@ function np(e, t) {
   const s = me(e.numeroTreno ?? e.train_number ?? e.number ?? e.numero ?? e.id) || `${t + 1}`, a = me(e.categoriaDescrizione ?? e.categoria ?? e.category) || "REG";
   return { category: a, number: s, displayTrain: `${a} ${s}`.trim() };
 }
-let Oe = class extends V {
+let De = class extends V {
   constructor() {
     super(...arguments), this._nowMs = Date.now(), this._direction = "departures", this._selectedEndpoint = null, this._showPassed = !1, this._popupOpen = !1, this._isClosing = !1, this._activeTrainId = null, this._loadingDetailForNumber = null, this._refreshState = "idle";
   }
@@ -41130,11 +41130,11 @@ let Oe = class extends V {
         i === "departures" ? a.binario_effettivo ?? a.binarioEffettivoPartenzaDescrizione ?? a.binarioEffettivo : a.binario_effettivo ?? a.binarioEffettivoArrivoDescrizione ?? a.binarioEffettivo
       ), y = me(
         i === "departures" ? a.binario_previsto ?? a.binarioProgrammatoPartenzaDescrizione ?? a.binarioProgrammato ?? a.platform ?? a.binario : a.binario_previsto ?? a.binarioProgrammatoArrivoDescrizione ?? a.binarioProgrammato ?? a.platform ?? a.binario
-      ), w = x || y || "—", $ = !!x, k = !!(a.soppresso || a.cancelled || a.provvedimento === 1), S = !!(a.departed || a.arrived || a.partito || f !== "--:--" && m + Math.max(0, v ?? 0) < -1 && !k), T = Array.isArray(a.fermate) ? a.fermate : Array.isArray(a.stops) ? a.stops : [], P = this._normalizeStops(T, s), L = P.findIndex((F) => F.status === "current"), O = me(
+      ), w = x || y || "—", $ = !!x, k = !!(a.soppresso || a.cancelled || a.provvedimento === 1), S = !!(a.departed || a.arrived || a.partito || f !== "--:--" && m + Math.max(0, v ?? 0) < -1 && !k), T = Array.isArray(a.fermate) ? a.fermate : Array.isArray(a.stops) ? a.stops : [], P = this._normalizeStops(T, s), D = P.findIndex((H) => H.status === "current"), O = me(
         a.stazioneUltimoRilevamento ?? a.prossima_fermata ?? a.next_stop ?? a.current_location
-      ) || (L >= 0 && P[L + 1] ? P[L + 1].name : h), N = a.oraUltimoRilevamento ? _i(a.oraUltimoRilevamento) : "";
+      ) || (D >= 0 && P[D + 1] ? P[D + 1].name : h), N = a.oraUltimoRilevamento ? _i(a.oraUltimoRilevamento) : "";
       let R = typeof a.progress == "number" ? a.progress : 0;
-      return !R && P.length > 1 && L >= 0 && (R = Math.round(L / (P.length - 1) * 100)), {
+      return !R && P.length > 1 && D >= 0 && (R = Math.round(D / (P.length - 1) * 100)), {
         id: `${i}-${l}-${f}-${o}`,
         entityId: t,
         direction: i,
@@ -41205,7 +41205,7 @@ let Oe = class extends V {
       this._loadingDetailForNumber === e.number && (this._loadingDetailForNumber = null);
     }), window.setTimeout(() => {
       this._loadingDetailForNumber === e.number && (this._loadingDetailForNumber = null);
-    }, 6e3)) : this._loadingDetailForNumber = null, await this.updateComplete, this._dialogEl && this._surfaceEl && Me(this._dialogEl, this._surfaceEl, {
+    }, 6e3)) : this._loadingDetailForNumber = null, await this.updateComplete, this._dialogEl && this._surfaceEl && Ee(this._dialogEl, this._surfaceEl, {
       onRequestClose: () => this._closeTrainPopup(),
       onForceReset: () => {
         this._popupOpen = !1, this._isClosing = !1, this._activeTrainId = null, this._loadingDetailForNumber = null;
@@ -41213,7 +41213,7 @@ let Oe = class extends V {
     });
   }
   _closeTrainPopup() {
-    !this._dialogEl || !this._surfaceEl || this._isClosing || (this._isClosing = !0, Ee(this._dialogEl, this._surfaceEl, () => {
+    !this._dialogEl || !this._surfaceEl || this._isClosing || (this._isClosing = !0, Te(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = !1, this._isClosing = !1, this._activeTrainId = null, this._loadingDetailForNumber = null;
     }));
   }
@@ -41264,7 +41264,7 @@ let Oe = class extends V {
       >
         <div
           class="m3e-dialog-surface train-sheet"
-          @touchmove=${(S) => Te(S, this._dialogEl)}
+          @touchmove=${(S) => Pe(S, this._dialogEl)}
         >
           <!-- Mandatory M3E Header: Bare Close Left | Left-aligned Title | In-Place Refresh Right -->
           <div class="sheet-header">
@@ -41286,7 +41286,7 @@ let Oe = class extends V {
 
             <button
               type="button"
-              class=${Q({
+              class=${ee({
       "m3-icon-btn": !0,
       "is-success": this._refreshState === "done",
       "is-error": this._refreshState === "error"
@@ -41303,7 +41303,7 @@ let Oe = class extends V {
           <div class="hero-status-card">
             <div class="hero-status-top">
               <span
-                class=${Q({
+                class=${ee({
       "delay-badge": !0,
       delayed: (d ?? 0) > 0 || i.isCancelled,
       early: (d ?? 0) < 0,
@@ -41358,7 +41358,7 @@ let Oe = class extends V {
                     </div>
                   ` : n.map(
       (S, T) => p`
-                      <div class=${Q({ "stop-row": !0, [S.status]: !0 })}>
+                      <div class=${ee({ "stop-row": !0, [S.status]: !0 })}>
                         <div class="stop-rail">
                           ${T > 0 ? p`<span class="rail-seg top"></span>` : p`<span class="rail-seg spacer"></span>`}
                           ${S.status === "current" ? p`<span class="stop-train-badge" aria-hidden="true">
@@ -41399,7 +41399,7 @@ let Oe = class extends V {
       "is-transparent": this._config?.transparent === !0
     };
     return p`
-      <ha-card class=${Q(f)}>
+      <ha-card class=${ee(f)}>
         <!-- Station Header -->
         <div class="header-row">
           <div class="station-avatar">
@@ -41420,7 +41420,7 @@ let Oe = class extends V {
               >
                 <button
                   type="button"
-                  class=${Q({
+                  class=${ee({
       "seg-segment": !0,
       selected: this._direction === "departures"
     })}
@@ -41435,7 +41435,7 @@ let Oe = class extends V {
 
                 <button
                   type="button"
-                  class=${Q({
+                  class=${ee({
       "seg-segment": !0,
       selected: this._direction === "arrivals"
     })}
@@ -41458,7 +41458,7 @@ let Oe = class extends V {
       return p`
                         <button
                           type="button"
-                          class=${Q({ "m3-filter-chip": !0, selected: g })}
+                          class=${ee({ "m3-filter-chip": !0, selected: g })}
                           aria-pressed=${String(g)}
                           @click=${() => this._toggleEndpoint(m)}
                         >
@@ -41498,7 +41498,7 @@ let Oe = class extends V {
       return p`
                   <button
                     type="button"
-                    class=${Q({
+                    class=${ee({
         "train-item": !0,
         passed: m.isPassed,
         cancelled: m.isCancelled
@@ -41512,7 +41512,7 @@ let Oe = class extends V {
                     <div class="train-main">
                       <span class="train-endpoint">${m.endpointLabel}</span>
                       <span
-                        class=${Q({
+                        class=${ee({
         "train-sub": !0,
         delayed: x,
         early: y
@@ -41535,7 +41535,7 @@ let Oe = class extends V {
                           ` : _}
 
                       <span
-                        class=${Q({
+                        class=${ee({
         "time-pill": !0,
         next: v && !x,
         early: y && !x,
@@ -41564,8 +41564,8 @@ let Oe = class extends V {
     `;
   }
 };
-Oe.styles = [
-  ee,
+De.styles = [
+  Q,
   yt,
   W`
       :host {
@@ -42358,49 +42358,49 @@ Oe.styles = [
     `
 ];
 We([
-  A({ attribute: !1 })
-], Oe.prototype, "hass", 2);
+  I({ attribute: !1 })
+], De.prototype, "hass", 2);
 We([
   b()
-], Oe.prototype, "_config", 2);
+], De.prototype, "_config", 2);
 We([
   b()
-], Oe.prototype, "_nowMs", 2);
+], De.prototype, "_nowMs", 2);
 We([
   b()
-], Oe.prototype, "_direction", 2);
+], De.prototype, "_direction", 2);
 We([
   b()
-], Oe.prototype, "_selectedEndpoint", 2);
+], De.prototype, "_selectedEndpoint", 2);
 We([
   b()
-], Oe.prototype, "_showPassed", 2);
+], De.prototype, "_showPassed", 2);
 We([
   b()
-], Oe.prototype, "_popupOpen", 2);
+], De.prototype, "_popupOpen", 2);
 We([
   b()
-], Oe.prototype, "_isClosing", 2);
+], De.prototype, "_isClosing", 2);
 We([
   b()
-], Oe.prototype, "_activeTrainId", 2);
+], De.prototype, "_activeTrainId", 2);
 We([
   b()
-], Oe.prototype, "_loadingDetailForNumber", 2);
+], De.prototype, "_loadingDetailForNumber", 2);
 We([
   b()
-], Oe.prototype, "_refreshState", 2);
+], De.prototype, "_refreshState", 2);
 We([
-  H("dialog.m3e-dialog")
-], Oe.prototype, "_dialogEl", 2);
+  F("dialog.m3e-dialog")
+], De.prototype, "_dialogEl", 2);
 We([
-  H(".m3e-dialog-surface")
-], Oe.prototype, "_surfaceEl", 2);
-Oe = We([
+  F(".m3e-dialog-surface")
+], De.prototype, "_surfaceEl", 2);
+De = We([
   Z("m3e-train-card")
-], Oe);
+], De);
 const lp = /* @__PURE__ */ new Set(["none", "null", "unknown", "no info", "-", "—", "n/a"]);
-function D(e) {
+function L(e) {
   if (e == null) return "";
   const t = String(e).trim();
   return !t || lp.has(t.toLowerCase()) ? "" : t;
@@ -42420,7 +42420,7 @@ function Ua(e, t) {
   return cp(e, t) || va(e, t) || e.startsWith("sensor.") && e.toLowerCase().includes("gtfs");
 }
 function Va(e, t, i) {
-  const s = e?.states?.[t]?.attributes ?? {}, a = D(i?.positions_url), o = D(i?.route_url);
+  const s = e?.states?.[t]?.attributes ?? {}, a = L(i?.positions_url), o = L(i?.route_url);
   if (va(t, e?.states?.[t])) {
     const v = [], x = /* @__PURE__ */ new Set();
     (a || o) && v.push({
@@ -42433,7 +42433,7 @@ function Va(e, t, i) {
     const y = Array.isArray(s.next_departures_lines) ? s.next_departures_lines : [];
     for (const w of y) {
       if (!w || typeof w != "object") continue;
-      const $ = w, k = D($.route_short_name ?? $.route ?? $.route_id), S = $.direction_id !== void 0 && $.direction_id !== null ? D($.direction_id) : "";
+      const $ = w, k = L($.route_short_name ?? $.route ?? $.route_id), S = $.direction_id !== void 0 && $.direction_id !== null ? L($.direction_id) : "";
       if (!k || S === "") continue;
       const T = `${k}:${S}`;
       x.has(T) || (x.add(T), v.push({
@@ -42446,7 +42446,7 @@ function Va(e, t, i) {
     }
     return v;
   }
-  const r = D(s.route_geojson_file), l = D(s.vehicle_positions_file), n = D(s.leg_geojson_file), d = D(s.route_route_id ?? s.route_id), c = D(s.trip_direction_id ?? s.direction_id), h = D(s.route_route_short_name ?? s.route_short_name ?? d);
+  const r = L(s.route_geojson_file), l = L(s.vehicle_positions_file), n = L(s.leg_geojson_file), d = L(s.route_route_id ?? s.route_id), c = L(s.trip_direction_id ?? s.direction_id), h = L(s.route_route_short_name ?? s.route_short_name ?? d);
   let u = a || null;
   u || (l ? u = `/local/gtfs2/${l}` : !r && d && c !== "" && (u = `/local/gtfs2/${Ot(d)}_${Ot(c)}.json`));
   let f = o || null;
@@ -42500,14 +42500,14 @@ function Uo(e, t, i, s) {
     return Number(m.stop_sequence ?? 0) - Number(g.stop_sequence ?? 0);
   }).map((u) => {
     const f = u.properties ?? {};
-    o || (o = D(f.route_short_name ?? f.route_id ?? f.line));
+    o || (o = L(f.route_short_name ?? f.route_id ?? f.line));
     const m = u.geometry?.coordinates;
     if (!Array.isArray(m) || m.length < 2) return null;
-    const g = Number(m[0]), v = Number(m[1]), x = D(f.stop_name ?? f.name ?? f.title);
+    const g = Number(m[0]), v = Number(m[1]), x = L(f.stop_name ?? f.name ?? f.title);
     if (!x || !Number.isFinite(v) || !Number.isFinite(g)) return null;
     const y = Number(f.stop_sequence);
     return {
-      id: D(f.stop_id),
+      id: L(f.stop_id),
       name: x,
       seq: Number.isFinite(y) ? y : void 0,
       lat: v,
@@ -42521,7 +42521,7 @@ function Uo(e, t, i, s) {
   const c = r[0], h = c?.geometry?.coordinates;
   if (Array.isArray(h) && h.length >= 2) {
     const u = c?.properties ?? {};
-    o || (o = D(u.route_short_name ?? u.route_id ?? u.line)), d = h.filter((f) => Array.isArray(f) && f.length >= 2).map((f) => [Number(f[1]), Number(f[0])]).filter(([f, m]) => Number.isFinite(f) && Number.isFinite(m));
+    o || (o = L(u.route_short_name ?? u.route_id ?? u.line)), d = h.filter((f) => Array.isArray(f) && f.length >= 2).map((f) => [Number(f[1]), Number(f[0])]).filter(([f, m]) => Number.isFinite(f) && Number.isFinite(m));
   } else n.length >= 2 && (d = n.map((u) => [u.lat, u.lon]));
   return d.length === 0 && n.length === 0 ? null : { key: t, url: i, line: o, coords: d, stops: n };
 }
@@ -42536,17 +42536,17 @@ function pp(e, t = "") {
       continue;
     const r = Number(o.coordinates[0]), l = Number(o.coordinates[1]);
     if (!Number.isFinite(l) || !Number.isFinite(r)) continue;
-    const n = a.properties ?? {}, d = D(n.vehicle_label ?? n.label ?? n.vehicle_id ?? n.matricola ?? n.id) || "Bus", c = D(n.vehicle_id ?? n.id ?? d) || `${l},${r}`, h = D(n.route_short_name ?? n.route_id ?? n.route ?? n.line) || t, u = typeof n.bearing == "number" && Number.isFinite(n.bearing) ? n.bearing : void 0, f = typeof n.speed == "number" && Number.isFinite(n.speed) ? n.speed : void 0;
+    const n = a.properties ?? {}, d = L(n.vehicle_label ?? n.label ?? n.vehicle_id ?? n.matricola ?? n.id) || "Bus", c = L(n.vehicle_id ?? n.id ?? d) || `${l},${r}`, h = L(n.route_short_name ?? n.route_id ?? n.route ?? n.line) || t, u = typeof n.bearing == "number" && Number.isFinite(n.bearing) ? n.bearing : void 0, f = typeof n.speed == "number" && Number.isFinite(n.speed) ? n.speed : void 0;
     s.push({
       id: c,
       label: d,
       line: h,
-      tripId: D(n.trip_id) || void 0,
+      tripId: L(n.trip_id) || void 0,
       lat: l,
       lon: r,
       bearing: u,
       speed: f,
-      timestamp: D(n.timestamp) || void 0
+      timestamp: L(n.timestamp) || void 0
     });
   }
   return s;
@@ -42556,10 +42556,10 @@ function hp(e) {
   const t = e, i = t.trips && typeof t.trips == "object" ? t.trips : {}, s = /* @__PURE__ */ new Map();
   for (const a of t.features ?? []) {
     const o = a?.properties;
-    o?.stop_id && s.set(String(o.stop_id), D(o.stop_name).toLowerCase());
+    o?.stop_id && s.set(String(o.stop_id), L(o.stop_name).toLowerCase());
   }
   for (const [a, o] of Object.entries(t.stops ?? {}))
-    s.set(String(a), D(o?.name ?? a).toLowerCase());
+    s.set(String(a), L(o?.name ?? a).toLowerCase());
   return !Object.keys(i).length && !s.size ? null : { trips: i, names: s };
 }
 function St(e) {
@@ -42582,9 +42582,9 @@ function ds(e, t, i, s, a = 0) {
 }
 function Ks(e, t) {
   if (!e?.stops?.length) return [];
-  const i = e.stops, s = D(t.origin_station_stop_id).split(": ")[0], a = D(
+  const i = e.stops, s = L(t.origin_station_stop_id).split(": ")[0], a = L(
     t.origin_station_stop_name ?? t.origin_stop_name ?? t.stop_name
-  ), o = t.origin_stop_sequence ?? t.origin_station_stop_sequence, r = D(t.destination_station_stop_id).split(": ")[0], l = D(t.destination_station_stop_name ?? t.destination_stop_name), n = t.destination_stop_sequence ?? t.destination_station_stop_sequence;
+  ), o = t.origin_stop_sequence ?? t.origin_station_stop_sequence, r = L(t.destination_station_stop_id).split(": ")[0], l = L(t.destination_station_stop_name ?? t.destination_stop_name), n = t.destination_stop_sequence ?? t.destination_station_stop_sequence;
   if (!r && !l && (s || a)) {
     const h = ds(i, void 0, s, a, 0);
     return h >= 0 ? i.slice(h) : i;
@@ -42656,9 +42656,9 @@ function Vo(e, t, i, s = 3) {
             getOff: $ === y.stops.length - 1 ? null : y.stops[$].name
           })), x = v.map((y) => `${y.entity}|${y.getOn}|${y.getOff}`).join(">");
           n.has(x) || (n.add(x), l.push({
-            name: D(c.name) || null,
+            name: L(c.name) || null,
             legs: v,
-            destColor: D(c.destination_color) || null,
+            destColor: L(c.destination_color) || null,
             planned: !0
           }));
         }
@@ -42817,13 +42817,13 @@ let pi = class extends V {
   _discoverLines() {
     const e = /* @__PURE__ */ new Set(), t = this._config?.entities ?? [];
     for (const i of t) {
-      const s = this.hass?.states[i]?.attributes ?? {}, a = D(
+      const s = this.hass?.states[i]?.attributes ?? {}, a = L(
         s.route_route_short_name ?? s.route_short_name ?? s.route_route_id
       );
       if (a && e.add(a), Array.isArray(s.next_departures_lines)) {
         for (const o of s.next_departures_lines)
           if (o && typeof o == "object") {
-            const r = D(
+            const r = L(
               o.route_short_name ?? o.route
             );
             r && e.add(r);
@@ -42852,7 +42852,7 @@ let pi = class extends V {
           }))
         });
       else {
-        const o = D(s.origin_station_stop_name ?? s.stop_name), r = D(s.destination_station_stop_name);
+        const o = L(s.origin_station_stop_name ?? s.stop_name), r = L(s.destination_station_stop_name);
         o && r && o.toLowerCase() !== r.toLowerCase() && t.push({
           entity: i,
           stops: [
@@ -42866,7 +42866,7 @@ let pi = class extends V {
   }
   _allStopOptions() {
     const e = /* @__PURE__ */ new Set(), t = (i) => {
-      const s = D(i);
+      const s = L(i);
       s && e.add(s);
     };
     for (const i of Object.keys(this._config?.places ?? {}))
@@ -42893,9 +42893,9 @@ let pi = class extends V {
     const i = is(this._config.trips);
     if (!i[e]) return;
     const s = t.detail.value ?? {}, a = {
-      from: D(s.from),
-      to: D(s.to),
-      ...D(s.name) ? { name: D(s.name) } : {}
+      from: L(s.from),
+      to: L(s.to),
+      ...L(s.name) ? { name: L(s.name) } : {}
     };
     i[e] = a, this._emit({ ...this._config, trips: i });
   }
@@ -43089,11 +43089,11 @@ let pi = class extends V {
             ${t.length > 0 ? p`
                   <div class="sensor-summary-list">
                     ${t.map((y) => {
-      const w = this.hass?.states[y]?.attributes ?? {}, $ = D(
+      const w = this.hass?.states[y]?.attributes ?? {}, $ = L(
         w.route_route_short_name ?? w.route_short_name
-      ), k = D(
+      ), k = L(
         w.origin_station_stop_name ?? w.stop_name
-      ), S = D(w.destination_station_stop_name), T = this._stopsByEntity[y]?.length ?? 0;
+      ), S = L(w.destination_station_stop_name), T = this._stopsByEntity[y]?.length ?? 0;
       return p`
                         <div class="sensor-summary-row">
                           <span class="summary-badge">${$ || "GTFS"}</span>
@@ -43432,7 +43432,7 @@ pi.styles = W`
     }
   `;
 Ms([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], pi.prototype, "hass", 2);
 Ms([
   b()
@@ -43446,7 +43446,7 @@ Ms([
 pi = Ms([
   Z("m3e-transit-card-editor")
 ], pi);
-var fp = Object.defineProperty, gp = Object.getOwnPropertyDescriptor, le = (e, t, i, s) => {
+var fp = Object.defineProperty, gp = Object.getOwnPropertyDescriptor, ne = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? gp(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
   return s && a && fp(t, i, a), a;
@@ -43473,7 +43473,7 @@ function po(e, t) {
       return t && t.startsWith("mdi:") ? t : "mdi:bus";
   }
 }
-function Fe(e, t = Date.now()) {
+function we(e, t = Date.now()) {
   if (!e || typeof e != "string") return null;
   const i = e.trim();
   if (!i) return null;
@@ -43506,7 +43506,7 @@ function _p(e) {
   const t = String(e).toUpperCase();
   return t.includes("EMPTY") || t.includes("MANY") || e === 0 || e === 1 ? 1 : t.includes("FEW") || e === 2 ? 2 : t.includes("STANDING") || t.includes("CRUSHED") || t.includes("FULL") || Number(e) >= 3 ? 3 : 0;
 }
-function ze(e) {
+function Ne(e) {
   return e.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 }
 function gt(e) {
@@ -43514,9 +43514,9 @@ function gt(e) {
   const t = Number(e);
   return Number.isFinite(t) && Math.abs(t) > 1e-4 ? t : void 0;
 }
-let re = class extends V {
+let se = class extends V {
   constructor() {
-    super(...arguments), this._nowMs = Date.now(), this._viewMode = "lines", this._selectedLine = null, this._selectedTripKey = null, this._showPrevious = !1, this._popupOpen = !1, this._isClosing = !1, this._sheetMode = "departure", this._activeDep = null, this._activeDepId = null, this._activeJourney = null, this._refreshState = "idle", this._haMapReady = !1, this._mapFocusLine = null, this._mapSelection = null, this._liveVehicles = [], this._routeMap = /* @__PURE__ */ new Map(), this._legMap = /* @__PURE__ */ new Map(), this._identityCache = /* @__PURE__ */ new Map(), this._lastGeoSig = "", this._lastRouteFetchAt = 0, this._scrolledDepKey = null, this._mapMarkerElCache = /* @__PURE__ */ new Map(), this._mapLocationMeta = /* @__PURE__ */ new Map(), this._haMapFitted = !1, this._latestLineMetas = [], this._onHaMapLocationClicked = (e) => {
+    super(...arguments), this._nowMs = Date.now(), this._viewMode = "lines", this._selectedLine = null, this._selectedTripKey = null, this._showPrevious = !1, this._popupOpen = !1, this._isClosing = !1, this._sheetMode = "departure", this._activeDep = null, this._activeDepId = null, this._activeJourney = null, this._refreshState = "idle", this._haMapReady = !1, this._mapFocusLine = null, this._mapSelection = null, this._liveVehicles = [], this._routeMap = /* @__PURE__ */ new Map(), this._legMap = /* @__PURE__ */ new Map(), this._creepTick = 0, this._identityCache = /* @__PURE__ */ new Map(), this._gpsAnchorMap = /* @__PURE__ */ new Map(), this._lastGeoSig = "", this._lastRouteFetchAt = 0, this._scrolledDepKey = null, this._mapMarkerElCache = /* @__PURE__ */ new Map(), this._mapLocationMeta = /* @__PURE__ */ new Map(), this._haMapFitted = !1, this._latestLineMetas = [], this._onHaMapLocationClicked = (e) => {
       const t = e.detail?.id;
       if (!t) return;
       const i = this._mapLocationMeta.get(t);
@@ -43589,7 +43589,7 @@ let re = class extends V {
     }, 3e4), this._fetchGeoJsonFeeds(!1);
   }
   disconnectedCallback() {
-    super.disconnectedCallback(), this._clockTimer && (window.clearInterval(this._clockTimer), this._clockTimer = void 0), this._geoTimer && (window.clearInterval(this._geoTimer), this._geoTimer = void 0), this._refreshResetTimer && (window.clearTimeout(this._refreshResetTimer), this._refreshResetTimer = void 0), this._clearHaMapState(), ie(this._dialogEl, this._surfaceEl, () => {
+    super.disconnectedCallback(), this._clockTimer && (window.clearInterval(this._clockTimer), this._clockTimer = void 0), this._geoTimer && (window.clearInterval(this._geoTimer), this._geoTimer = void 0), this._refreshResetTimer && (window.clearTimeout(this._refreshResetTimer), this._refreshResetTimer = void 0), this._stopCreepTimer(), this._clearHaMapState(), ie(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = !1, this._isClosing = !1, this._activeDep = null, this._activeDepId = null, this._activeJourney = null, this._scrolledDepKey = null;
     });
   }
@@ -43616,7 +43616,7 @@ let re = class extends V {
     }
   }
   shouldUpdate(e) {
-    if (e.has("_config") || e.has("_nowMs") || e.has("_viewMode") || e.has("_selectedLine") || e.has("_selectedTripKey") || e.has("_showPrevious") || e.has("_popupOpen") || e.has("_isClosing") || e.has("_sheetMode") || e.has("_activeDep") || e.has("_activeDepId") || e.has("_activeJourney") || e.has("_refreshState") || e.has("_haMapReady") || e.has("_mapFocusLine") || e.has("_mapSelection") || e.has("_liveVehicles") || e.has("_routeMap") || e.has("_legMap"))
+    if (e.has("_config") || e.has("_nowMs") || e.has("_viewMode") || e.has("_selectedLine") || e.has("_selectedTripKey") || e.has("_showPrevious") || e.has("_popupOpen") || e.has("_isClosing") || e.has("_sheetMode") || e.has("_activeDep") || e.has("_activeDepId") || e.has("_activeJourney") || e.has("_refreshState") || e.has("_haMapReady") || e.has("_mapFocusLine") || e.has("_mapSelection") || e.has("_liveVehicles") || e.has("_routeMap") || e.has("_legMap") || e.has("_creepTick"))
       return !0;
     if (e.has("hass") && this._config && this.hass && !this._isClosing) {
       const t = e.get("hass");
@@ -43629,9 +43629,9 @@ let re = class extends V {
   }
   _resolvePlaceAlias(e) {
     if (!this._config?.places || !e) return e;
-    const t = ze(e);
+    const t = Ne(e);
     for (const [i, s] of Object.entries(this._config.places))
-      if (ze(i) === t || s.some((a) => ze(a) === t)) return i;
+      if (Ne(i) === t || s.some((a) => Ne(a) === t)) return i;
     return e;
   }
   _resolveLineColor(e, t, i, s) {
@@ -43713,9 +43713,9 @@ let re = class extends V {
     if (Array.isArray(i.next_departures_lines) && i.next_departures_lines.length > 0 && typeof i.next_departures_lines[0] == "object" && i.next_departures_lines[0] !== null) {
       const a = gt(i.latitude), o = gt(i.longitude);
       return i.next_departures_lines.filter((r) => !!(r && typeof r == "object")).map((r) => {
-        const l = D(
+        const l = L(
           r.departure_datetime ?? r.scheduled_time ?? r.departure_time ?? r.departure
-        ), n = D(r.departure_realtime_datetime ?? r.departure_realtime), d = typeof r.delay_realtime == "number" && Number.isFinite(r.delay_realtime), c = !!(n || d || r.real_time || r.is_realtime);
+        ), n = L(r.departure_realtime_datetime ?? r.departure_realtime), d = typeof r.delay_realtime == "number" && Number.isFinite(r.delay_realtime), c = !!(n || d || r.real_time || r.is_realtime);
         let h;
         if (d)
           h = r.delay_realtime;
@@ -43724,25 +43724,25 @@ let re = class extends V {
         else if (typeof r.delay == "number")
           h = r.delay;
         else if (n && l) {
-          const m = Fe(n, this._nowMs), g = Fe(l, this._nowMs);
+          const m = we(n, this._nowMs), g = we(l, this._nowMs);
           m !== null && g !== null && (h = Math.round((m - g) / 1e3));
         }
-        const u = r.direction_id !== void 0 && r.direction_id !== null ? D(r.direction_id) : "", f = D(r.route_short_name ?? r.route ?? r.route_id) || t;
+        const u = r.direction_id !== void 0 && r.direction_id !== null ? L(r.direction_id) : "", f = L(r.route_short_name ?? r.route ?? r.route_id) || t;
         return {
           ...r,
-          trip_id: D(r.trip_id) || void 0,
-          vehicle_label: D(
+          trip_id: L(r.trip_id) || void 0,
+          vehicle_label: L(
             r.vehicle_label ?? r.vehicle_id ?? r.vehicle ?? r.bus_id ?? r.matricola
           ) || void 0,
           route_short_name: f,
-          route_id: u !== "" ? `${f}:${u}` : D(r.route_id) || void 0,
+          route_id: u !== "" ? `${f}:${u}` : L(r.route_id) || void 0,
           departure_time: n || l,
           departure_realtime: n || void 0,
           scheduled_time: l,
-          arrival_time: D(r.arrival_realtime ?? r.arrival_time ?? r.arrival) || void 0,
-          origin_stop: D(r.stop_name ?? r.origin_stop ?? i.origin_station_stop_name),
-          stop_id: D(r.stop_id ?? i.origin_station_stop_id) || void 0,
-          headsign: D(r.headsign ?? r.trip_headsign ?? r.destination),
+          arrival_time: L(r.arrival_realtime ?? r.arrival_time ?? r.arrival) || void 0,
+          origin_stop: L(r.stop_name ?? r.origin_stop ?? i.origin_station_stop_name),
+          stop_id: L(r.stop_id ?? i.origin_station_stop_id) || void 0,
+          headsign: L(r.headsign ?? r.trip_headsign ?? r.destination),
           delay_realtime: h,
           real_time: c,
           origin_lat: a,
@@ -43752,29 +43752,29 @@ let re = class extends V {
     }
     const s = Array.isArray(i.next_departures_detailed) && i.next_departures_detailed.length > 0 ? i.next_departures_detailed : Array.isArray(i.next_departures) && i.next_departures.length > 0 ? i.next_departures : Array.isArray(i.departures) && i.departures.length > 0 ? i.departures : null;
     if (s) {
-      const a = D(
+      const a = L(
         i.origin_station_stop_name ?? i.origin_stop_name ?? i.stop_name
-      ), o = D(
+      ), o = L(
         i.destination_station_stop_name ?? i.destination_stop_name
-      ), r = D(
+      ), r = L(
         i.trip_trip_headsign ?? i.trip_headsign ?? i.headsign
-      ), l = o && ze(o) !== ze(a) ? o : r && ze(r) !== ze(a) ? r : o || r || t, n = gt(i.origin_station_stop_lat ?? i.latitude), d = gt(i.origin_station_stop_lon ?? i.longitude), c = gt(i.destination_station_stop_lat), h = gt(i.destination_station_stop_lon), u = Number(i.origin_stop_sequence), f = Number(i.destination_stop_sequence), m = Number.isFinite(u) && Number.isFinite(f) && f > u ? f - u : void 0;
+      ), l = o && Ne(o) !== Ne(a) ? o : r && Ne(r) !== Ne(a) ? r : o || r || t, n = gt(i.origin_station_stop_lat ?? i.latitude), d = gt(i.origin_station_stop_lon ?? i.longitude), c = gt(i.destination_station_stop_lat), h = gt(i.destination_station_stop_lon), u = Number(i.origin_stop_sequence), f = Number(i.destination_stop_sequence), m = Number.isFinite(u) && Number.isFinite(f) && f > u ? f - u : void 0;
       if (typeof s[0] == "object" && s[0] !== null)
         return s.filter((E) => !!(E && typeof E == "object"));
-      const g = Fe(D(i.gtfs_rt_updated_at), this._nowMs), x = g !== null && this._nowMs - g > 45 * 6e4 ? [] : Array.isArray(i.next_departures_realtime) ? i.next_departures_realtime : [], y = Array.isArray(i.next_delays_realtime) ? i.next_delays_realtime : [], w = Array.isArray(i.next_departures_realtime_trips) ? i.next_departures_realtime_trips : [], $ = Array.isArray(i.next_departures_destination_arrival_times) ? i.next_departures_destination_arrival_times : [], k = Array.isArray(i.next_departures_trips) ? i.next_departures_trips : [], S = Array.isArray(i.next_departures_headsign) ? i.next_departures_headsign : [], T = Array.isArray(i.next_departures_lines) ? i.next_departures_lines : [], P = D(i.route_route_short_name ?? i.route_short_name ?? i.route_route_id) || t, L = D(i.route_route_color ?? i.route_color) || void 0, O = D(i.route_route_text_color ?? i.route_text_color) || void 0, N = i.route_route_type ?? i.route_type ?? i.route_type_name, R = [];
+      const g = we(L(i.gtfs_rt_updated_at), this._nowMs), x = g !== null && this._nowMs - g > 45 * 6e4 ? [] : Array.isArray(i.next_departures_realtime) ? i.next_departures_realtime : [], y = Array.isArray(i.next_delays_realtime) ? i.next_delays_realtime : [], w = Array.isArray(i.next_departures_realtime_trips) ? i.next_departures_realtime_trips : [], $ = Array.isArray(i.next_departures_destination_arrival_times) ? i.next_departures_destination_arrival_times : [], k = Array.isArray(i.next_departures_trips) ? i.next_departures_trips : [], S = Array.isArray(i.next_departures_headsign) ? i.next_departures_headsign : [], T = Array.isArray(i.next_departures_lines) ? i.next_departures_lines : [], P = L(i.route_route_short_name ?? i.route_short_name ?? i.route_route_id) || t, D = L(i.route_route_color ?? i.route_color) || void 0, O = L(i.route_route_text_color ?? i.route_text_color) || void 0, N = i.route_route_type ?? i.route_type ?? i.route_type_name, R = [];
       s.forEach((E, z) => {
         if (typeof E != "string") return;
-        const U = Fe(E, this._nowMs);
+        const U = we(E, this._nowMs);
         if (U === null) return;
         let K = P;
-        const G = D(T[z]).match(/\(([^/()]+)(?:\/[^)]*)?\)\s*$/);
+        const G = L(T[z]).match(/\(([^/()]+)(?:\/[^)]*)?\)\s*$/);
         G && G[1] && G[1].trim().toLowerCase() !== "none" && (K = G[1].trim());
         let q = l;
-        if (!o || ze(o) === ze(a)) {
-          const ue = D(S[z]).match(/\((.+)\)\s*$/);
-          ue && ue[1] && ze(ue[1]) !== ze(a) && (q = ue[1].trim());
+        if (!o || Ne(o) === Ne(a)) {
+          const ue = L(S[z]).match(/\((.+)\)\s*$/);
+          ue && ue[1] && Ne(ue[1]) !== Ne(a) && (q = ue[1].trim());
         }
-        const J = D($[z]) || (z === 0 ? D(i.arrival) : ""), te = Fe(J, this._nowMs), he = te !== null && te > U ? Math.round((te - U) / 6e4) : void 0, xe = D(k[z]) || (z === 0 ? D(i.trip_trip_id) : "");
+        const J = L($[z]) || (z === 0 ? L(i.arrival) : ""), te = we(J, this._nowMs), he = te !== null && te > U ? Math.round((te - U) / 6e4) : void 0, xe = L(k[z]) || (z === 0 ? L(i.trip_trip_id) : "");
         R.push({
           schedStr: E,
           schedMs: U,
@@ -43785,24 +43785,24 @@ let re = class extends V {
           itemHeadsign: q
         });
       });
-      const F = [], I = /* @__PURE__ */ new Set(), C = w.length === x.length && R.some((E) => !!E.tripId);
+      const H = [], A = /* @__PURE__ */ new Set(), C = w.length === x.length && R.some((E) => !!E.tripId);
       return x.forEach((E, z) => {
-        const U = D(E), K = Fe(U, this._nowMs);
+        const U = L(E), K = we(U, this._nowMs);
         if (K === null) return;
-        const M = C ? D(w[z]) : "";
+        const M = C ? L(w[z]) : "";
         let G = -1, q = 1 / 0;
         R.forEach((xe, pe) => {
-          if (I.has(pe) || C && xe.tripId !== M) return;
+          if (A.has(pe) || C && xe.tripId !== M) return;
           const ue = Math.abs(xe.schedMs - K);
           ue < q && (q = ue, G = pe);
         }), G >= 0 && !C && q > 10 * 6e4 && (G = -1);
         const J = G >= 0 ? R[G] : void 0;
-        G >= 0 && I.add(G);
+        G >= 0 && A.add(G);
         const te = typeof y[z] == "number" && Number.isFinite(y[z]) && y[z] !== 0 ? y[z] : void 0, he = J ? Math.round((K - J.schedMs) / 1e3) : te ?? 0;
-        F.push({
+        H.push({
           trip_id: J?.tripId || M || void 0,
           route_short_name: J?.itemLine || P,
-          route_color: L,
+          route_color: D,
           route_text_color: O,
           route_type: N,
           origin_stop: a,
@@ -43821,10 +43821,10 @@ let re = class extends V {
           dest_lon: h
         });
       }), R.forEach((E, z) => {
-        I.has(z) || F.push({
+        A.has(z) || H.push({
           trip_id: E.tripId || void 0,
           route_short_name: E.itemLine,
-          route_color: L,
+          route_color: D,
           route_text_color: O,
           route_type: N,
           origin_stop: a,
@@ -43840,7 +43840,7 @@ let re = class extends V {
           dest_lat: c,
           dest_lon: h
         });
-      }), F;
+      }), H;
     }
     return [];
   }
@@ -43852,21 +43852,21 @@ let re = class extends V {
   _buildStopListForDeparture(e, t, i, s, a, o, r, l, n, d, c, h, u, f, m) {
     const g = this._findRouteFor(e, i, s);
     if (g && g.stops.length > 0) {
-      const x = g.stops, y = t.origin_stop_sequence, w = D(
+      const x = g.stops, y = t.origin_stop_sequence, w = L(
         m ?? t.origin_station_stop_id ?? t.origin_stop_id
-      ), $ = D(
+      ), $ = L(
         r || t.origin_station_stop_name || t.origin_stop_name || t.stop_name
       );
       let k = ds(x, y, w, $);
       k < 0 && (k = 0);
-      const S = t.destination_stop_sequence, T = D(
+      const S = t.destination_stop_sequence, T = L(
         t.destination_station_stop_id ?? t.destination_stop_id
-      ), P = D(
+      ), P = L(
         l || t.destination_station_stop_name || t.destination_stop_name
       );
-      let L = ds(x, S, T, P, k);
-      L < 0 && (L = x.length - 1);
-      const O = this._legMap.get(e), N = a && O ? O.trips[a] : void 0, R = x[k]?.timeSec ?? null, F = [0];
+      let D = ds(x, S, T, P, k);
+      D < 0 && (D = x.length - 1);
+      const O = this._legMap.get(e), N = a && O ? O.trips[a] : void 0, R = x[k]?.timeSec ?? null, H = [0];
       for (let E = 1; E < x.length; E++) {
         const z = x[E - 1], U = x[E];
         let K = 350;
@@ -43874,14 +43874,14 @@ let re = class extends V {
           const M = Math.cos((z.lat + U.lat) * Math.PI / 360);
           K = Math.max(80, Math.hypot((U.lat - z.lat) * 111320, (U.lon - z.lon) * 111320 * M));
         }
-        F.push(F[E - 1] + K);
+        H.push(H[E - 1] + K);
       }
-      let I = 200;
-      if (o !== null && d && L > k) {
-        let E = Fe(d, o);
+      let A = 200;
+      if (o !== null && d && D > k) {
+        let E = we(d, o);
         E !== null && E < o && (E += 864e5);
-        const z = F[L] - F[k];
-        E !== null && E > o && z > 0 && (I = (E - o) / z);
+        const z = H[D] - H[k];
+        E !== null && E > o && z > 0 && (A = (E - o) / z);
       }
       return { stops: x.map((E, z) => {
         let U;
@@ -43893,8 +43893,8 @@ let re = class extends V {
           const K = E.timeSec - R;
           U = new Date(o + K * 1e3).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         }
-        if (!U && z === k && (U = n || void 0), !U && z === L && (U = d || void 0), !U && o !== null) {
-          const K = o + (F[z] - F[k]) * I;
+        if (!U && z === k && (U = n || void 0), !U && z === D && (U = d || void 0), !U && o !== null) {
+          const K = o + (H[z] - H[k]) * A;
           U = new Date(K).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         }
         return {
@@ -43905,13 +43905,13 @@ let re = class extends V {
           time: U,
           sequence: E.seq,
           isUserOrigin: z === k && x.length > 2,
-          isUserDest: z === L && L !== x.length - 1
+          isUserDest: z === D && D !== x.length - 1
         };
-      }), userOriginIdx: k, userDestIdx: L };
+      }), userOriginIdx: k, userDestIdx: D };
     }
     const v = [
       ...r ? [{ name: r, time: n, lat: c, lon: h, isUserOrigin: !0 }] : [],
-      ...l && ze(l) !== ze(r) ? [{ name: l, time: d, lat: u, lon: f, isUserDest: !0 }] : []
+      ...l && Ne(l) !== Ne(r) ? [{ name: l, time: d, lat: u, lon: f, isUserDest: !0 }] : []
     ];
     return {
       stops: v,
@@ -43928,36 +43928,36 @@ let re = class extends V {
     for (const d of this._liveVehicles)
       d.tripId && l.set(d.tripId, d);
     for (const d of e) {
-      const c = this.hass.states[d.entity], h = c?.attributes ?? {}, u = this._identityCache.get(d.entity), f = !c || c.state === "unavailable" || c.state === "unknown", m = d.line || D(h.route_route_short_name ?? h.route_short_name ?? h.route_route_id) || u?.line || D(h.friendly_name).slice(0, 6) || "?", g = D(h.trip_direction_id ?? h.direction_id), v = g !== "" ? `${m}:${g}` : d.entity, { bg: x, fg: y } = this._resolveLineColor(
+      const c = this.hass.states[d.entity], h = c?.attributes ?? {}, u = this._identityCache.get(d.entity), f = !c || c.state === "unavailable" || c.state === "unknown", m = d.line || L(h.route_route_short_name ?? h.route_short_name ?? h.route_route_id) || u?.line || L(h.friendly_name).slice(0, 6) || "?", g = L(h.trip_direction_id ?? h.direction_id), v = g !== "" ? `${m}:${g}` : d.entity, { bg: x, fg: y } = this._resolveLineColor(
         m,
         d.color,
-        D(h.route_route_color ?? h.route_color),
-        D(h.route_route_text_color ?? h.route_text_color)
+        L(h.route_route_color ?? h.route_color),
+        L(h.route_route_text_color ?? h.route_text_color)
       ), w = po(
         h.route_route_type ?? h.route_type ?? h.route_type_name,
-        D(h.icon) || u?.modeIcon
+        L(h.icon) || u?.modeIcon
       );
       f || this._identityCache.set(d.entity, { line: m, bg: x, fg: y, modeIcon: w });
-      const $ = D(h.origin_station_stop_name ?? h.origin_stop_name ?? h.stop_name) || void 0, k = D(h.destination_station_stop_name ?? h.destination_stop_name) || void 0;
+      const $ = L(h.origin_station_stop_name ?? h.origin_stop_name ?? h.stop_name) || void 0, k = L(h.destination_station_stop_name ?? h.destination_stop_name) || void 0;
       !o && $ && (o = this._resolvePlaceAlias($));
       let S;
       const T = h.alerts;
       if (Array.isArray(T) && T.length)
         for (const M of T) {
-          const G = D(typeof M == "string" ? M : M?.text || M?.header_text);
+          const G = L(typeof M == "string" ? M : M?.text || M?.header_text);
           G && (S || (S = G), s.add(`${m}: ${G}`));
         }
       for (const M of ["origin_stop_alert", "destination_stop_alert", "alert"]) {
-        const G = D(h[M]);
+        const G = L(h[M]);
         G && (S || (S = G), s.add(`${m}: ${G}`));
       }
       const P = f ? [] : this._extractRawDepartures(c, m);
-      let L;
+      let D;
       if (!f && P.length === 0) {
         const M = h.resumes_in_days ?? h.next_service_in_days;
-        M === 1 ? L = this._isItalian() ? "Domani" : "Tomorrow" : typeof M == "number" && M > 1 ? L = this._isItalian() ? `Tra ${M}g` : `In ${M}d` : L = this._isItalian() ? "Nessuna corsa" : "No service";
+        M === 1 ? D = this._isItalian() ? "Domani" : "Tomorrow" : typeof M == "number" && M > 1 ? D = this._isItalian() ? `Tra ${M}g` : `In ${M}d` : D = this._isItalian() ? "Nessuna corsa" : "No service";
       }
-      const O = va(d.entity, c), N = gt(h.origin_station_stop_lat ?? h.latitude), R = gt(h.origin_station_stop_lon ?? h.longitude), F = gt(h.destination_station_stop_lat), I = gt(h.destination_station_stop_lon), C = Number(h.origin_stop_sequence), E = Number(h.destination_stop_sequence), z = this._findRouteFor(d.entity, m, v), U = Ks(z, h), K = U.length > 1 ? U.length - 1 : Number.isFinite(C) && Number.isFinite(E) && E > C ? E - C : void 0;
+      const O = va(d.entity, c), N = gt(h.origin_station_stop_lat ?? h.latitude), R = gt(h.origin_station_stop_lon ?? h.longitude), H = gt(h.destination_station_stop_lat), A = gt(h.destination_station_stop_lon), C = Number(h.origin_stop_sequence), E = Number(h.destination_stop_sequence), z = this._findRouteFor(d.entity, m, v), U = Ks(z, h), K = U.length > 1 ? U.length - 1 : Number.isFinite(C) && Number.isFinite(E) && E > C ? E - C : void 0;
       O || (a.add(m), t.push({
         entityId: d.entity,
         routeKey: v,
@@ -43965,7 +43965,7 @@ let re = class extends V {
         bg: x,
         fg: y,
         modeIcon: w,
-        restingLabel: L,
+        restingLabel: D,
         hasAlert: !!S,
         alertText: S,
         quietSource: f,
@@ -43973,21 +43973,21 @@ let re = class extends V {
         destName: k,
         originLat: N,
         originLon: R,
-        destLat: F,
-        destLon: I,
+        destLat: H,
+        destLon: A,
         stopsCount: K,
-        positionsUrl: d.positions_url || D(h.positions_url) || void 0,
-        routeUrl: d.route_url || D(h.route_url) || void 0
+        positionsUrl: d.positions_url || L(h.positions_url) || void 0,
+        routeUrl: d.route_url || L(h.route_url) || void 0
       })), !f && P.forEach((M, G) => {
         if (M.no_boarding) return;
-        const q = D(M.route_short_name ?? M.route ?? M.route_id) || m, J = M.route_id && M.route_id.includes(":") ? M.route_id : v, { bg: te, fg: he } = this._resolveLineColor(
+        const q = L(M.route_short_name ?? M.route ?? M.route_id) || m, J = M.route_id && M.route_id.includes(":") ? M.route_id : v, { bg: te, fg: he } = this._resolveLineColor(
           q,
           d.color,
           M.route_color,
           M.route_text_color
         ), xe = po(
           M.route_type ?? h.route_route_type,
-          M.icon ?? D(h.icon)
+          M.icon ?? L(h.icon)
         );
         if (O && !a.has(q)) {
           a.add(q);
@@ -44008,14 +44008,14 @@ let re = class extends V {
             destName: M.headsign || k,
             originLat: M.origin_lat ?? N,
             originLon: M.origin_lon ?? R,
-            destLat: M.dest_lat ?? F,
-            destLon: M.dest_lon ?? I,
+            destLat: M.dest_lat ?? H,
+            destLon: M.dest_lon ?? A,
             stopsCount: Zi.length > 1 ? Zi.length - 1 : void 0,
-            positionsUrl: d.positions_url || D(h.positions_url) || void 0,
-            routeUrl: d.route_url || D(h.route_url) || void 0
+            positionsUrl: d.positions_url || L(h.positions_url) || void 0,
+            routeUrl: d.route_url || L(h.route_url) || void 0
           });
         }
-        const pe = M.departure_realtime || M.departure_time || M.departure, ue = Fe(pe, this._nowMs), Pt = typeof M.minutes == "number" && !Number.isNaN(M.minutes) ? Math.round(M.minutes) : ue !== null ? Math.round((ue - this._nowMs) / 6e4) : 0;
+        const pe = M.departure_realtime || M.departure_time || M.departure, ue = we(pe, this._nowMs), Pt = typeof M.minutes == "number" && !Number.isNaN(M.minutes) ? Math.round(M.minutes) : ue !== null ? Math.round((ue - this._nowMs) / 6e4) : 0;
         if ((M.cancelled || M.not_stopping) && Pt < -5) return;
         let ut = 0, at = !1;
         typeof M.delay_minutes == "number" && Number.isFinite(M.delay_minutes) ? (ut = Math.round(M.delay_minutes), at = !0) : typeof M.delay_realtime == "number" && Number.isFinite(M.delay_realtime) ? (ut = Math.round(M.delay_realtime / 60), at = !0) : typeof M.delay_rt == "number" && Number.isFinite(M.delay_rt) ? (ut = Math.abs(M.delay_rt) > 60 ? Math.round(M.delay_rt / 60) : Math.round(M.delay_rt), at = !0) : typeof M.delay == "number" && Number.isFinite(M.delay) && (ut = Math.abs(M.delay) > 60 ? Math.round(M.delay / 60) : Math.round(M.delay), at = !0);
@@ -44023,11 +44023,11 @@ let re = class extends V {
         Zt && (r = !0);
         let rt = "scheduled";
         M.cancelled ? rt = "cancelled" : M.not_stopping ? rt = "not_stopping" : Zt && ut > 0 ? rt = "delayed" : Zt && ut < 0 ? rt = "early" : Zt && (rt = "on_time");
-        const Kt = M.alerts?.[0], At = D(typeof Kt == "string" ? Kt : Kt?.text || Kt?.header_text);
+        const Kt = M.alerts?.[0], At = L(typeof Kt == "string" ? Kt : Kt?.text || Kt?.header_text);
         At && s.add(`${q}: ${At}`);
         const ji = Us(pe), ba = Us(M.scheduled_time || M.departure_time || M.departure), Gt = M.no_alighting ? void 0 : Us(M.arrival_realtime || M.arrival_time || M.arrival), Es = this._resolvePlaceAlias(
           M.origin_stop || M.stop_name || $ || ""
-        ), Ts = M.headsign || M.trip_headsign || M.destination_stop || M.destination_stop_name || M.destination || k || q, ya = M.trip_id ? l.get(M.trip_id) : void 0, Wi = D(
+        ), Ts = M.headsign || M.trip_headsign || M.destination_stop || M.destination_stop_name || M.destination || k || q, ya = M.trip_id ? l.get(M.trip_id) : void 0, Wi = L(
           ya?.label ?? M.vehicle_label ?? M.vehicle_id ?? M.vehicle ?? M.bus_id ?? M.matricola
         ) || void 0, j = Array.isArray(M.stops) && M.stops.length > 0 ? { stops: M.stops, userOriginIdx: -1, userDestIdx: -1 } : this._buildStopListForDeparture(
           d.entity,
@@ -44042,8 +44042,8 @@ let re = class extends V {
           Gt,
           M.origin_lat ?? N,
           M.origin_lon ?? R,
-          M.dest_lat ?? F,
-          M.dest_lon ?? I,
+          M.dest_lat ?? H,
+          M.dest_lon ?? A,
           M.stop_id
         ), ot = j.stops;
         i.push({
@@ -44074,8 +44074,8 @@ let re = class extends V {
           userDestIdx: j.userDestIdx,
           originLat: M.origin_lat ?? N,
           originLon: M.origin_lon ?? R,
-          destLat: M.dest_lat ?? F,
-          destLon: M.dest_lon ?? I,
+          destLat: M.dest_lat ?? H,
+          destLon: M.dest_lon ?? A,
           stops: ot
         });
       });
@@ -44095,7 +44095,7 @@ let re = class extends V {
     const i = [], s = this._config?.trips ?? [], a = this._config?.max_transfer_wait ?? 120, o = this._isItalian();
     if (!s.length)
       return e.filter((h) => h.minutes >= 0 && h.statusKind !== "cancelled").forEach((h) => {
-        const u = h.origin || (o ? "Fermata" : "Origin"), f = ze(u) === ze(h.headsign), m = f && h.stops.length > 4 ? h.stops[Math.floor(h.stops.length / 2)]?.name : void 0, g = f ? m ? `${h.headsign} (via ${m})` : `${h.headsign} (${o ? "Circolare" : "Loop"})` : h.headsign;
+        const u = h.origin || (o ? "Fermata" : "Origin"), f = Ne(u) === Ne(h.headsign), m = f && h.stops.length > 4 ? h.stops[Math.floor(h.stops.length / 2)]?.name : void 0, g = f ? m ? `${h.headsign} (via ${m})` : `${h.headsign} (${o ? "Circolare" : "Loop"})` : h.headsign;
         i.push({
           id: `direct-${h.id}`,
           name: h.headsign,
@@ -44180,9 +44180,9 @@ let re = class extends V {
           u.getOn || m.origin,
           u.getOff || m.headsign,
           m.userOriginIdx
-        ), v = g[0]?.time || m.departureClock, x = g[g.length - 1]?.time || m.arrivalClock || "", y = Fe(v, this._nowMs), w = y !== null ? Math.round((y - this._nowMs) / 6e4) : m.minutes;
+        ), v = g[0]?.time || m.departureClock, x = g[g.length - 1]?.time || m.arrivalClock || "", y = we(v, this._nowMs), w = y !== null ? Math.round((y - this._nowMs) / 6e4) : m.minutes;
         if (w < -1) continue;
-        const $ = Fe(x, this._nowMs), k = y !== null && $ !== null && $ > y ? Math.round(($ - y) / 6e4) : m.durationMin ?? Math.max(5, g.length * 2), S = [
+        const $ = we(x, this._nowMs), k = y !== null && $ !== null && $ > y ? Math.round(($ - y) / 6e4) : m.durationMin ?? Math.max(5, g.length * 2), S = [
           {
             line: m.line,
             lineBg: m.lineBg,
@@ -44202,16 +44202,16 @@ let re = class extends V {
         ];
         let T = w + k, P = !1;
         for (let R = 1; R < h.legs.length; R++) {
-          const F = h.legs[R], I = e.filter(
-            (te) => te.entityId === F.entity && te.statusKind !== "cancelled"
+          const H = h.legs[R], A = e.filter(
+            (te) => te.entityId === H.entity && te.statusKind !== "cancelled"
           );
           let C = null, E = [], z = 0;
-          for (const te of I) {
+          for (const te of A) {
             const he = c(
               te.stops,
-              F.getOn || te.origin,
-              F.getOff || te.headsign
-            ), xe = he[0]?.time || te.departureClock, pe = Fe(xe, this._nowMs), ue = pe !== null ? Math.round((pe - this._nowMs) / 6e4) : te.minutes;
+              H.getOn || te.origin,
+              H.getOff || te.headsign
+            ), xe = he[0]?.time || te.departureClock, pe = we(xe, this._nowMs), ue = pe !== null ? Math.round((pe - this._nowMs) / 6e4) : te.minutes;
             if (ue >= T + 2 && ue - T <= a) {
               C = te, E = he, z = ue;
               break;
@@ -44223,14 +44223,14 @@ let re = class extends V {
           }
           const U = Math.max(0, z - T - 2);
           S[S.length - 1].walkMinAfter = 2, S[S.length - 1].waitMinAfter = U;
-          const K = E[0]?.time || C.departureClock, M = E[E.length - 1]?.time || C.arrivalClock || "", G = Fe(K, this._nowMs), q = Fe(M, this._nowMs), J = G !== null && q !== null && q > G ? Math.round((q - G) / 6e4) : C.durationMin ?? Math.max(5, E.length * 2);
+          const K = E[0]?.time || C.departureClock, M = E[E.length - 1]?.time || C.arrivalClock || "", G = we(K, this._nowMs), q = we(M, this._nowMs), J = G !== null && q !== null && q > G ? Math.round((q - G) / 6e4) : C.durationMin ?? Math.max(5, E.length * 2);
           S.push({
             line: C.line,
             lineBg: C.lineBg,
             lineFg: C.lineFg,
             modeIcon: C.modeIcon,
-            fromStop: F.getOn || C.origin,
-            toStop: F.getOff || C.headsign,
+            fromStop: H.getOn || C.origin,
+            toStop: H.getOff || C.headsign,
             departClock: K,
             scheduledClock: C.scheduledClock,
             arriveClock: M,
@@ -44242,11 +44242,11 @@ let re = class extends V {
           }), T = z + J;
         }
         if (P) continue;
-        const L = S[0].fromStop, O = S[S.length - 1].toStop, N = Math.max(0, T - w);
+        const D = S[0].fromStop, O = S[S.length - 1].toStop, N = Math.max(0, T - w);
         i.push({
           id: `trip-${h.legs.map((R) => R.entity).join("-")}-${m.id}`,
           name: h.name || O,
-          from: L,
+          from: D,
           to: O,
           legs: S,
           minutesUntilDepart: Math.max(0, w),
@@ -44461,15 +44461,23 @@ let re = class extends V {
       if (this._dialogEl.open && this._dialogEl.matches(":modal")) return;
       this._popupOpen = !1;
     }
-    this._sheetMode = e, this._activeDep = t ?? null, this._activeDepId = t?.id ?? null, this._activeJourney = i ?? null, this._refreshState = "idle", this._scrolledDepKey = null, this._mapFocusLine = null, this._mapSelection = null, e === "map" ? (s && (this._latestLineMetas = s), this._clearHaMapState(), this._ensureHaMapLoaded(), this._fetchGeoJsonFeeds(!0)) : e === "departure" && this._fetchGeoJsonFeeds(!1), this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, e === "map" && this._watchHaMap(), this._dialogEl && this._surfaceEl && Me(this._dialogEl, this._surfaceEl, {
+    this._sheetMode = e, this._activeDep = t ?? null, this._activeDepId = t?.id ?? null, this._activeJourney = i ?? null, this._refreshState = "idle", this._scrolledDepKey = null, this._mapFocusLine = null, this._mapSelection = null, e === "map" ? (s && (this._latestLineMetas = s), this._clearHaMapState(), this._ensureHaMapLoaded(), this._fetchGeoJsonFeeds(!0)) : e === "departure" && (this._fetchGeoJsonFeeds(!1), this._startCreepTimer()), this._popupOpen = !0, this._isClosing = !1, await this.updateComplete, e === "map" && this._watchHaMap(), this._dialogEl && this._surfaceEl && Ee(this._dialogEl, this._surfaceEl, {
       onRequestClose: () => this._closeSheet(),
       onForceReset: () => {
-        this._clearHaMapState(), this._popupOpen = !1, this._isClosing = !1, this._activeDep = null, this._activeDepId = null, this._activeJourney = null, this._scrolledDepKey = null;
+        this._stopCreepTimer(), this._clearHaMapState(), this._popupOpen = !1, this._isClosing = !1, this._activeDep = null, this._activeDepId = null, this._activeJourney = null, this._scrolledDepKey = null;
       }
     });
   }
+  _startCreepTimer() {
+    this._stopCreepTimer(), this._creepTimer = window.setInterval(() => {
+      this._popupOpen && this._sheetMode === "departure" && (this._creepTick += 1);
+    }, 2e3);
+  }
+  _stopCreepTimer() {
+    this._creepTimer !== void 0 && (window.clearInterval(this._creepTimer), this._creepTimer = void 0);
+  }
   _closeSheet() {
-    !this._dialogEl || !this._surfaceEl || this._isClosing || (this._isClosing = !0, this._clearHaMapState(), Ee(this._dialogEl, this._surfaceEl, () => {
+    !this._dialogEl || !this._surfaceEl || this._isClosing || (this._isClosing = !0, this._stopCreepTimer(), this._clearHaMapState(), Te(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = !1, this._isClosing = !1, this._activeDep = null, this._activeDepId = null, this._activeJourney = null, this._scrolledDepKey = null;
     }));
   }
@@ -44506,23 +44514,42 @@ let re = class extends V {
         const g = e.stops[m], v = e.stops[m + 1];
         if (g?.lat === void 0 || g?.lon === void 0 || v?.lat === void 0 || v?.lon === void 0)
           continue;
-        const x = (g.lon - o.lon) * 111320 * d, y = (g.lat - o.lat) * 111320, w = (v.lon - o.lon) * 111320 * d, $ = (v.lat - o.lat) * 111320, k = w - x, S = $ - y, T = k * k + S * S, P = T > 1 ? Math.max(0, Math.min(1, -(x * k + y * S) / T)) : 0, L = x + P * k, O = y + P * S, N = Math.hypot(L, O);
+        const x = (g.lon - o.lon) * 111320 * d, y = (g.lat - o.lat) * 111320, w = (v.lon - o.lon) * 111320 * d, $ = (v.lat - o.lat) * 111320, k = w - x, S = $ - y, T = k * k + S * S, P = T > 1 ? Math.max(0, Math.min(1, -(x * k + y * S) / T)) : 0, D = x + P * k, O = y + P * S, N = Math.hypot(D, O);
         let R = 0;
         if (o.bearing !== void 0 && T > 25) {
-          const I = (Math.atan2(k, S) * 180 / Math.PI + 360) % 360;
-          Math.abs((o.bearing - I + 540) % 360 - 180) > 105 && (R = 1500);
+          const E = (Math.atan2(k, S) * 180 / Math.PI + 360) % 360;
+          Math.abs((o.bearing - E + 540) % 360 - 180) > 105 && (R += 1500);
         }
-        const F = N + R;
-        F < u && (u = F, f = N, c = m, h = P);
+        const H = g.time ? we(g.time, this._nowMs) : null, A = v.time ? we(v.time, this._nowMs) : null;
+        if (H !== null && A !== null) {
+          const E = H + P * (A - H), z = Math.abs(Date.now() - E) / 6e4;
+          z > 5 && (R += (z - 5) * 140);
+        }
+        const C = N + R;
+        C < u && (u = C, f = N, c = m, h = P);
       }
-      if (c >= 0 && f <= 2500)
-        return h > 0.92 && c < t ? { stopIdx: c + 1, frac: 0, isLiveGps: !0 } : { stopIdx: c, frac: h, isLiveGps: !0 };
+      if (c >= 0 && f <= 2500) {
+        const m = e.tripId || e.vehicleLabel || e.id, g = Math.max(s, Math.min(a + 1, c + h)), v = Date.now(), x = this._gpsAnchorMap.get(m), y = x && Math.abs(x.lat - o.lat) < 1e-6 && Math.abs(x.lon - o.lon) < 1e-6;
+        let w = g;
+        if (y && x) {
+          const S = e.stops[Math.floor(x.pos)], T = e.stops[Math.min(t, Math.floor(x.pos) + 1)], P = S?.time ? we(S.time, this._nowMs) : null, D = T?.time ? we(T.time, this._nowMs) : null, O = P !== null && D !== null && D > P ? Math.max(35e3, Math.min(18e4, D - P)) : 75e3, N = Math.max(0, v - x.atMs), R = Math.min(0.85, N / O * 0.82);
+          w = Math.min(a + 1, x.pos + R);
+        } else
+          x && g < x.pos && x.pos - g < 2.5 && (w = x.pos), this._gpsAnchorMap.set(m, {
+            lat: o.lat,
+            lon: o.lon,
+            atMs: v,
+            pos: w
+          });
+        const $ = Math.min(t, Math.floor(w)), k = $ < t ? w - $ : 0;
+        return k > 0.92 && $ < t ? { stopIdx: $ + 1, frac: 0, isLiveGps: !0 } : { stopIdx: $, frac: k, isLiveGps: !0 };
+      }
     }
     const r = i > 0 && e.minutes <= 0 ? i : 0, l = i > 0 && e.minutes > 0 ? i : t, n = [];
     for (let d = r; d <= l; d++) {
       const c = e.stops[d];
       if (!c?.time) continue;
-      const h = Fe(c.time, this._nowMs);
+      const h = we(c.time, this._nowMs);
       h !== null && n.push({ idx: d, ms: h });
     }
     if (n.length >= 2 && this._nowMs >= n[0].ms) {
@@ -44609,7 +44636,7 @@ let re = class extends V {
       >
         <div
           class="m3e-dialog-surface transit-sheet"
-          @touchmove=${(d) => Te(d, this._dialogEl)}
+          @touchmove=${(d) => Pe(d, this._dialogEl)}
         >
           <!-- Mandatory M3E Header: Bare Close Left | Left-aligned Title | Action Right -->
           <div class="sheet-header">
@@ -44622,15 +44649,40 @@ let re = class extends V {
               <ha-icon icon="mdi:close"></ha-icon>
             </button>
 
+            ${this._sheetMode === "departure" && s ? p`
+                  <span
+                    class="line-monogram header-badge"
+                    style=${ye({ backgroundColor: s.lineBg, color: s.lineFg })}
+                  >
+                    ${s.line}
+                  </span>
+                ` : _}
+
             <div class="sheet-title-col">
               <span class="sheet-title">${r}</span>
               ${l ? p`<span class="sheet-subtitle">${l}</span>` : _}
             </div>
 
             ${this._sheetMode === "departure" && s ? p`
+                  <div class="header-eta">
+                    <span
+                      class=${ee({
+      "header-eta-val": !0,
+      [s.statusKind]: !0
+    })}
+                    >
+                      ${s.statusKind === "cancelled" ? i ? "Soppressa" : "Cancelled" : s.minutes <= 0 ? i ? "In arrivo" : "Due" : `${s.minutes} min`}
+                    </span>
+                    ${(() => {
+      let d = "";
+      return s.statusKind === "delayed" && s.deltaMin > 0 ? d = i ? `Ritardo ${s.deltaMin} min` : `Delayed ${s.deltaMin} min` : s.statusKind === "early" && s.deltaMin > 0 ? d = i ? `Anticipo ${s.deltaMin} min` : `Early by ${s.deltaMin} min` : s.statusKind === "on_time" ? d = i ? "In orario" : "On time" : s.statusKind === "scheduled" && (d = i ? "Programmato" : "Scheduled"), d ? p`<span class=${ee({ "header-eta-status": !0, [s.statusKind]: !0 })}>
+                            ${d}
+                          </span>` : _;
+    })()}
+                  </div>
                   <button
                     type="button"
-                    class=${Q({
+                    class=${ee({
       "m3-icon-btn": !0,
       "is-success": this._refreshState === "done",
       "is-error": this._refreshState === "error"
@@ -44685,7 +44737,7 @@ let re = class extends V {
       return p`
                       <button
                         type="button"
-                        class=${Q({ "sheet-meta-row": !0, "is-focused": c })}
+                        class=${ee({ "sheet-meta-row": !0, "is-focused": c })}
                         @click=${() => {
         this._mapFocusLine = c ? null : d.line, this._fitHaMapBounds(this._mapFocusLine);
       }}
@@ -44793,31 +44845,6 @@ let re = class extends V {
           <!-- Single Departure Detail + Route Stops Timeline -->
           ${this._sheetMode === "departure" && s ? p`
                 <div class="dep-detail-card">
-                  <div class="detail-top">
-                    <span
-                      class="line-monogram large"
-                      style=${ye({ backgroundColor: s.lineBg, color: s.lineFg })}
-                    >
-                      ${s.line}
-                    </span>
-                    <div class="detail-eta">
-                      <span
-                        class=${Q({
-      "detail-eta-val": !0,
-      [s.statusKind]: !0
-    })}
-                      >
-                        ${s.statusKind === "cancelled" ? i ? "Soppressa" : "Cancelled" : s.minutes <= 0 ? i ? "In arrivo" : "Due" : `${s.minutes} min`}
-                      </span>
-                      ${(() => {
-      let d = "";
-      return s.statusKind === "delayed" && s.deltaMin > 0 ? d = i ? `In ritardo di ${s.deltaMin} min` : `Delayed by ${s.deltaMin} min` : s.statusKind === "early" && s.deltaMin > 0 ? d = i ? `In anticipo di ${s.deltaMin} min` : `Early by ${s.deltaMin} min` : s.statusKind === "on_time" ? d = i ? "In orario" : "On time" : s.statusKind === "scheduled" && (d = i ? "Orario programmato" : "Scheduled"), d ? p`<span class=${Q({ "detail-status-line": !0, [s.statusKind]: !0 })}>
-                              ${d}
-                            </span>` : _;
-    })()}
-                    </div>
-                  </div>
-
                   <!-- Vertical Stops Timeline (only when real-time GPS position is available) -->
                   ${o?.isLiveGps ? s.stops.length > 0 ? (() => {
       const d = s.lineBg.startsWith("#") || s.lineBg.startsWith("hsl") || s.lineBg.startsWith("rgb") || s.lineBg.startsWith("var(") && !s.lineBg.includes("-container") ? s.lineBg : "var(--md-sys-color-primary)", c = o ? 4 + (o.stopIdx + o.frac) * 40 + 20 - 12 : null;
@@ -44827,7 +44854,7 @@ let re = class extends V {
         const f = u === s.stops.length - 1, m = o !== null && (u < o.stopIdx || u === o.stopIdx && o.frac > 0.08), g = o !== null && u === o.stopIdx && o.frac < 0.15, v = o === null || u <= o.stopIdx ? d : "var(--md-sys-color-outline-variant)", x = o === null || u < o.stopIdx || u === o.stopIdx && o.frac > 0 ? d : "var(--md-sys-color-outline-variant)";
         return p`
                                   <div
-                                    class=${Q({
+                                    class=${ee({
           "dep-stop-row": !0,
           "is-passed": m,
           "is-current": g,
@@ -44918,7 +44945,7 @@ let re = class extends V {
       "is-transparent": this._config?.transparent === !0
     };
     return p`
-      <ha-card class=${Q(m)}>
+      <ha-card class=${ee(m)}>
         <!-- Header Row -->
         <div class="header-row">
           <div class="title-group">
@@ -44951,7 +44978,7 @@ let re = class extends V {
         >
           <button
             type="button"
-            class=${Q({ "seg-segment": !0, selected: this._viewMode === "lines" })}
+            class=${ee({ "seg-segment": !0, selected: this._viewMode === "lines" })}
             aria-pressed=${String(this._viewMode === "lines")}
             @click=${() => {
       this._viewMode = "lines";
@@ -44965,7 +44992,7 @@ let re = class extends V {
 
           <button
             type="button"
-            class=${Q({ "seg-segment": !0, selected: this._viewMode === "journeys" })}
+            class=${ee({ "seg-segment": !0, selected: this._viewMode === "journeys" })}
             aria-pressed=${String(this._viewMode === "journeys")}
             @click=${() => {
       this._viewMode = "journeys";
@@ -44986,7 +45013,7 @@ let re = class extends V {
       return p`
                     <button
                       type="button"
-                      class=${Q({
+                      class=${ee({
         "m3-filter-chip": !0,
         selected: v,
         disabled: x
@@ -45027,7 +45054,7 @@ let re = class extends V {
       return p`
                       <button
                         type="button"
-                        class=${Q({ "m3-filter-chip": !0, selected: x })}
+                        class=${ee({ "m3-filter-chip": !0, selected: x })}
                         @click=${() => {
         this._selectedTripKey = x ? null : v;
       }}
@@ -45058,16 +45085,15 @@ let re = class extends V {
                         <ha-icon icon="mdi:bus-clock"></ha-icon>
                         <span>${e ? "Nessuna partenza prevista" : "No upcoming departures"}</span>
                       </div>
-                    ` : h.map((g, v) => {
-      const x = g.statusKind === "cancelled" || g.statusKind === "not_stopping", y = !x && g.minutes >= 0 && v === (this._showPrevious ? d.slice(-2).length : 0), w = g.statusKind === "cancelled" ? e ? "Soppressa" : "Cancelled" : g.statusKind === "not_stopping" ? e ? "Non ferma qui" : "Not stopping here" : "", $ = g.vehicleLabel || g.tripId || "";
+                    ` : h.map((g) => {
+      const v = g.statusKind === "cancelled" || g.statusKind === "not_stopping", x = g.statusKind === "cancelled" ? e ? "Soppressa" : "Cancelled" : g.statusKind === "not_stopping" ? e ? "Non ferma qui" : "Not stopping here" : "", y = g.vehicleLabel || g.tripId || "";
       return p`
                         <button
                           type="button"
-                          class=${Q({
+                          class=${ee({
         "seg-item": !0,
-        highlighted: y,
-        struck: x,
-        past: g.minutes < 0 && !x
+        struck: v,
+        past: g.minutes < 0 && !v
       })}
                           @click=${() => this._openSheet("departure", g)}
                         >
@@ -45081,28 +45107,28 @@ let re = class extends V {
                           <div class="item-body">
                             <div class="item-headline-row">
                               <span class="item-headline">${g.headsign}</span>
-                              ${$ ? p`<span class="headline-matricola">${$}</span>` : _}
+                              ${y ? p`<span class="headline-matricola">${y}</span>` : _}
                             </div>
                             <div class="item-supporting">
-                              ${w ? p`<span class=${Q({ "st-label": !0, [g.statusKind]: !0 })}>
-                                    ${w}
+                              ${x ? p`<span class=${ee({ "st-label": !0, [g.statusKind]: !0 })}>
+                                    ${x}
                                   </span>` : _}
-                              ${g.departureClock ? p`<span class=${Q({ "clock-val": !0, struck: x })}>
-                                    ${w ? `· ${g.departureClock}` : g.departureClock}
+                              ${g.departureClock ? p`<span class=${ee({ "clock-val": !0, struck: v })}>
+                                    ${x ? `· ${g.departureClock}` : g.departureClock}
                                   </span>` : _}
-                              ${g.signedDeltaMin !== 0 && g.scheduledClock && g.scheduledClock !== g.departureClock && !x ? p`<span class="clock-val struck">(${g.scheduledClock})</span>` : _}
-                              ${this._config?.show_duration && g.arrivalClock && !x ? p`<span>→ ${g.arrivalClock}</span>` : _}
+                              ${g.signedDeltaMin !== 0 && g.scheduledClock && g.scheduledClock !== g.departureClock && !v ? p`<span class="clock-val struck">(${g.scheduledClock})</span>` : _}
+                              ${this._config?.show_duration && g.arrivalClock && !v ? p`<span>→ ${g.arrivalClock}</span>` : _}
                               ${g.shortTurnStop ? p`<span class="short-turn">· ${g.shortTurnStop}</span>` : _}
                             </div>
                           </div>
 
                           <div
-                            class=${Q({
+                            class=${ee({
         "item-trailing": !0,
-        [g.statusKind]: !x
+        [g.statusKind]: !v
       })}
                           >
-                            ${x ? p`<ha-icon class="struck-icon" icon="mdi:cancel"></ha-icon>` : p`
+                            ${v ? p`<ha-icon class="struck-icon" icon="mdi:cancel"></ha-icon>` : p`
                                   <span class="eta-val">
                                     ${g.minutes <= 0 ? g.minutes < 0 ? `${Math.abs(g.minutes)}` : e ? "Ora" : "Now" : g.minutes}
                                   </span>
@@ -45123,10 +45149,10 @@ let re = class extends V {
                         <span>${e ? "Nessun viaggio disponibile" : "No journeys available"}</span>
                       </div>
                     ` : f.map(
-      (g, v) => p`
+      (g) => p`
                         <button
                           type="button"
-                          class=${Q({ "seg-item": !0, highlighted: v === 0 })}
+                          class="seg-item"
                           @click=${() => this._openSheet("journey", void 0, g)}
                         >
                           <span
@@ -45142,7 +45168,7 @@ let re = class extends V {
                           <div class="item-body">
                             <span class="item-headline">${g.from} → ${g.to}</span>
                             <div class="item-supporting">
-                              <span>${g.legs.map((x) => x.line).join(" → ")}</span>
+                              <span>${g.legs.map((v) => v.line).join(" → ")}</span>
                               ${g.totalDurationMin ? p`<span>· ${g.totalDurationMin} min</span>` : _}
                               ${g.legs.length > 1 ? p`<span>· ${g.legs.length - 1} ${e ? "cambio" : "transfer"}</span>` : _}
                             </div>
@@ -45163,8 +45189,8 @@ let re = class extends V {
     `;
   }
 };
-re.styles = [
-  ee,
+se.styles = [
+  Q,
   yt,
   W`
       :host {
@@ -45686,7 +45712,50 @@ re.styles = [
       .sheet-header {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
+      }
+
+      .line-monogram.header-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        font-size: 12px;
+      }
+
+      .header-eta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .header-eta-val {
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.15;
+      }
+
+      .header-eta-val.on_time,
+      .header-eta-val.early,
+      .header-eta-status.on_time,
+      .header-eta-status.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .header-eta-val.delayed,
+      .header-eta-val.cancelled,
+      .header-eta-status.delayed,
+      .header-eta-status.cancelled {
+        color: var(--md-sys-color-error);
+      }
+
+      .header-eta-status {
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.15;
+        white-space: nowrap;
+        color: var(--md-sys-color-on-surface-variant);
       }
 
       .sheet-title-col {
@@ -46146,7 +46215,7 @@ re.styles = [
         display: flex;
         flex-direction: column;
         padding-top: 4px;
-        max-height: 280px;
+        max-height: min(420px, 56dvh);
         overflow-y: auto;
         scroll-behavior: smooth;
       }
@@ -46265,75 +46334,78 @@ re.styles = [
       }
     `
 ];
-le([
-  A({ attribute: !1 })
-], re.prototype, "hass", 2);
-le([
+ne([
+  I({ attribute: !1 })
+], se.prototype, "hass", 2);
+ne([
   b()
-], re.prototype, "_config", 2);
-le([
+], se.prototype, "_config", 2);
+ne([
   b()
-], re.prototype, "_nowMs", 2);
-le([
+], se.prototype, "_nowMs", 2);
+ne([
   b()
-], re.prototype, "_viewMode", 2);
-le([
+], se.prototype, "_viewMode", 2);
+ne([
   b()
-], re.prototype, "_selectedLine", 2);
-le([
+], se.prototype, "_selectedLine", 2);
+ne([
   b()
-], re.prototype, "_selectedTripKey", 2);
-le([
+], se.prototype, "_selectedTripKey", 2);
+ne([
   b()
-], re.prototype, "_showPrevious", 2);
-le([
+], se.prototype, "_showPrevious", 2);
+ne([
   b()
-], re.prototype, "_popupOpen", 2);
-le([
+], se.prototype, "_popupOpen", 2);
+ne([
   b()
-], re.prototype, "_isClosing", 2);
-le([
+], se.prototype, "_isClosing", 2);
+ne([
   b()
-], re.prototype, "_sheetMode", 2);
-le([
+], se.prototype, "_sheetMode", 2);
+ne([
   b()
-], re.prototype, "_activeDep", 2);
-le([
+], se.prototype, "_activeDep", 2);
+ne([
   b()
-], re.prototype, "_activeDepId", 2);
-le([
+], se.prototype, "_activeDepId", 2);
+ne([
   b()
-], re.prototype, "_activeJourney", 2);
-le([
+], se.prototype, "_activeJourney", 2);
+ne([
   b()
-], re.prototype, "_refreshState", 2);
-le([
+], se.prototype, "_refreshState", 2);
+ne([
   b()
-], re.prototype, "_haMapReady", 2);
-le([
+], se.prototype, "_haMapReady", 2);
+ne([
   b()
-], re.prototype, "_mapFocusLine", 2);
-le([
+], se.prototype, "_mapFocusLine", 2);
+ne([
   b()
-], re.prototype, "_mapSelection", 2);
-le([
+], se.prototype, "_mapSelection", 2);
+ne([
   b()
-], re.prototype, "_liveVehicles", 2);
-le([
+], se.prototype, "_liveVehicles", 2);
+ne([
   b()
-], re.prototype, "_routeMap", 2);
-le([
+], se.prototype, "_routeMap", 2);
+ne([
   b()
-], re.prototype, "_legMap", 2);
-le([
-  H("dialog.m3e-dialog")
-], re.prototype, "_dialogEl", 2);
-le([
-  H(".m3e-dialog-surface")
-], re.prototype, "_surfaceEl", 2);
-re = le([
+], se.prototype, "_legMap", 2);
+ne([
+  b()
+], se.prototype, "_creepTick", 2);
+ne([
+  F("dialog.m3e-dialog")
+], se.prototype, "_dialogEl", 2);
+ne([
+  F(".m3e-dialog-surface")
+], se.prototype, "_surfaceEl", 2);
+se = ne([
   Z("m3e-transit-card")
-], re);
+], se);
 var vp = Object.defineProperty, bp = Object.getOwnPropertyDescriptor, Wt = (e, t, i, s) => {
   for (var a = s > 1 ? void 0 : s ? bp(t, i) : t, o = e.length - 1, r; o >= 0; o--)
     (r = e[o]) && (a = (s ? r(t, i, a) : r(a)) || a);
@@ -46424,7 +46496,7 @@ let ta = class extends V {
   }
 };
 Wt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], ta.prototype, "hass", 2);
 Wt([
   b()
@@ -46498,13 +46570,13 @@ hi.styles = W`
     }
   `;
 Wt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], hi.prototype, "hass", 2);
 Wt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], hi.prototype, "context", 2);
 Wt([
-  A({ attribute: !1 })
+  I({ attribute: !1 })
 ], hi.prototype, "stateObj", 2);
 Wt([
   b()
@@ -46513,16 +46585,16 @@ hi = Wt([
   Z("m3e-timeline-feature")
 ], hi);
 td();
-function Ae(e) {
+function Ie(e) {
   return e.split(".")[0] ?? "";
 }
 function jo(e, t) {
-  if (Ae(t) !== "light") return !1;
+  if (Ie(t) !== "light") return !1;
   const i = e?.states?.[t]?.attributes?.entity_id;
   return Array.isArray(i) && i.length > 0;
 }
 function Wo(e, t) {
-  if (Ae(t) !== "sensor") return !1;
+  if (Ie(t) !== "sensor") return !1;
   const i = e?.states?.[t];
   if (!i) return !1;
   if (typeof i.attributes?.unit_of_measurement == "string" && i.attributes.unit_of_measurement)
@@ -46591,46 +46663,46 @@ const yp = /* @__PURE__ */ new Set([
   "media_player",
   "vacuum"
 ]);
-function se(e) {
+function ae(e) {
   window.customCards = window.customCards || [], window.customCards.some((t) => t.type === e.type) || window.customCards.push(e);
 }
 function Zo(e) {
   window.customBadges = window.customBadges || [], window.customBadges.some((t) => t.type === e.type) || window.customBadges.push(e);
 }
-se({
+ae({
   type: "m3e-light-card",
   name: "Light Card",
   description: "Google Home–style horizontal light slider tile with vertical capsule popup, shape morphing, and Material You integration.",
   preview: !0,
-  getEntitySuggestion: (e, t) => Ae(t) !== "light" ? null : { config: { type: "custom:m3e-light-card", entity: t } }
+  getEntitySuggestion: (e, t) => Ie(t) !== "light" ? null : { config: { type: "custom:m3e-light-card", entity: t } }
 });
-se({
+ae({
   type: "m3e-status-card",
   name: "Status Card",
   description: "Google Home–style status tile with dual state icons, device sibling auto-discovery, and modular popups (Sensor, Selector, Climate, Remote, Media).",
   preview: !0,
   getEntitySuggestion: (e, t) => {
-    const i = Ae(t);
+    const i = Ie(t);
     return wp.has(i) ? {
       config: { type: "custom:m3e-status-card", entity: t, popup_type: i === "sensor" || i === "binary_sensor" ? "sensor" : i === "counter" ? "counter" : i === "input_number" || i === "number" ? "input_number" : i === "climate" ? "climate" : i === "media_player" ? "media" : i === "remote" ? "remote" : i === "select" || i === "input_select" ? "selector" : "custom" }
     } : null;
   }
 });
-se({
+ae({
   type: "m3e-toggle-card",
   name: "Toggle Card",
   description: "Google Home–style switch/outlet toggle tile with morphing vertical switch popup.",
   preview: !0,
-  getEntitySuggestion: (e, t) => yp.has(Ae(t)) ? { config: { type: "custom:m3e-toggle-card", entity: t } } : null
+  getEntitySuggestion: (e, t) => yp.has(Ie(t)) ? { config: { type: "custom:m3e-toggle-card", entity: t } } : null
 });
-se({
+ae({
   type: "m3e-scene-card",
   name: "Scene / Button Card",
   description: "Google Home–style one-tap scene, script, or button tile with animated activation feedback.",
   preview: !0,
-  getEntitySuggestion: (e, t) => xp.has(Ae(t)) ? { config: { type: "custom:m3e-scene-card", entity: t } } : null
+  getEntitySuggestion: (e, t) => xp.has(Ie(t)) ? { config: { type: "custom:m3e-scene-card", entity: t } } : null
 });
-se({
+ae({
   type: "m3e-light-control-card",
   name: "Light Control (All on / All off)",
   description: "Google Home–style dual-choice pill switch with sliding indicator to turn on/off lights or all home lights.",
@@ -46639,7 +46711,7 @@ se({
     config: { type: "custom:m3e-light-control-card", entities: [t] }
   } : null
 });
-se({
+ae({
   type: "m3e-light-group-card",
   name: "Light Group Card",
   description: "Google Home–style expandable light group bar with aggregate brightness slider and 2-column child light grid.",
@@ -46652,54 +46724,54 @@ const Ko = {
   description: 'Google Home–style "Ask Home" Assist bar with a left Home/Away input_select mode selector.',
   preview: !0,
   getEntitySuggestion: (e, t) => {
-    const i = Ae(t);
+    const i = Ie(t);
     return i !== "input_select" && i !== "select" ? null : { config: { type: "custom:m3e-assist-card", entity: t } };
   }
 };
-se(Ko);
+ae(Ko);
 Zo(Ko);
-se({
+ae({
   type: "m3e-glance-card",
   name: "At a Glance Strip",
   description: "Google Home–style horizontally scrollable At a Glance bar with circular tonal icon badges and per-entity state/attribute customization.",
   preview: !0,
-  getEntitySuggestion: (e, t) => $p.has(Ae(t)) ? {
+  getEntitySuggestion: (e, t) => $p.has(Ie(t)) ? {
     config: { type: "custom:m3e-glance-card", items: [{ entity: t }] }
   } : null
 });
-se({
+ae({
   type: "m3e-people-card",
   name: "People Glance",
   description: "At a Glance card dedicated to people (avatar, name, location) with scrollable, full-row, vertical list, and compact layout modes.",
   preview: !0,
   getEntitySuggestion: (e, t) => {
-    const i = Ae(t);
+    const i = Ie(t);
     return i !== "person" && i !== "device_tracker" ? null : {
       config: { type: "custom:m3e-people-card", items: [{ entity: t }] }
     };
   }
 });
-se({
+ae({
   type: "m3e-distribution-card",
   name: "Distribution Card",
   description: "Material 3 Expressive segmented distribution & capacity card with grouped segments, warning threshold, and interactive breakdown popup.",
   preview: !0
 });
-se({
+ae({
   type: "m3e-plant-card",
   name: "Plant Card",
   description: "Coplanar Material 3 Expressive plant monitor card supporting Olen/homeassistant-plant (optimal ranges & thresholds) and standalone individual sensors.",
   preview: !0,
   getEntitySuggestion: bt.getEntitySuggestion
 });
-se({
+ae({
   type: "m3e-thermostat-card",
   name: "Thermostat Card",
   description: "Full-width Google Home–style thermostat card with +/- pill steppers, heat/cool semantic colors, offline state, and full climate dial popup.",
   preview: !0,
-  getEntitySuggestion: (e, t) => Ae(t) !== "climate" ? null : { config: { type: "custom:m3e-thermostat-card", entity: t } }
+  getEntitySuggestion: (e, t) => Ie(t) !== "climate" ? null : { config: { type: "custom:m3e-thermostat-card", entity: t } }
 });
-se({
+ae({
   type: "m3e-stack-card",
   name: "Stack",
   description: "Google Home–style comparison card to list and compare multiple sensors side-by-side with customizable header icon and title.",
@@ -46716,48 +46788,48 @@ se({
     };
   }
 });
-se({
+ae({
   type: "m3e-media-bar-card",
   name: "Media Bar",
   description: "Footer-ready Google Home–style media player bar with squircle artwork, auto-scrolling marquee metadata, Cast/Source selector, and Play/Pause button.",
   preview: !0,
-  getEntitySuggestion: (e, t) => Ae(t) !== "media_player" ? null : { config: { type: "custom:m3e-media-bar-card", entity: t } }
+  getEntitySuggestion: (e, t) => Ie(t) !== "media_player" ? null : { config: { type: "custom:m3e-media-bar-card", entity: t } }
 });
-se({
+ae({
   type: "m3e-media-player-card",
   name: "Media Player",
   description: "Full-bleed Material 3 Expressive media player card with dynamic artwork color extraction, shape-morphing Play/Pause, and animated wavy progress slider.",
   preview: !0,
-  getEntitySuggestion: (e, t) => Ae(t) !== "media_player" ? null : { config: { type: "custom:m3e-media-player-card", entity: t } }
+  getEntitySuggestion: (e, t) => Ie(t) !== "media_player" ? null : { config: { type: "custom:m3e-media-player-card", entity: t } }
 });
-se({
+ae({
   type: "m3e-popup-card",
   name: "Pop-up Card",
   description: "Customizable Material 3 Expressive pop-up container with entity header button, native HA Add card picker / vertical-stack support, and hash/path navigation trigger.",
   preview: !0
 });
-se({
+ae({
   type: "m3e-tabs-card",
   name: "Tabs Card",
   description: "Flat Material 3 Expressive animated tab pills (up to 4 tabs) with morphing active indicator, 12-column card grid per tab, and native HA drag-and-drop / Add card editor.",
   preview: !0
 });
-se({
+ae({
   type: "m3e-remote-card",
   name: "Remote Card",
   description: "Google Home–style Material 3 Expressive TV & Media remote card with gesture touchpad / D-Pad, volume rocker, out-of-the-box multi-platform commands, and custom native buttons & segmented pills.",
   preview: !0,
   getEntitySuggestion: (e, t) => {
-    const i = Ae(t);
+    const i = Ie(t);
     return i !== "remote" && i !== "media_player" ? null : { config: { type: "custom:m3e-remote-card", entity: t } };
   }
 });
-se({
+ae({
   type: "m3e-history-card",
   name: "History Card",
   description: "Fitbit–style Material 3 Expressive history card with Week/Month capsule bar carousel, cumulative stats, touch swipe, and multi-sensor line/dot analytics.",
   preview: !0,
-  getEntitySuggestion: (e, t) => !Wo(e, t) && Ae(t) !== "counter" ? null : {
+  getEntitySuggestion: (e, t) => !Wo(e, t) && Ie(t) !== "counter" ? null : {
     config: {
       type: "custom:m3e-history-card",
       entity: t,
@@ -46766,13 +46838,13 @@ se({
     }
   }
 });
-se({
+ae({
   type: "m3e-gallery-card",
   name: "Photo Gallery Carousel",
   description: "Material 3 Carousel photo & art gallery with dynamic focal masking, folder sensors, fullscreen M3 preview popup, Chromecast casting, and Samsung Frame Art support.",
   preview: !0,
   getEntitySuggestion: (e, t) => {
-    if (Ae(t) !== "sensor") return null;
+    if (Ie(t) !== "sensor") return null;
     const i = e?.states?.[t]?.attributes;
     return !i || i.file_list === void 0 && i.images === void 0 ? null : {
       config: {
@@ -46784,7 +46856,7 @@ se({
     };
   }
 });
-se({
+ae({
   type: "m3e-transit-card",
   name: "Transit Departures (GTFS)",
   description: "Material 3 Expressive public transit departures board supporting both GTFS Realtime (bcpearce) and GTFS2 (vingerha), with auto stop grouping, line filters, live status, and vehicle map popup.",
@@ -46805,7 +46877,7 @@ se({
     } : null;
   }
 });
-se({
+ae({
   type: "m3e-train-card",
   name: "Train Station Board (MyTreno / ViaggiaTreno)",
   description: "Material 3 Expressive railway station departures & arrivals board for MyTreno / ViaggiaTreno sensors, with sliding direction toggle, destination filter chips, live platform & delay pills, and vertical route stops sheet.",
@@ -46825,7 +46897,7 @@ se({
     } : null;
   }
 });
-se({
+ae({
   type: "m3e-alarm-card",
   name: "Alarm Card (Alexa)",
   description: "Material 3 Expressive alarm carousel mirroring Timer Card, auto-detecting active and disabled Alexa Media Player alarms with native enable/disable, skip next, delete, and create actions.",
@@ -46839,7 +46911,7 @@ se({
     }
   } : null
 });
-se({
+ae({
   type: "m3e-timer-card",
   name: "Timer Card",
   description: "Google Clock–inspired Material 3 Expressive timer card with circular ring countdown, auto-detect for HA timers, Voice Assistant, Alexa Media Player, and Google Home timers, assigned timer labels, and custom stop actions.",
@@ -46855,13 +46927,13 @@ se({
     };
   }
 });
-se({
+ae({
   type: "m3e-timeline-card",
   name: "Timeline Track",
   description: "Material 3 Expressive horizontal segmented timeline track with separated capsule pills, guaranteed micro-pulse dots, compact mode, and interactive scrubber tooltip.",
   preview: !0,
   getEntitySuggestion: (e, t) => {
-    const i = Ae(t);
+    const i = Ie(t);
     return ["binary_sensor", "person", "device_tracker", "switch", "light", "climate", "lock", "cover"].includes(i) ? {
       config: {
         type: "custom:m3e-timeline-card",
@@ -46885,20 +46957,20 @@ const Go = {
   name: "Status Badge",
   description: "Compact Material 3 Expressive status badge (Glance Mini, Split Tonal Pill, Minimal Dot, Squircle Alert) for dashboard headers or compact grids.",
   preview: !0,
-  getEntitySuggestion: (e, t) => Sp.has(Ae(t)) ? { config: { type: "custom:m3e-status-badge", entity: t } } : null
+  getEntitySuggestion: (e, t) => Sp.has(Ie(t)) ? { config: { type: "custom:m3e-status-badge", entity: t } } : null
 };
 Zo(Go);
-se(Go);
+ae(Go);
 export {
-  ae as M3EAlarmCard,
+  re as M3EAlarmCard,
   Ct as M3EAssistCard,
   et as M3EDistributionCard,
-  Se as M3EGalleryCard,
-  Ht as M3EGlanceCard,
-  Pe as M3EHistoryCard,
-  $e as M3ELightCard,
+  ke as M3EGalleryCard,
+  Ft as M3EGlanceCard,
+  Ae as M3EHistoryCard,
+  Se as M3ELightCard,
   Ai as M3ELightControlCard,
-  Ne as M3ELightGroupCard,
+  Re as M3ELightGroupCard,
   Ke as M3EMediaBarCard,
   Be as M3EMediaPlayerCard,
   Ue as M3EPeopleCard,
@@ -46915,6 +46987,6 @@ export {
   hi as M3ETimelineFeature,
   dt as M3EToggleCard,
   de as M3eTimerCard,
-  Oe as M3eTrainCard,
-  re as M3eTransitCard
+  De as M3eTrainCard,
+  se as M3eTransitCard
 };

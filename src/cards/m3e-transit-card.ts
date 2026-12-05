@@ -349,6 +349,7 @@ export class M3eTransitCard extends LitElement {
   @state() private _liveVehicles: GtfsParsedVehicle[] = [];
   @state() private _routeMap: Map<string, GtfsParsedRoute> = new Map();
   @state() private _legMap: Map<string, GtfsParsedLeg> = new Map();
+  @state() private _creepTick = 0;
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
@@ -359,8 +360,13 @@ export class M3eTransitCard extends LitElement {
   >();
   private _clockTimer?: number;
   private _geoTimer?: number;
+  private _creepTimer?: number;
   private _refreshResetTimer?: number;
   private _haMapZoomTimer?: number;
+  private _gpsAnchorMap = new Map<
+    string,
+    { lat: number; lon: number; atMs: number; pos: number }
+  >();
   private _lastGeoSig = '';
   private _lastRouteFetchAt = 0;
   private _scrolledDepKey: string | null = null;
@@ -488,6 +494,7 @@ export class M3eTransitCard extends LitElement {
       window.clearTimeout(this._refreshResetTimer);
       this._refreshResetTimer = undefined;
     }
+    this._stopCreepTimer();
     this._clearHaMapState();
     forceCloseDialog(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = false;
@@ -567,7 +574,8 @@ export class M3eTransitCard extends LitElement {
       changedProps.has('_mapSelection') ||
       changedProps.has('_liveVehicles') ||
       changedProps.has('_routeMap') ||
-      changedProps.has('_legMap')
+      changedProps.has('_legMap') ||
+      changedProps.has('_creepTick')
     ) {
       return true;
     }
@@ -2110,6 +2118,7 @@ export class M3eTransitCard extends LitElement {
       void this._fetchGeoJsonFeeds(true);
     } else if (mode === 'departure') {
       void this._fetchGeoJsonFeeds(false);
+      this._startCreepTimer();
     }
     this._popupOpen = true;
     this._isClosing = false;
@@ -2121,6 +2130,7 @@ export class M3eTransitCard extends LitElement {
       openModalDialog(this._dialogEl, this._surfaceEl, {
         onRequestClose: () => this._closeSheet(),
         onForceReset: () => {
+          this._stopCreepTimer();
           this._clearHaMapState();
           this._popupOpen = false;
           this._isClosing = false;
@@ -2133,9 +2143,26 @@ export class M3eTransitCard extends LitElement {
     }
   }
 
+  private _startCreepTimer(): void {
+    this._stopCreepTimer();
+    this._creepTimer = window.setInterval(() => {
+      if (this._popupOpen && this._sheetMode === 'departure') {
+        this._creepTick += 1;
+      }
+    }, 2000);
+  }
+
+  private _stopCreepTimer(): void {
+    if (this._creepTimer !== undefined) {
+      window.clearInterval(this._creepTimer);
+      this._creepTimer = undefined;
+    }
+  }
+
   private _closeSheet(): void {
     if (!this._dialogEl || !this._surfaceEl || this._isClosing) return;
     this._isClosing = true;
+    this._stopCreepTimer();
     this._clearHaMapState();
     closeModalDialog(this._dialogEl, this._surfaceEl, () => {
       this._popupOpen = false;
@@ -2236,7 +2263,18 @@ export class M3eTransitCard extends LitElement {
           const segBearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
           const angDiff = Math.abs(((veh.bearing - segBearing + 540) % 360) - 180);
           if (angDiff > 105) {
-            penalty = 1500;
+            penalty += 1500;
+          }
+        }
+
+        // Schedule-time consistency penalty: segments far off in schedule (>5 min) are penalized
+        const tA = sA.time ? parseTimestampMs(sA.time, this._nowMs) : null;
+        const tB = sB.time ? parseTimestampMs(sB.time, this._nowMs) : null;
+        if (tA !== null && tB !== null) {
+          const segMidMs = tA + t * (tB - tA);
+          const timeDiffMin = Math.abs(Date.now() - segMidMs) / 60000;
+          if (timeDiffMin > 5) {
+            penalty += (timeDiffMin - 5) * 140;
           }
         }
 
@@ -2250,10 +2288,47 @@ export class M3eTransitCard extends LitElement {
       }
 
       if (bestSeg >= 0 && bestRawDist <= 2500) {
-        if (bestT > 0.92 && bestSeg < lastIdx) {
-          return { stopIdx: bestSeg + 1, frac: 0, isLiveGps: true };
+        const key = dep.tripId || dep.vehicleLabel || dep.id;
+        const rawPos = Math.max(minSeg, Math.min(maxSeg + 1, bestSeg + bestT));
+        const now = Date.now();
+        const prev = this._gpsAnchorMap.get(key);
+        const sameGps =
+          prev &&
+          Math.abs(prev.lat - veh.lat) < 1e-6 &&
+          Math.abs(prev.lon - veh.lon) < 1e-6;
+
+        let pos = rawPos;
+        if (sameGps && prev) {
+          const sA = dep.stops[Math.floor(prev.pos)];
+          const sB = dep.stops[Math.min(lastIdx, Math.floor(prev.pos) + 1)];
+          const tA = sA?.time ? parseTimestampMs(sA.time, this._nowMs) : null;
+          const tB = sB?.time ? parseTimestampMs(sB.time, this._nowMs) : null;
+          const segDurMs =
+            tA !== null && tB !== null && tB > tA
+              ? Math.max(35000, Math.min(180000, tB - tA))
+              : 75000;
+          const elapsedMs = Math.max(0, now - prev.atMs);
+          const creep = Math.min(0.85, (elapsedMs / segDurMs) * 0.82);
+          pos = Math.min(maxSeg + 1, prev.pos + creep);
+        } else {
+          // Guard against minor backward GPS jitter on opposite lanes
+          if (prev && rawPos < prev.pos && prev.pos - rawPos < 2.5) {
+            pos = prev.pos;
+          }
+          this._gpsAnchorMap.set(key, {
+            lat: veh.lat,
+            lon: veh.lon,
+            atMs: now,
+            pos,
+          });
         }
-        return { stopIdx: bestSeg, frac: bestT, isLiveGps: true };
+
+        const stopIdx = Math.min(lastIdx, Math.floor(pos));
+        const frac = stopIdx < lastIdx ? pos - stopIdx : 0;
+        if (frac > 0.92 && stopIdx < lastIdx) {
+          return { stopIdx: stopIdx + 1, frac: 0, isLiveGps: true };
+        }
+        return { stopIdx, frac, isLiveGps: true };
       }
     }
 
@@ -2427,6 +2502,17 @@ export class M3eTransitCard extends LitElement {
               <ha-icon icon="mdi:close"></ha-icon>
             </button>
 
+            ${this._sheetMode === 'departure' && dep
+              ? html`
+                  <span
+                    class="line-monogram header-badge"
+                    style=${styleMap({ backgroundColor: dep.lineBg, color: dep.lineFg })}
+                  >
+                    ${dep.line}
+                  </span>
+                `
+              : nothing}
+
             <div class="sheet-title-col">
               <span class="sheet-title">${headerTitle}</span>
               ${headerSub ? html`<span class="sheet-subtitle">${headerSub}</span>` : nothing}
@@ -2434,6 +2520,45 @@ export class M3eTransitCard extends LitElement {
 
             ${this._sheetMode === 'departure' && dep
               ? html`
+                  <div class="header-eta">
+                    <span
+                      class=${classMap({
+                        'header-eta-val': true,
+                        [dep.statusKind]: true,
+                      })}
+                    >
+                      ${dep.statusKind === 'cancelled'
+                        ? it
+                          ? 'Soppressa'
+                          : 'Cancelled'
+                        : dep.minutes <= 0
+                          ? it
+                            ? 'In arrivo'
+                            : 'Due'
+                          : `${dep.minutes} min`}
+                    </span>
+                    ${(() => {
+                      let statusLine = '';
+                      if (dep.statusKind === 'delayed' && dep.deltaMin > 0) {
+                        statusLine = it
+                          ? `Ritardo ${dep.deltaMin} min`
+                          : `Delayed ${dep.deltaMin} min`;
+                      } else if (dep.statusKind === 'early' && dep.deltaMin > 0) {
+                        statusLine = it
+                          ? `Anticipo ${dep.deltaMin} min`
+                          : `Early by ${dep.deltaMin} min`;
+                      } else if (dep.statusKind === 'on_time') {
+                        statusLine = it ? 'In orario' : 'On time';
+                      } else if (dep.statusKind === 'scheduled') {
+                        statusLine = it ? 'Programmato' : 'Scheduled';
+                      }
+                      return statusLine
+                        ? html`<span class=${classMap({ 'header-eta-status': true, [dep.statusKind]: true })}>
+                            ${statusLine}
+                          </span>`
+                        : nothing;
+                    })()}
+                  </div>
                   <button
                     type="button"
                     class=${classMap({
@@ -2648,54 +2773,6 @@ export class M3eTransitCard extends LitElement {
           ${this._sheetMode === 'departure' && dep
             ? html`
                 <div class="dep-detail-card">
-                  <div class="detail-top">
-                    <span
-                      class="line-monogram large"
-                      style=${styleMap({ backgroundColor: dep.lineBg, color: dep.lineFg })}
-                    >
-                      ${dep.line}
-                    </span>
-                    <div class="detail-eta">
-                      <span
-                        class=${classMap({
-                          'detail-eta-val': true,
-                          [dep.statusKind]: true,
-                        })}
-                      >
-                        ${dep.statusKind === 'cancelled'
-                          ? it
-                            ? 'Soppressa'
-                            : 'Cancelled'
-                          : dep.minutes <= 0
-                            ? it
-                              ? 'In arrivo'
-                              : 'Due'
-                            : `${dep.minutes} min`}
-                      </span>
-                      ${(() => {
-                        let statusLine = '';
-                        if (dep.statusKind === 'delayed' && dep.deltaMin > 0) {
-                          statusLine = it
-                            ? `In ritardo di ${dep.deltaMin} min`
-                            : `Delayed by ${dep.deltaMin} min`;
-                        } else if (dep.statusKind === 'early' && dep.deltaMin > 0) {
-                          statusLine = it
-                            ? `In anticipo di ${dep.deltaMin} min`
-                            : `Early by ${dep.deltaMin} min`;
-                        } else if (dep.statusKind === 'on_time') {
-                          statusLine = it ? 'In orario' : 'On time';
-                        } else if (dep.statusKind === 'scheduled') {
-                          statusLine = it ? 'Orario programmato' : 'Scheduled';
-                        }
-                        return statusLine
-                          ? html`<span class=${classMap({ 'detail-status-line': true, [dep.statusKind]: true })}>
-                              ${statusLine}
-                            </span>`
-                          : nothing;
-                      })()}
-                    </div>
-                  </div>
-
                   <!-- Vertical Stops Timeline (only when real-time GPS position is available) -->
                   ${!busPos?.isLiveGps
                     ? html`
@@ -3043,13 +3120,9 @@ export class M3eTransitCard extends LitElement {
                         <span>${it ? 'Nessuna partenza prevista' : 'No upcoming departures'}</span>
                       </div>
                     `
-                  : visibleDeps.map((dep, idx) => {
+                  : visibleDeps.map((dep) => {
                       const isStruck =
                         dep.statusKind === 'cancelled' || dep.statusKind === 'not_stopping';
-                      const isFirstUpcoming =
-                        !isStruck &&
-                        dep.minutes >= 0 &&
-                        idx === (this._showPrevious ? previousDeps.slice(-2).length : 0);
 
                       const struckLabel =
                         dep.statusKind === 'cancelled'
@@ -3069,7 +3142,6 @@ export class M3eTransitCard extends LitElement {
                           type="button"
                           class=${classMap({
                             'seg-item': true,
-                            highlighted: isFirstUpcoming,
                             struck: isStruck,
                             past: dep.minutes < 0 && !isStruck,
                           })}
@@ -3155,10 +3227,10 @@ export class M3eTransitCard extends LitElement {
                       </div>
                     `
                   : visibleJourneys.map(
-                      (j, idx) => html`
+                      (j) => html`
                         <button
                           type="button"
-                          class=${classMap({ 'seg-item': true, highlighted: idx === 0 })}
+                          class="seg-item"
                           @click=${() => this._openSheet('journey', undefined, j)}
                         >
                           <span
@@ -3722,7 +3794,50 @@ export class M3eTransitCard extends LitElement {
       .sheet-header {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
+      }
+
+      .line-monogram.header-badge {
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        font-size: 12px;
+      }
+
+      .header-eta {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .header-eta-val {
+        font-size: 16px;
+        font-weight: 700;
+        line-height: 1.15;
+      }
+
+      .header-eta-val.on_time,
+      .header-eta-val.early,
+      .header-eta-status.on_time,
+      .header-eta-status.early {
+        color: var(--success-color, #4caf50);
+      }
+
+      .header-eta-val.delayed,
+      .header-eta-val.cancelled,
+      .header-eta-status.delayed,
+      .header-eta-status.cancelled {
+        color: var(--md-sys-color-error);
+      }
+
+      .header-eta-status {
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.15;
+        white-space: nowrap;
+        color: var(--md-sys-color-on-surface-variant);
       }
 
       .sheet-title-col {
@@ -4182,7 +4297,7 @@ export class M3eTransitCard extends LitElement {
         display: flex;
         flex-direction: column;
         padding-top: 4px;
-        max-height: 280px;
+        max-height: min(420px, 56dvh);
         overflow-y: auto;
         scroll-behavior: smooth;
       }
