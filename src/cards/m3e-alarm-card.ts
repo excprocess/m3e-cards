@@ -882,11 +882,14 @@ export class M3EAlarmCard extends LitElement {
                     : 'New alarm'
                   : alarm?.label || alarm?.deviceName || (it ? 'Sveglia' : 'Alarm')}
               </span>
-              <span class="sheet-subtitle">
-                ${isCreate
+              ${(() => {
+                const sub = isCreate
                   ? 'Alexa Media Player'
-                  : `${alarm?.deviceName ?? ''} · ${alarm?.recurrenceText ?? ''}`}
-              </span>
+                  : alarm?.label && alarm?.deviceName && alarm.label !== alarm.deviceName
+                    ? alarm.deviceName
+                    : '';
+                return sub ? html`<span class="sheet-subtitle">${sub}</span>` : nothing;
+              })()}
             </div>
           </header>
 

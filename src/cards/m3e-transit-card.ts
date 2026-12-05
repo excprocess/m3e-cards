@@ -1532,7 +1532,15 @@ export class M3eTransitCard extends LitElement {
                 vehicleLabel: d.vehicleLabel,
                 notStopping: d.statusKind === 'not_stopping',
                 stopsCount: d.stopsCount,
-                stops: d.stops,
+                stops: (() => {
+                  const startIdx =
+                    d.userOriginIdx !== undefined && d.userOriginIdx >= 0 ? d.userOriginIdx : 0;
+                  const endIdx =
+                    d.userDestIdx !== undefined && d.userDestIdx > startIdx
+                      ? d.userDestIdx
+                      : d.stops.length - 1;
+                  return d.stops.slice(startIdx, endIdx + 1);
+                })(),
               },
             ],
             minutesUntilDepart: d.minutes,
@@ -1593,12 +1601,23 @@ export class M3eTransitCard extends LitElement {
       stops: GtfsStopPoint[],
       fromName: string,
       toName: string,
+      preferredOriginIdx?: number,
     ): GtfsStopPoint[] => {
       if (stops.length < 2) return stops;
       const fk = placeKey(fromName);
       const tk = placeKey(toName);
-      const fi = stops.findIndex((s) => placeKey(s.name) === fk);
-      const start = fi >= 0 ? fi : 0;
+      let start = 0;
+      if (
+        preferredOriginIdx !== undefined &&
+        preferredOriginIdx >= 0 &&
+        preferredOriginIdx < stops.length &&
+        placeKey(stops[preferredOriginIdx].name) === fk
+      ) {
+        start = preferredOriginIdx;
+      } else {
+        const fi = stops.findIndex((s) => placeKey(s.name) === fk);
+        start = fi >= 0 ? fi : 0;
+      }
       const ti = stops.findIndex((s, i) => i > start && placeKey(s.name) === tk);
       const end = ti > start ? ti : stops.length - 1;
       return stops.slice(start, end + 1);
@@ -1616,6 +1635,7 @@ export class M3eTransitCard extends LitElement {
           d0.stops,
           leg0.getOn || d0.origin,
           leg0.getOff || d0.headsign,
+          d0.userOriginIdx,
         );
         const leg0BoardClock = leg0Stops[0]?.time || d0.departureClock;
         const leg0ArriveClock = leg0Stops[leg0Stops.length - 1]?.time || d0.arrivalClock || '';
@@ -2651,12 +2671,6 @@ export class M3eTransitCard extends LitElement {
                               ? 'In arrivo'
                               : 'Due'
                             : `${dep.minutes} min`}
-                      </span>
-                      <span class="detail-eta-sub">
-                        ${dep.departureClock}${dep.arrivalClock ? ` → ${dep.arrivalClock}` : ''}
-                        ${dep.signedDeltaMin !== 0 && dep.scheduledClock && dep.scheduledClock !== dep.departureClock
-                          ? html` · <span class="clock-val struck">${dep.scheduledClock}</span>`
-                          : nothing}
                       </span>
                       ${(() => {
                         let statusLine = '';

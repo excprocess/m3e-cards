@@ -1,5 +1,6 @@
 import './cards/m3e-alarm-card';
 import './cards/m3e-assist-card';
+import './cards/m3e-distribution-card';
 import './cards/m3e-glance-card';
 import './cards/m3e-history-card';
 import './cards/m3e-light-card';
@@ -30,6 +31,11 @@ initM3ENavigationPickerBridge();
 
 export { M3EAlarmCard } from './cards/m3e-alarm-card';
 export { M3EAssistCard } from './cards/m3e-assist-card';
+export { M3EDistributionCard } from './cards/m3e-distribution-card';
+export type {
+  M3EDistributionCardConfig,
+  M3EDistributionEntityConfig,
+} from './cards/m3e-distribution-card';
 export { M3EGalleryCard } from './cards/m3e-gallery-card';
 export { M3EGlanceCard } from './cards/m3e-glance-card';
 export { M3EHistoryCard } from './cards/m3e-history-card';
@@ -364,6 +370,14 @@ registerCard({
       config: { type: 'custom:m3e-people-card', items: [{ entity: entityId }] },
     };
   },
+});
+
+registerCard({
+  type: 'm3e-distribution-card',
+  name: 'Distribution Card',
+  description:
+    'Material 3 Expressive segmented distribution & capacity card with grouped segments, warning threshold, and interactive breakdown popup.',
+  preview: true,
 });
 
 registerCard({
