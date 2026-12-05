@@ -38,6 +38,72 @@ const TIMER_ICONS = [
   'mdi:sprout-outline',
 ];
 
+function buildFlatArcPath(
+  cx: number,
+  cy: number,
+  r: number,
+  startDeg: number,
+  endDeg: number,
+): string {
+  const sweep = endDeg - startDeg;
+  if (sweep <= 0.1) return '';
+  if (sweep >= 359.5) {
+    const rad0 = (startDeg * Math.PI) / 180;
+    const radMid = ((startDeg + 180) * Math.PI) / 180;
+    const x0 = cx + r * Math.cos(rad0);
+    const y0 = cy + r * Math.sin(rad0);
+    const xm = cx + r * Math.cos(radMid);
+    const ym = cy + r * Math.sin(radMid);
+    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 1 1 ${xm.toFixed(2)} ${ym.toFixed(2)} A ${r} ${r} 0 1 1 ${x0.toFixed(2)} ${y0.toFixed(2)}`;
+  }
+  const startRad = (startDeg * Math.PI) / 180;
+  const endRad = (endDeg * Math.PI) / 180;
+  const x1 = cx + r * Math.cos(startRad);
+  const y1 = cy + r * Math.sin(startRad);
+  const x2 = cx + r * Math.cos(endRad);
+  const y2 = cy + r * Math.sin(endRad);
+  const largeArc = sweep > 180 ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+function buildWavyArcPath(
+  cx: number,
+  cy: number,
+  r: number,
+  startDeg: number,
+  endDeg: number,
+  amplitude: number,
+  waves: number,
+  phaseRad: number,
+): string {
+  const sweep = endDeg - startDeg;
+  if (sweep <= 0.5) return '';
+  if (amplitude <= 0.05) return buildFlatArcPath(cx, cy, r, startDeg, endDeg);
+
+  const steps = Math.max(12, Math.round(sweep / 2.5));
+  const parts: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const deg = startDeg + t * sweep;
+    const theta = (deg * Math.PI) / 180;
+    const rad = r + amplitude * Math.sin(waves * theta + phaseRad);
+    const x = cx + rad * Math.cos(theta);
+    const y = cy + rad * Math.sin(theta);
+    parts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  return parts.join(' ');
+}
+
+function formatTimerDisplay(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hrs > 0) return `${hrs}:${pad(mins)}:${pad(secs)}`;
+  return `${mins}:${pad(secs)}`;
+}
+
 function parseHmsToSeconds(val?: unknown): number {
   if (typeof val === 'number' && Number.isFinite(val)) {
     return val > 100_000 ? Math.round(val / 1000) : Math.max(0, val);
@@ -186,6 +252,9 @@ export class M3eTimerCard extends LitElement {
   private _dragMoved = false;
   private _dragStartX = 0;
   private _dragScrollLeft = 0;
+  private _waveRafId?: number;
+  private _wavePhase = 0;
+  private _waveLastTs = 0;
 
   public setConfig(config: M3ETimerCardConfig): void {
     if (!config) {
@@ -201,6 +270,8 @@ export class M3eTimerCard extends LitElement {
       include_voice_assist: config.include_voice_assist !== false,
       include_alexa: config.include_alexa !== false,
       include_google_home: config.include_google_home !== false,
+      progress_style: config.progress_style ?? 'wavy',
+      size: config.size ?? 'medium',
       ...config,
     };
   }
@@ -242,11 +313,13 @@ export class M3eTimerCard extends LitElement {
   public connectedCallback(): void {
     super.connectedCallback();
     this._syncTicker();
+    this._syncWaveAnimation();
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._stopTicker();
+    this._stopWaveAnimation();
     if (this._ringCleanTimer) {
       window.clearTimeout(this._ringCleanTimer);
       this._ringCleanTimer = undefined;
@@ -342,6 +415,67 @@ export class M3eTimerCard extends LitElement {
       }
       this._syncTicker();
     }
+    this._syncWaveAnimation();
+  }
+
+  private _stopWaveAnimation(): void {
+    if (this._waveRafId !== undefined) {
+      window.cancelAnimationFrame(this._waveRafId);
+      this._waveRafId = undefined;
+    }
+    this._waveLastTs = 0;
+  }
+
+  private _syncWaveAnimation(): void {
+    if (
+      !this.isConnected ||
+      (this._config?.progress_style ?? 'wavy') !== 'wavy' ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    ) {
+      this._stopWaveAnimation();
+      return;
+    }
+
+    const activePaths = this.renderRoot.querySelectorAll<SVGPathElement>(
+      'path.ring-progress-wavy[data-active="1"]',
+    );
+    if (activePaths.length === 0) {
+      this._stopWaveAnimation();
+      return;
+    }
+
+    if (this._waveRafId !== undefined) return;
+    const step = (ts: number) => {
+      if (!this.isConnected) {
+        this._stopWaveAnimation();
+        return;
+      }
+      if (this._waveLastTs > 0) {
+        const dt = Math.min(0.1, (ts - this._waveLastTs) / 1000);
+        this._wavePhase = (this._wavePhase + dt * 2.2) % (Math.PI * 2);
+      }
+      this._waveLastTs = ts;
+
+      const paths = this.renderRoot.querySelectorAll<SVGPathElement>(
+        'path.ring-progress-wavy[data-active="1"]',
+      );
+      if (paths.length === 0) {
+        this._stopWaveAnimation();
+        return;
+      }
+      paths.forEach((p) => {
+        const sweep = Number(p.dataset.sweep ?? '0');
+        if (sweep > 0.5) {
+          p.setAttribute(
+            'd',
+            buildWavyArcPath(50, 50, 40, -90, -90 + sweep, 2.8, 10, this._wavePhase),
+          );
+        }
+      });
+      this._waveRafId = window.requestAnimationFrame(step);
+    };
+    this._waveRafId = window.requestAnimationFrame(step);
   }
 
   private _isItalian(): boolean {
@@ -1176,6 +1310,47 @@ export class M3eTimerCard extends LitElement {
     return isActive ? 'mdi:timer-sand' : 'mdi:timer-outline';
   }
 
+  private _renderLeadingIcon(timer: ResolvedTimer, isSingleFull: boolean) {
+    if (isSingleFull && this._config?.icon) {
+      return html`<ha-icon class="leading-icon" .icon=${this._config.icon}></ha-icon>`;
+    }
+    const entObj = this.hass?.states[timer.entityId];
+    const entAttrIcon = String(entObj?.attributes.icon ?? '').trim();
+    if (entAttrIcon) {
+      return html`<ha-icon class="leading-icon" .icon=${entAttrIcon}></ha-icon>`;
+    }
+
+    const deviceId = this.hass?.entities?.[timer.entityId]?.device_id;
+    if (deviceId && this.hass?.entities) {
+      for (const [eid, reg] of Object.entries(this.hass.entities)) {
+        if (
+          reg.device_id === deviceId &&
+          (eid.startsWith('media_player.') || eid.startsWith('assist_satellite.'))
+        ) {
+          const sibIcon = String(this.hass.states[eid]?.attributes.icon ?? '').trim();
+          if (sibIcon) {
+            return html`<ha-icon class="leading-icon" .icon=${sibIcon}></ha-icon>`;
+          }
+        }
+      }
+    }
+
+    if (entObj) {
+      return html`<ha-state-icon
+        class="leading-icon"
+        .hass=${this.hass}
+        .stateObj=${entObj}
+      ></ha-state-icon>`;
+    }
+
+    const isRinging = timer.state === 'ringing';
+    const isActive = timer.state === 'active';
+    return html`<ha-icon
+      class="leading-icon"
+      .icon=${this._sourceIcon(timer.source, isRinging, isActive)}
+    ></ha-icon>`;
+  }
+
   private _renderTimerTile(timer: ResolvedTimer, isSingleFull: boolean) {
     const it = this._isItalian();
     const isUnavailable = timer.state === 'unavailable';
@@ -1192,10 +1367,6 @@ export class M3eTimerCard extends LitElement {
         ? this._config.name
         : timer.deviceName;
 
-    const icon =
-      (isSingleFull && this._config?.icon) ||
-      this._sourceIcon(timer.source, isRinging, isActive);
-
     const progress =
       isUnavailable || isRinging
         ? 0
@@ -1203,15 +1374,40 @@ export class M3eTimerCard extends LitElement {
           ? 1
           : Math.min(1, Math.max(0, timer.remainingSec / Math.max(1, timer.durationSec)));
 
-    const radius = 47;
-    const circumference = 2 * Math.PI * radius;
-    const dashOffset = circumference * (1 - progress);
+    const progressStyle = this._config?.progress_style ?? 'wavy';
+    const cardSize = this._config?.size ?? 'medium';
+    const useWavy = progressStyle === 'wavy';
 
-    let statusLabel = it ? 'Pronto' : 'Ready';
-    if (isUnavailable) statusLabel = it ? 'Offline' : 'Offline';
-    else if (isRinging) statusLabel = it ? 'Scaduto' : 'Time’s up';
-    else if (isActive) statusLabel = it ? 'In corso' : 'Running';
-    else if (isPaused) statusLabel = it ? 'In pausa' : 'Paused';
+    const cx = 50;
+    const cy = 50;
+    const r = 40;
+    const sweepDeg = progress * 360;
+    const hasGap = progress > 0.01 && progress < 0.99;
+    const gapDeg = hasGap ? 20 : 0;
+
+    const activeStartDeg = -90;
+    const activeEndDeg = activeStartDeg + sweepDeg;
+    const activePath = useWavy
+      ? buildWavyArcPath(
+          cx,
+          cy,
+          r,
+          activeStartDeg,
+          activeEndDeg,
+          isActive ? 2.8 : 0,
+          10,
+          this._wavePhase,
+        )
+      : buildFlatArcPath(cx, cy, r, activeStartDeg, activeEndDeg);
+
+    const trackStartDeg = activeEndDeg + gapDeg;
+    const trackEndDeg = activeStartDeg + 360 - gapDeg;
+    const trackPath =
+      progress <= 0.01
+        ? buildFlatArcPath(cx, cy, r, -90, 270)
+        : trackEndDeg > trackStartDeg + 1
+          ? buildFlatArcPath(cx, cy, r, trackStartDeg, trackEndDeg)
+          : '';
 
     const sourceTag = timer.timerName && timer.deviceName ? `${timer.deviceName} · ` : '';
     let footerText = '';
@@ -1267,6 +1463,7 @@ export class M3eTimerCard extends LitElement {
 
     const cardClasses = {
       'timer-root': true,
+      [`size-${cardSize}`]: true,
       'is-active': isActive,
       'is-paused': isPaused,
       'is-ringing': isRinging,
@@ -1275,8 +1472,7 @@ export class M3eTimerCard extends LitElement {
       'is-wide-card': isSingleFull || Boolean(this._config?.wide),
     };
 
-    const entObj = this.hass?.states[timer.entityId];
-    const remainingText = isUnavailable ? '--:--' : formatSeconds(timer.remainingSec);
+    const remainingText = isUnavailable ? '--:--' : formatTimerDisplay(timer.remainingSec);
     const isLongTime = remainingText.length > 5;
 
     return html`
@@ -1300,77 +1496,76 @@ export class M3eTimerCard extends LitElement {
         >
           <div class="state-layer" aria-hidden="true"></div>
 
-          <div class="header">
-            <div class="title-wrap">
-              ${!isSingleFull && entObj
-                ? html`<ha-state-icon
-                    class="leading-icon"
-                    .hass=${this.hass}
-                    .stateObj=${entObj}
-                  ></ha-state-icon>`
-                : html`<ha-icon class="leading-icon" .icon=${icon}></ha-icon>`}
-              <span class="title">${title}</span>
-            </div>
-            <span class="status-chip">${statusLabel}</span>
-          </div>
-
-          <div class="body ${canAct ? '' : 'is-centered'}">
-            <div class="ring-container">
-              <svg class="ring-svg" viewBox="0 0 112 112" aria-hidden="true">
-                <circle class="ring-track" cx="56" cy="56" r=${radius}></circle>
-                <circle
-                  class="ring-progress"
-                  cx="56"
-                  cy="56"
-                  r=${radius}
-                  stroke-dasharray=${circumference.toFixed(2)}
-                  stroke-dashoffset=${dashOffset.toFixed(2)}
-                ></circle>
-              </svg>
-              <div class="readout">
-                <span class="time-value ${isLongTime ? 'is-long' : ''}">
-                  ${remainingText}
-                </span>
-                ${isActive || isPaused
-                  ? html`<span class="duration-sub">/ ${formatSeconds(timer.durationSec)}</span>`
-                  : nothing}
+          <div class="pasta-layout">
+            <div class="pasta-left">
+              <div class="title-wrap">
+                ${this._renderLeadingIcon(timer, isSingleFull)}
+                <span class="title">${title}</span>
               </div>
+              <div class="time-value ${isLongTime ? 'is-long' : ''}">
+                ${remainingText}
+              </div>
+              ${footerText ? html`<div class="footer">${footerText}</div>` : nothing}
             </div>
 
-            ${canAct
-              ? html`
-                  <div class="action-cluster">
+            <div class="pasta-right">
+              <div class="m3-progress-ring">
+                <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+                  ${trackPath
+                    ? html`<path class="ring-track" d=${trackPath}></path>`
+                    : nothing}
+                  ${activePath
+                    ? html`<path
+                        class="ring-progress ${useWavy ? 'ring-progress-wavy' : ''}"
+                        d=${activePath}
+                        data-active=${useWavy && isActive ? '1' : '0'}
+                        data-sweep=${sweepDeg.toFixed(2)}
+                      ></path>`
+                    : nothing}
+                </svg>
+
+                ${canAct
+                  ? html`
+                      <button
+                        type="button"
+                        class="ring-center-btn"
+                        ?disabled=${isUnavailable}
+                        aria-label=${actionLabel}
+                        @click=${(e: Event) => this._handlePrimaryAction(e, timer)}
+                      >
+                        ${isPending
+                          ? html`<m3e-loading-indicator size="20" variant="default"></m3e-loading-indicator>`
+                          : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
+                      </button>
+                    `
+                  : html`
+                      <span class="ring-center-icon" aria-hidden="true">
+                        <ha-icon
+                          .icon=${isRinging
+                            ? 'mdi:bell-ring-outline'
+                            : isPaused
+                              ? 'mdi:pause'
+                              : 'mdi:timer-sand'}
+                        ></ha-icon>
+                      </span>
+                    `}
+              </div>
+
+              ${showResetMini
+                ? html`
                     <button
                       type="button"
-                      class="action-btn ${isActive || useGoogleDelete ? 'is-pill' : 'is-squircle'}"
-                      ?disabled=${isUnavailable}
-                      aria-label=${actionLabel}
-                      @click=${(e: Event) => this._handlePrimaryAction(e, timer)}
+                      class="reset-mini-btn"
+                      title=${it ? 'Ripristina' : 'Reset'}
+                      aria-label=${it ? 'Ripristina' : 'Reset'}
+                      @click=${(e: Event) => this._handleResetAction(e, timer)}
                     >
-                      ${isPending
-                        ? html`<m3e-loading-indicator size="22" variant="default"></m3e-loading-indicator>`
-                        : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
-                      <span class="action-label">${actionLabel}</span>
+                      <ha-icon icon="mdi:restart"></ha-icon>
                     </button>
-                    ${showResetMini
-                      ? html`
-                          <button
-                            type="button"
-                            class="reset-mini-btn"
-                            title=${it ? 'Ripristina' : 'Reset'}
-                            aria-label=${it ? 'Ripristina' : 'Reset'}
-                            @click=${(e: Event) => this._handleResetAction(e, timer)}
-                          >
-                            <ha-icon icon="mdi:restart"></ha-icon>
-                          </button>
-                        `
-                      : nothing}
-                  </div>
-                `
-              : nothing}
+                  `
+                : nothing}
+            </div>
           </div>
-
-          <div class="footer">${footerText}</div>
         </ha-card>
       </div>
     `;
@@ -1926,7 +2121,7 @@ export class M3eTimerCard extends LitElement {
       }
 
       .leading-icon {
-        --mdc-icon-size: 21px;
+        --mdc-icon-size: 20px;
         flex-shrink: 0;
         color: var(--md-sys-color-primary);
       }
@@ -1941,56 +2136,57 @@ export class M3eTimerCard extends LitElement {
 
       .title {
         font-size: 15px;
-        font-weight: 600;
+        font-weight: 500;
         line-height: 20px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
 
-      .status-chip {
-        flex-shrink: 0;
-        padding: 3px 9px;
-        border-radius: 9999px;
-        font-size: 11px;
-        font-weight: 600;
-        background-color: var(--md-sys-color-surface-container-highest);
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      ha-card.is-active .status-chip {
-        background-color: color-mix(in srgb, var(--md-sys-color-on-primary-container) 14%, transparent);
-        color: var(--md-sys-color-on-primary-container);
-      }
-
-      ha-card.is-paused .status-chip {
-        background-color: var(--md-sys-color-tertiary-container);
-        color: var(--md-sys-color-on-tertiary-container);
-      }
-
-      ha-card.is-ringing .status-chip {
-        background-color: var(--md-sys-color-error);
-        color: var(--md-sys-color-on-error);
-      }
-
-      .body {
+      /* Pasta Horizontal Layout & 3 Size Presets */
+      .pasta-layout {
         position: relative;
         z-index: 1;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        margin: 10px 0;
+        gap: 14px;
+        width: 100%;
       }
 
-      .body.is-centered {
+      .pasta-left {
+        display: flex;
+        flex-direction: column;
         justify-content: center;
+        gap: 4px;
+        min-width: 0;
+        flex: 1 1 auto;
       }
 
-      .ring-container {
+      .pasta-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .time-value {
+        font-size: 48px;
+        font-weight: 600;
+        line-height: 1.02;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .time-value.is-long {
+        font-size: 36px;
+        letter-spacing: -0.03em;
+      }
+
+      .m3-progress-ring {
         position: relative;
-        width: 104px;
-        height: 104px;
+        width: 72px;
+        height: 72px;
         flex-shrink: 0;
         display: grid;
         place-items: center;
@@ -1999,13 +2195,14 @@ export class M3eTimerCard extends LitElement {
       .ring-svg {
         width: 100%;
         height: 100%;
-        transform: rotate(-90deg);
+        overflow: visible;
       }
 
       .ring-track {
         fill: none;
         stroke: var(--md-sys-color-surface-container-highest);
-        stroke-width: 7;
+        stroke-width: 7.5;
+        stroke-linecap: round;
       }
 
       ha-card.is-active .ring-track {
@@ -2015,9 +2212,9 @@ export class M3eTimerCard extends LitElement {
       .ring-progress {
         fill: none;
         stroke: var(--md-sys-color-primary);
-        stroke-width: 7;
+        stroke-width: 7.5;
         stroke-linecap: round;
-        transition: stroke-dashoffset 240ms linear;
+        stroke-linejoin: round;
       }
 
       ha-card.is-paused .ring-progress {
@@ -2028,94 +2225,132 @@ export class M3eTimerCard extends LitElement {
         stroke: var(--md-sys-color-error);
       }
 
-      .readout {
+      .ring-center-btn,
+      .ring-center-icon {
         position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        pointer-events: none;
+        inset: 18%;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--md-sys-color-primary);
+        display: grid;
+        place-items: center;
+        padding: 0;
       }
 
-      .time-value {
-        font-size: 20px;
-        font-weight: 600;
-        line-height: 1.1;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .time-value.is-long {
-        font-size: 15.5px;
-        letter-spacing: -0.02em;
-      }
-
-      .duration-sub {
-        margin-top: 2px;
-        font-size: 10.5px;
-        font-weight: 500;
-        opacity: 0.78;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .action-btn {
-        appearance: none;
-        border: none;
+      .ring-center-btn {
         cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 3px;
-        min-width: 68px;
-        height: 64px;
-        padding: 0 14px;
-        border-radius: 20px;
-        background-color: var(--md-sys-color-primary);
-        color: var(--md-sys-color-on-primary);
-        font-family: inherit;
-        transition:
-          border-radius var(--m3e-spring-spatial-default, 500ms cubic-bezier(0.2, 0, 0, 1)),
-          transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
-          background-color var(--m3e-spring-effects-default, 250ms cubic-bezier(0.2, 0, 0, 1));
+        transition: transform var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
       }
 
-      .action-btn.is-pill {
-        border-radius: 32px;
+      .ring-center-btn:active:not(:disabled) {
+        transform: scale(0.88);
       }
 
-      ha-card.is-active .action-btn {
-        background-color: var(--md-sys-color-on-primary-container);
-        color: var(--md-sys-color-primary-container);
-      }
-
-      ha-card.is-ringing .action-btn {
-        background-color: var(--md-sys-color-error);
-        color: var(--md-sys-color-on-error);
-      }
-
-      .action-btn:active:not(:disabled) {
-        transform: scale(0.92);
-        border-radius: 14px;
-      }
-
-      .action-btn:disabled {
+      .ring-center-btn:disabled {
         opacity: 0.38;
         cursor: not-allowed;
       }
 
-      .action-cluster {
-        display: flex;
-        align-items: center;
-        gap: 6px;
+      ha-card.is-active .ring-center-btn,
+      ha-card.is-active .ring-center-icon {
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      ha-card.is-ringing .ring-center-btn,
+      ha-card.is-ringing .ring-center-icon {
+        color: var(--md-sys-color-error);
+      }
+
+      .ring-center-btn ha-icon,
+      .ring-center-icon ha-icon {
+        --mdc-icon-size: 26px;
+      }
+
+      /* Size variants: small / medium / large */
+      ha-card.timer-root.size-small {
+        padding: 12px 14px;
+        min-height: 92px;
+      }
+
+      ha-card.timer-root.size-small .leading-icon {
+        --mdc-icon-size: 18px;
+      }
+
+      ha-card.timer-root.size-small .title {
+        font-size: 13.5px;
+      }
+
+      ha-card.timer-root.size-small .time-value {
+        font-size: 34px;
+      }
+
+      ha-card.timer-root.size-small .time-value.is-long {
+        font-size: 26px;
+      }
+
+      ha-card.timer-root.size-small .m3-progress-ring {
+        width: 56px;
+        height: 56px;
+      }
+
+      ha-card.timer-root.size-small .ring-track,
+      ha-card.timer-root.size-small .ring-progress {
+        stroke-width: 7;
+      }
+
+      ha-card.timer-root.size-small .ring-center-btn ha-icon,
+      ha-card.timer-root.size-small .ring-center-icon ha-icon {
+        --mdc-icon-size: 20px;
+      }
+
+      ha-card.timer-root.size-medium {
+        padding: 16px 18px;
+        min-height: 120px;
+      }
+
+      ha-card.timer-root.size-large {
+        padding: 20px 22px;
+        min-height: 152px;
+      }
+
+      ha-card.timer-root.size-large .leading-icon {
+        --mdc-icon-size: 22px;
+      }
+
+      ha-card.timer-root.size-large .title {
+        font-size: 17px;
+      }
+
+      ha-card.timer-root.size-large .time-value {
+        font-size: 60px;
+      }
+
+      ha-card.timer-root.size-large .time-value.is-long {
+        font-size: 44px;
+      }
+
+      ha-card.timer-root.size-large .m3-progress-ring {
+        width: 88px;
+        height: 88px;
+      }
+
+      ha-card.timer-root.size-large .ring-track,
+      ha-card.timer-root.size-large .ring-progress {
+        stroke-width: 8;
+      }
+
+      ha-card.timer-root.size-large .ring-center-btn ha-icon,
+      ha-card.timer-root.size-large .ring-center-icon ha-icon {
+        --mdc-icon-size: 32px;
       }
 
       .reset-mini-btn {
         appearance: none;
         border: 0;
-        width: 38px;
-        height: 64px;
-        border-radius: 16px;
+        width: 34px;
+        height: 52px;
+        border-radius: 17px;
         background: color-mix(in srgb, currentColor 12%, transparent);
         color: inherit;
         display: grid;
@@ -2132,17 +2367,12 @@ export class M3eTimerCard extends LitElement {
       }
 
       .reset-mini-btn ha-icon {
-        --mdc-icon-size: 20px;
+        --mdc-icon-size: 18px;
       }
 
       .m3-squircle-btn.is-danger {
         background-color: var(--md-sys-color-error-container);
         color: var(--md-sys-color-on-error-container);
-      }
-
-      .action-label {
-        font-size: 11.5px;
-        font-weight: 600;
       }
 
       .footer {

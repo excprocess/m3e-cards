@@ -19,6 +19,8 @@ export class M3ETimerCardEditor extends LitElement {
       include_voice_assist: config.include_voice_assist !== false,
       include_alexa: config.include_alexa !== false,
       include_google_home: config.include_google_home !== false,
+      progress_style: config.progress_style ?? 'wavy',
+      size: config.size ?? 'medium',
       ...config,
     };
   }
@@ -72,6 +74,8 @@ export class M3ETimerCardEditor extends LitElement {
           custom_action_service: 'Servizio personalizzato (es. script.ferma_timer)',
           name: 'Nome personalizzato (usato se il timer non ha etichetta)',
           icon: 'Icona personalizzata',
+          progress_style: 'Stile indicatore di progresso',
+          size: 'Dimensione card',
           tap_action: 'Azione al tap sulla card',
           wide: 'Scala pressione card larga (wide)',
         }
@@ -89,6 +93,8 @@ export class M3ETimerCardEditor extends LitElement {
           custom_action_service: 'Custom service (e.g. script.stop_timer)',
           name: 'Custom name (fallback when timer has no label)',
           icon: 'Custom icon',
+          progress_style: 'Progress indicator style',
+          size: 'Card size',
           tap_action: 'Card tap action',
           wide: 'Wide card press scale',
         };
@@ -156,6 +162,43 @@ export class M3ETimerCardEditor extends LitElement {
         ],
       },
       {
+        type: 'grid',
+        name: '',
+        schema: [
+          {
+            name: 'progress_style',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  {
+                    value: 'wavy',
+                    label: isIt ? 'Ondulato (M3 Expressive)' : 'Wavy (M3 Expressive)',
+                  },
+                  {
+                    value: 'flat',
+                    label: isIt ? 'Piatto (M3 Standard)' : 'Flat (M3 Standard)',
+                  },
+                ],
+              },
+            },
+          },
+          {
+            name: 'size',
+            selector: {
+              select: {
+                mode: 'dropdown',
+                options: [
+                  { value: 'small', label: isIt ? 'Piccola' : 'Small' },
+                  { value: 'medium', label: isIt ? 'Media' : 'Medium' },
+                  { value: 'large', label: isIt ? 'Grande' : 'Large' },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      {
         name: 'tap_action',
         selector: {
           select: {
@@ -186,6 +229,8 @@ export class M3ETimerCardEditor extends LitElement {
       custom_action_service: this._config.custom_action_service ?? '',
       name: this._config.name ?? '',
       icon: this._config.icon ?? '',
+      progress_style: this._config.progress_style ?? 'wavy',
+      size: this._config.size ?? 'medium',
       tap_action: this._config.tap_action ?? 'more-info',
       wide: this._config.wide === true,
     };

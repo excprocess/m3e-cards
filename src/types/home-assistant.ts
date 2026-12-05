@@ -685,6 +685,10 @@ export interface M3ETimerCardConfig extends LovelaceCardConfig {
   custom_action_label?: string;
   /** Custom action button MDI icon */
   custom_action_icon?: string;
+  /** M3 Progress indicator style: 'wavy' (M3 Expressive, default) or 'flat' (M3 Standard) */
+  progress_style?: 'wavy' | 'flat';
+  /** Card size preset: 'small' | 'medium' (default) | 'large' */
+  size?: 'small' | 'medium' | 'large';
   /** Custom action entity (script.*, button.*, input_button.*, automation.*, scene.*, switch.*) */
   custom_action_entity?: string;
   /** Custom HA service (domain.service) to invoke */
