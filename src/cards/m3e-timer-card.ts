@@ -1,4 +1,4 @@
-import { LitElement, html, css, nothing, PropertyValues } from 'lit';
+import { LitElement, html, svg, css, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import type { HassEntity, HomeAssistant, M3ETimerCardConfig } from '../types/home-assistant';
@@ -986,13 +986,6 @@ export class M3eTimerCard extends LitElement {
     }
   }
 
-  private async _handleResetAction(e: Event, timer: ResolvedTimer): Promise<void> {
-    e.stopPropagation();
-    if (!this.hass || !timer.nativeControllable) return;
-    this._pending.start(`reset:${timer.id}`, timer.state);
-    await this.hass.callService('timer', 'cancel', { entity_id: timer.entityId });
-  }
-
   private async _handleDeleteTimer(timer: ResolvedTimer): Promise<void> {
     if (!this.hass) return;
     if (this._confirmDeleteId !== timer.id) {
@@ -1458,7 +1451,6 @@ export class M3eTimerCard extends LitElement {
                 ? 'Avvia'
                 : 'Start';
 
-    const showResetMini = timer.nativeControllable && (isActive || isPaused);
     const isPending = this._pending.isPending(`primary:${timer.id}`);
 
     const cardClasses = {
@@ -1474,9 +1466,14 @@ export class M3eTimerCard extends LitElement {
 
     const remainingText = isUnavailable ? '--:--' : formatTimerDisplay(timer.remainingSec);
     const isLongTime = remainingText.length > 5;
+    const slideWidthClass = isSingleFull
+      ? 'is-full'
+      : isLongTime || title.length > 12
+        ? 'is-slide-wide'
+        : 'is-slide-compact';
 
     return html`
-      <div class="carousel-slide ${isSingleFull ? 'is-full' : 'is-half'}">
+      <div class="carousel-slide ${slideWidthClass}">
         <ha-card
           class=${classMap(cardClasses)}
           @pointerdown=${(e: PointerEvent) => {
@@ -1512,10 +1509,10 @@ export class M3eTimerCard extends LitElement {
               <div class="m3-progress-ring">
                 <svg class="ring-svg" viewBox="0 0 100 100" aria-hidden="true">
                   ${trackPath
-                    ? html`<path class="ring-track" d=${trackPath}></path>`
+                    ? svg`<path class="ring-track" d=${trackPath}></path>`
                     : nothing}
                   ${activePath
-                    ? html`<path
+                    ? svg`<path
                         class="ring-progress ${useWavy ? 'ring-progress-wavy' : ''}"
                         d=${activePath}
                         data-active=${useWavy && isActive ? '1' : '0'}
@@ -1538,32 +1535,8 @@ export class M3eTimerCard extends LitElement {
                           : html`<ha-icon .icon=${actionIcon}></ha-icon>`}
                       </button>
                     `
-                  : html`
-                      <span class="ring-center-icon" aria-hidden="true">
-                        <ha-icon
-                          .icon=${isRinging
-                            ? 'mdi:bell-ring-outline'
-                            : isPaused
-                              ? 'mdi:pause'
-                              : 'mdi:timer-sand'}
-                        ></ha-icon>
-                      </span>
-                    `}
+                  : nothing}
               </div>
-
-              ${showResetMini
-                ? html`
-                    <button
-                      type="button"
-                      class="reset-mini-btn"
-                      title=${it ? 'Ripristina' : 'Reset'}
-                      aria-label=${it ? 'Ripristina' : 'Reset'}
-                      @click=${(e: Event) => this._handleResetAction(e, timer)}
-                    >
-                      <ha-icon icon="mdi:restart"></ha-icon>
-                    </button>
-                  `
-                : nothing}
             </div>
           </div>
         </ha-card>
@@ -2008,6 +1981,14 @@ export class M3eTimerCard extends LitElement {
         min-width: 220px;
       }
 
+      .carousel-slide.is-slide-compact {
+        width: clamp(216px, 66%, 272px);
+      }
+
+      .carousel-slide.is-slide-wide {
+        width: clamp(256px, 80%, 320px);
+      }
+
       .carousel-slide.is-add-slot {
         width: 58px;
         flex: 0 0 58px;
@@ -2045,6 +2026,7 @@ export class M3eTimerCard extends LitElement {
       ha-card.timer-root {
         position: relative;
         width: 100%;
+        container-type: inline-size;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -2161,6 +2143,7 @@ export class M3eTimerCard extends LitElement {
         gap: 4px;
         min-width: 0;
         flex: 1 1 auto;
+        overflow: hidden;
       }
 
       .pasta-right {
@@ -2171,16 +2154,41 @@ export class M3eTimerCard extends LitElement {
       }
 
       .time-value {
-        font-size: 48px;
+        font-size: clamp(30px, 17cqi, 48px);
         font-weight: 600;
         line-height: 1.02;
         letter-spacing: -0.025em;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
       }
 
       .time-value.is-long {
-        font-size: 36px;
+        font-size: clamp(24px, 13cqi, 36px);
         letter-spacing: -0.03em;
+      }
+
+      .ring-container {
+        position: relative;
+        width: 104px;
+        height: 104px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+      }
+
+      .ring-container .ring-svg,
+      .popup-ring .ring-svg {
+        transform: rotate(-90deg);
+      }
+
+      .readout {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
       }
 
       .m3-progress-ring {
@@ -2282,11 +2290,11 @@ export class M3eTimerCard extends LitElement {
       }
 
       ha-card.timer-root.size-small .time-value {
-        font-size: 34px;
+        font-size: clamp(24px, 14cqi, 34px);
       }
 
       ha-card.timer-root.size-small .time-value.is-long {
-        font-size: 26px;
+        font-size: clamp(20px, 11cqi, 26px);
       }
 
       ha-card.timer-root.size-small .m3-progress-ring {
@@ -2323,11 +2331,11 @@ export class M3eTimerCard extends LitElement {
       }
 
       ha-card.timer-root.size-large .time-value {
-        font-size: 60px;
+        font-size: clamp(36px, 20cqi, 60px);
       }
 
       ha-card.timer-root.size-large .time-value.is-long {
-        font-size: 44px;
+        font-size: clamp(28px, 15cqi, 44px);
       }
 
       ha-card.timer-root.size-large .m3-progress-ring {
