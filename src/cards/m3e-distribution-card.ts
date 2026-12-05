@@ -94,9 +94,13 @@ function parseNum(raw: unknown): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-function formatVal(val: number, unit: string): string {
+function formatVal(val: number, unit: string, isEnergy = false): string {
   const rounded =
-    Math.abs(val) >= 100 || Number.isInteger(val) ? String(Math.round(val)) : val.toFixed(1);
+    Math.abs(val) >= 100 || Number.isInteger(val)
+      ? String(Math.round(val))
+      : isEnergy
+        ? val.toFixed(2)
+        : val.toFixed(1);
   if (!unit) return rounded;
   return unit === '%' || unit === '°C' || unit === '°F' ? `${rounded}${unit}` : `${rounded} ${unit}`;
 }
@@ -117,6 +121,7 @@ export class M3EDistributionCard extends LitElement {
   @state() private _popupOpen = false;
   @state() private _isClosing = false;
   @state() private _activeSegKey: string | null = null;
+  @state() private _sortMode: 'desc' | 'asc' | 'name' = 'desc';
 
   @query('.dist-card') private _cardEl?: HTMLElement;
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
@@ -185,7 +190,8 @@ export class M3EDistributionCard extends LitElement {
       changedProps.has('_pressed') ||
       changedProps.has('_popupOpen') ||
       changedProps.has('_isClosing') ||
-      changedProps.has('_activeSegKey')
+      changedProps.has('_activeSegKey') ||
+      changedProps.has('_sortMode')
     ) {
       return true;
     }
@@ -231,23 +237,35 @@ export class M3EDistributionCard extends LitElement {
     usedPct: number;
     unit: string;
     isWarn: boolean;
+    isEnergy: boolean;
     totalText: string;
   } {
     const isIt = getLocale(this.hass) === 'it';
     const items = this._normalizeEntities();
     let detectedUnit = this._config?.unit?.trim() || '';
+    let hasEnergyDc = false;
 
     const members: ResolvedMember[] = [];
     items.forEach((item, idx) => {
       const ent = this.hass?.states[item.entity];
       const val = parseNum(ent?.state) ?? 0;
       const u = String(ent?.attributes.unit_of_measurement ?? '').trim();
+      const dc = String(ent?.attributes.device_class ?? '').toLowerCase();
+      if (dc === 'energy' || dc === 'power') hasEnergyDc = true;
       if (!detectedUnit && u) detectedUnit = u;
       const name =
         item.name?.trim() || String(ent?.attributes.friendly_name || item.entity);
+      const isEnergyUnit = /^(k?wh|mwh|w|kw|mw)$/i.test(u || detectedUnit);
       const icon =
         item.icon?.trim() ||
-        String(ent?.attributes.icon || (item.is_free ? 'mdi:check-circle-outline' : 'mdi:circle-slice-8'));
+        String(
+          ent?.attributes.icon ||
+            (item.is_free
+              ? 'mdi:check-circle-outline'
+              : hasEnergyDc || isEnergyUnit
+                ? 'mdi:flash'
+                : 'mdi:circle-slice-8'),
+        );
       members.push({
         entityId: item.entity,
         name,
@@ -258,6 +276,8 @@ export class M3EDistributionCard extends LitElement {
         isFree: Boolean(item.is_free),
       });
     });
+
+    const isEnergy = hasEnergyDc || /^(k?wh|mwh|w|kw|mw)$/i.test(detectedUnit);
 
     const grouped = new Map<string, DistributionSegment>();
     const rawSegments: DistributionSegment[] = [];
@@ -354,7 +374,7 @@ export class M3EDistributionCard extends LitElement {
     const warnThresh = this._config?.warn_threshold ?? 85;
     const isWarn = usedPct >= warnThresh;
     const totalText =
-      this._config?.total_display?.trim() || formatVal(totalValue, detectedUnit);
+      this._config?.total_display?.trim() || formatVal(totalValue, detectedUnit, isEnergy);
 
     return {
       segments,
@@ -364,6 +384,7 @@ export class M3EDistributionCard extends LitElement {
       usedPct,
       unit: detectedUnit,
       isWarn,
+      isEnergy,
       totalText,
     };
   }
@@ -477,7 +498,7 @@ export class M3EDistributionCard extends LitElement {
           <div class="dist-title-col">
             <span class="dist-title">${title}</span>
             <span class="dist-sub">
-              ${formatVal(dist.usedValue, dist.unit)} / ${dist.totalText}
+              ${formatVal(dist.usedValue, dist.unit, dist.isEnergy)} / ${dist.totalText}
             </span>
           </div>
           ${showPct
@@ -486,6 +507,9 @@ export class M3EDistributionCard extends LitElement {
                   ${dist.usedPct}%
                 </span>
               `
+            : nothing}
+          ${(this._config.tap_action ?? 'popup') !== 'none'
+            ? html`<ha-icon class="dist-chev" icon="mdi:chevron-right"></ha-icon>`
             : nothing}
         </div>
 
@@ -564,91 +588,263 @@ export class M3EDistributionCard extends LitElement {
                   </div>
                 </header>
 
-                <!-- Hero Capacity Summary -->
-                <div class="hero-card ${dist.isWarn ? 'is-warn' : ''}">
-                  <div class="hero-top">
-                    <div class="hero-nums">
-                      <span class="hero-used">${formatVal(dist.usedValue, dist.unit)}</span>
-                      <span class="hero-total">/ ${dist.totalText}</span>
-                    </div>
-                    ${showPct
-                      ? html`<span class="hero-pct">${dist.usedPct}%</span>`
-                      : nothing}
-                  </div>
+                ${dist.isEnergy
+                  ? (() => {
+                      const sorted = [...dist.segments].sort((a, b) => {
+                        if (this._sortMode === 'asc') return a.value - b.value;
+                        if (this._sortMode === 'name') return a.name.localeCompare(b.name);
+                        return b.value - a.value;
+                      });
+                      const arcSegs = sorted.filter((s) => s.pct > 0.3);
+                      const r = 74;
+                      const circ = 2 * Math.PI * r;
+                      const gapPx = arcSegs.length > 1 ? 18 : 0;
+                      let offsetPx = 0;
+                      const sortLabel =
+                        this._sortMode === 'desc'
+                          ? isIt
+                            ? 'Valore ↓'
+                            : 'Value ↓'
+                          : this._sortMode === 'asc'
+                            ? isIt
+                              ? 'Valore ↑'
+                              : 'Value ↑'
+                            : isIt
+                              ? 'Nome'
+                              : 'Name';
 
-                  <div class="seg-bar large">
-                    ${visibleSegments.map(
-                      (seg) => html`
-                        <div
-                          class="seg-slice ${seg.isFree ? 'is-free' : ''}"
-                          style=${styleMap({
-                            width: `${seg.pct.toFixed(2)}%`,
-                            backgroundColor: seg.color,
-                          })}
-                        ></div>
-                      `,
-                    )}
-                  </div>
-                </div>
-
-                <!-- Segmented Breakdown List -->
-                <div class="seg-list">
-                  ${dist.segments.map((seg) => {
-                    const isExpanded = this._activeSegKey === seg.key && seg.members.length > 1;
-                    const clickable = Boolean(seg.entityId) || seg.members.length > 1;
-                    return html`
-                      <button
-                        type="button"
-                        class="seg-row ${seg.isFree ? 'is-free' : ''} ${clickable ? 'is-clickable' : ''}"
-                        ?disabled=${!clickable}
-                        @click=${() => {
-                          if (seg.members.length > 1) {
-                            this._activeSegKey = isExpanded ? null : seg.key;
-                          } else if (seg.entityId) {
-                            this._dispatchMoreInfo(seg.entityId);
-                          }
-                        }}
-                      >
-                        <div class="seg-row-main">
-                          <span
-                            class="seg-row-dot"
-                            style=${styleMap({ backgroundColor: seg.color })}
-                            aria-hidden="true"
-                          ></span>
-                          <ha-icon .icon=${seg.icon}></ha-icon>
-                          <span class="seg-row-name">${seg.name}</span>
-                          <span class="seg-row-right">
-                            <span class="seg-row-val">${formatVal(seg.value, dist.unit)}</span>
+                      return html`
+                        <!-- M3 Segmented Donut Chart -->
+                        <div class="donut-stage">
+                          <svg class="donut-svg" viewBox="0 0 180 180" aria-hidden="true">
+                            ${arcSegs.length === 0
+                              ? html`
+                                  <circle
+                                    cx="90"
+                                    cy="90"
+                                    r=${r}
+                                    fill="none"
+                                    stroke="var(--md-sys-color-surface-container-highest)"
+                                    stroke-width="14"
+                                  ></circle>
+                                `
+                              : arcSegs.map((seg) => {
+                                  const rawLen = (seg.pct / 100) * circ;
+                                  const dashLen = Math.max(4, rawLen - gapPx);
+                                  const dashOffset = -(offsetPx + gapPx / 2);
+                                  offsetPx += rawLen;
+                                  return html`
+                                    <circle
+                                      cx="90"
+                                      cy="90"
+                                      r=${r}
+                                      fill="none"
+                                      stroke=${seg.color}
+                                      stroke-width="14"
+                                      stroke-linecap="round"
+                                      stroke-dasharray="${dashLen.toFixed(2)} ${(circ - dashLen).toFixed(2)}"
+                                      stroke-dashoffset=${dashOffset.toFixed(2)}
+                                    ></circle>
+                                  `;
+                                })}
+                          </svg>
+                          <div class="donut-center">
+                            <span class="donut-total">
+                              ${formatVal(dist.usedValue, dist.unit, true)}
+                            </span>
+                            <span class="donut-sub">
+                              ${isIt ? 'Totale rilevato' : 'Total measured'}
+                            </span>
                             ${showPct
-                              ? html`<span class="seg-row-pct">${Math.round(seg.pct)}%</span>`
+                              ? html`<span class="donut-pct">${dist.usedPct}%</span>`
                               : nothing}
-                          </span>
+                          </div>
                         </div>
 
-                        ${isExpanded
-                          ? html`
-                              <div class="seg-members">
-                                ${seg.members.map(
-                                  (m) => html`
-                                    <div
-                                      class="member-pill"
-                                      @click=${(e: Event) => {
-                                        e.stopPropagation();
-                                        this._dispatchMoreInfo(m.entityId);
-                                      }}
-                                    >
-                                      <span>${m.name}</span>
-                                      <strong>${formatVal(m.value, m.unit)}</strong>
-                                    </div>
-                                  `,
-                                )}
+                        <!-- Breakdown Header + Sort Pill -->
+                        <div class="breakdown-head">
+                          <span class="breakdown-title">
+                            ${isIt ? 'Dettaglio' : 'Breakdown'} (${sorted.length})
+                          </span>
+                          <button
+                            type="button"
+                            class="sort-pill-btn"
+                            @click=${() => {
+                              this._sortMode =
+                                this._sortMode === 'desc'
+                                  ? 'asc'
+                                  : this._sortMode === 'asc'
+                                    ? 'name'
+                                    : 'desc';
+                            }}
+                          >
+                            <ha-icon icon="mdi:sort-variant"></ha-icon>
+                            <span>${sortLabel}</span>
+                          </button>
+                        </div>
+
+                        <!-- Energy Breakdown List -->
+                        <div class="seg-list">
+                          ${sorted.map((seg) => {
+                            const isExpanded = this._activeSegKey === seg.key && seg.members.length > 1;
+                            const clickable = Boolean(seg.entityId) || seg.members.length > 1;
+                            return html`
+                              <button
+                                type="button"
+                                class="seg-row energy-row ${clickable ? 'is-clickable' : ''}"
+                                ?disabled=${!clickable}
+                                @click=${() => {
+                                  if (seg.members.length > 1) {
+                                    this._activeSegKey = isExpanded ? null : seg.key;
+                                  } else if (seg.entityId) {
+                                    this._dispatchMoreInfo(seg.entityId);
+                                  }
+                                }}
+                              >
+                                <div class="energy-row-top">
+                                  <span
+                                    class="energy-icon-circle"
+                                    style=${styleMap({
+                                      backgroundColor: `color-mix(in srgb, ${seg.color} 18%, transparent)`,
+                                      color: seg.color,
+                                    })}
+                                  >
+                                    <ha-icon .icon=${seg.icon}></ha-icon>
+                                  </span>
+                                  <div class="energy-row-meta">
+                                    <span class="energy-row-name">${seg.name}</span>
+                                    <span class="energy-row-pct">
+                                      ${Math.round(seg.pct)}% ${isIt ? 'del totale' : 'of total'}
+                                    </span>
+                                  </div>
+                                  <span class="energy-row-val">
+                                    ${formatVal(seg.value, dist.unit, true)}
+                                  </span>
+                                </div>
+
+                                <div class="energy-track" aria-hidden="true">
+                                  <div
+                                    class="energy-fill"
+                                    style=${styleMap({
+                                      width: `${Math.max(2, seg.pct).toFixed(1)}%`,
+                                      backgroundColor: seg.color,
+                                    })}
+                                  ></div>
+                                </div>
+
+                                ${isExpanded
+                                  ? html`
+                                      <div class="seg-members">
+                                        ${seg.members.map(
+                                          (m) => html`
+                                            <div
+                                              class="member-pill"
+                                              @click=${(e: Event) => {
+                                                e.stopPropagation();
+                                                this._dispatchMoreInfo(m.entityId);
+                                              }}
+                                            >
+                                              <span>${m.name}</span>
+                                              <strong>${formatVal(m.value, m.unit, true)}</strong>
+                                            </div>
+                                          `,
+                                        )}
+                                      </div>
+                                    `
+                                  : nothing}
+                              </button>
+                            `;
+                          })}
+                        </div>
+                      `;
+                    })()
+                  : html`
+                      <!-- Hero Capacity Summary -->
+                      <div class="hero-card ${dist.isWarn ? 'is-warn' : ''}">
+                        <div class="hero-top">
+                          <div class="hero-nums">
+                            <span class="hero-used">${formatVal(dist.usedValue, dist.unit)}</span>
+                            <span class="hero-total">/ ${dist.totalText}</span>
+                          </div>
+                          ${showPct
+                            ? html`<span class="hero-pct">${dist.usedPct}%</span>`
+                            : nothing}
+                        </div>
+
+                        <div class="seg-bar large">
+                          ${visibleSegments.map(
+                            (seg) => html`
+                              <div
+                                class="seg-slice ${seg.isFree ? 'is-free' : ''}"
+                                style=${styleMap({
+                                  width: `${seg.pct.toFixed(2)}%`,
+                                  backgroundColor: seg.color,
+                                })}
+                              ></div>
+                            `,
+                          )}
+                        </div>
+                      </div>
+
+                      <!-- Segmented Breakdown List -->
+                      <div class="seg-list">
+                        ${dist.segments.map((seg) => {
+                          const isExpanded = this._activeSegKey === seg.key && seg.members.length > 1;
+                          const clickable = Boolean(seg.entityId) || seg.members.length > 1;
+                          return html`
+                            <button
+                              type="button"
+                              class="seg-row ${seg.isFree ? 'is-free' : ''} ${clickable ? 'is-clickable' : ''}"
+                              ?disabled=${!clickable}
+                              @click=${() => {
+                                if (seg.members.length > 1) {
+                                  this._activeSegKey = isExpanded ? null : seg.key;
+                                } else if (seg.entityId) {
+                                  this._dispatchMoreInfo(seg.entityId);
+                                }
+                              }}
+                            >
+                              <div class="seg-row-main">
+                                <span
+                                  class="seg-row-dot"
+                                  style=${styleMap({ backgroundColor: seg.color })}
+                                  aria-hidden="true"
+                                ></span>
+                                <ha-icon .icon=${seg.icon}></ha-icon>
+                                <span class="seg-row-name">${seg.name}</span>
+                                <span class="seg-row-right">
+                                  <span class="seg-row-val">${formatVal(seg.value, dist.unit)}</span>
+                                  ${showPct
+                                    ? html`<span class="seg-row-pct">${Math.round(seg.pct)}%</span>`
+                                    : nothing}
+                                </span>
                               </div>
-                            `
-                          : nothing}
-                      </button>
-                    `;
-                  })}
-                </div>
+
+                              ${isExpanded
+                                ? html`
+                                    <div class="seg-members">
+                                      ${seg.members.map(
+                                        (m) => html`
+                                          <div
+                                            class="member-pill"
+                                            @click=${(e: Event) => {
+                                              e.stopPropagation();
+                                              this._dispatchMoreInfo(m.entityId);
+                                            }}
+                                          >
+                                            <span>${m.name}</span>
+                                            <strong>${formatVal(m.value, m.unit)}</strong>
+                                          </div>
+                                        `,
+                                      )}
+                                    </div>
+                                  `
+                                : nothing}
+                            </button>
+                          `;
+                        })}
+                      </div>
+                    `}
               </div>
             `
           : nothing}
@@ -706,7 +902,7 @@ export class M3EDistributionCard extends LitElement {
         flex: 0 0 44px;
         width: 44px;
         height: 44px;
-        border-radius: 14px;
+        border-radius: 50%;
         display: grid;
         place-items: center;
         background: var(--md-sys-color-secondary-container);
@@ -763,6 +959,12 @@ export class M3EDistributionCard extends LitElement {
       .dist-pct-pill.is-warn {
         background: var(--md-sys-color-error-container);
         color: var(--md-sys-color-on-error-container);
+      }
+
+      .dist-chev {
+        --mdc-icon-size: 20px;
+        color: var(--md-sys-color-on-surface-variant);
+        flex-shrink: 0;
       }
 
       /* M3 Expressive Segmented Bar */
@@ -1038,6 +1240,154 @@ export class M3EDistributionCard extends LitElement {
         align-items: center;
         gap: 6px;
         cursor: pointer;
+      }
+
+      /* Energy Donut Popup */
+      .donut-stage {
+        position: relative;
+        width: 180px;
+        height: 180px;
+        align-self: center;
+        display: grid;
+        place-items: center;
+        margin: 4px 0;
+      }
+
+      .donut-svg {
+        width: 180px;
+        height: 180px;
+        transform: rotate(-90deg);
+      }
+
+      .donut-center {
+        position: absolute;
+        inset: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 2px;
+        pointer-events: none;
+      }
+
+      .donut-total {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .donut-sub {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .donut-pct {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-primary);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .breakdown-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .breakdown-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .sort-pill-btn {
+        appearance: none;
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 9999px;
+        border: 1px solid var(--md-sys-color-outline);
+        background: transparent;
+        color: var(--md-sys-color-on-surface);
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+      }
+
+      .sort-pill-btn ha-icon {
+        --mdc-icon-size: 16px;
+      }
+
+      .energy-row {
+        gap: 10px;
+      }
+
+      .energy-row-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .energy-icon-circle {
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+      }
+
+      .energy-icon-circle ha-icon {
+        --mdc-icon-size: 20px;
+      }
+
+      .energy-row-meta {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .energy-row-name {
+        font-size: 14.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .energy-row-pct {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .energy-row-val {
+        font-size: 15px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
+      }
+
+      .energy-track {
+        width: 100%;
+        height: 4px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-highest);
+        overflow: hidden;
+      }
+
+      .energy-fill {
+        height: 100%;
+        border-radius: 9999px;
+        transition: width var(--m3e-spring-spatial-default);
       }
     `,
   ];
