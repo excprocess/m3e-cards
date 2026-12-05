@@ -1805,8 +1805,8 @@ export class M3eTrainCard extends LitElement {
       .train-sheet {
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 18px 20px calc(24px + env(safe-area-inset-bottom, 0px));
+        gap: 10px;
+        padding: 14px 16px calc(12px + env(safe-area-inset-bottom, 0px));
         background-color: var(--md-sys-color-surface);
         color: var(--md-sys-color-on-surface);
       }
@@ -1988,7 +1988,7 @@ export class M3eTrainCard extends LitElement {
       .route-timeline {
         display: flex;
         flex-direction: column;
-        padding: 4px 0 0;
+        padding: 0;
         background: transparent;
         border-radius: 0;
       }
@@ -2049,8 +2049,21 @@ export class M3eTrainCard extends LitElement {
       .stop-row.passed .rail-bar {
         background-color: color-mix(
           in srgb,
-          var(--md-sys-color-primary) 40%,
+          var(--md-sys-color-primary) 28%,
           var(--md-sys-color-surface-container-highest)
+        );
+      }
+
+      .stop-row.current .rail-bar {
+        background: linear-gradient(
+          to bottom,
+          color-mix(
+            in srgb,
+            var(--md-sys-color-primary) 28%,
+            var(--md-sys-color-surface-container-highest)
+          )
+            50%,
+          var(--md-sys-color-primary) 50%
         );
       }
 
@@ -2062,16 +2075,41 @@ export class M3eTrainCard extends LitElement {
         border-radius: 50%;
         background-color: color-mix(
           in srgb,
-          var(--md-sys-color-surface, #ffffff) 72%,
+          var(--md-sys-color-surface, #ffffff) 78%,
           transparent
         );
         flex-shrink: 0;
       }
 
-      .stop-row.is-major .stop-node {
-        width: 10px;
-        height: 10px;
+      .stop-row.passed .stop-node {
+        opacity: 0.7;
+      }
+
+      .stop-row.is-major:not(.is-first):not(.is-last) .stop-node {
+        width: 14px;
+        height: 14px;
         background-color: var(--md-sys-color-surface, #ffffff);
+        border: 3px solid var(--md-sys-color-primary);
+        box-sizing: border-box;
+        opacity: 1;
+      }
+
+      .stop-row.is-first .stop-node,
+      .stop-row.is-last .stop-node {
+        width: 18px;
+        height: 18px;
+        background-color: var(--md-sys-color-surface, #ffffff);
+        border: 4px solid var(--md-sys-color-primary);
+        box-sizing: border-box;
+        opacity: 1;
+      }
+
+      .stop-row.passed.is-major .stop-node {
+        border-color: color-mix(
+          in srgb,
+          var(--md-sys-color-primary) 28%,
+          var(--md-sys-color-surface-container-highest)
+        );
       }
 
       .stop-train-badge {

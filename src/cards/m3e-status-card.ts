@@ -239,6 +239,7 @@ export class M3EStatusCard extends LitElement {
   @state() private _updateBackup = false;
   @state() private _updateReleaseNotes: string | null = null;
   @state() private _updateNotesLoading = false;
+  @state() private _tsCalWeekOffset = 0;
   @state() private _popupOpen = false;
 
   // Climate dial interaction state
@@ -1258,6 +1259,7 @@ export class M3EStatusCard extends LitElement {
     this._updateBackup = false;
     this._updateReleaseNotes = null;
     this._updateNotesLoading = false;
+    this._tsCalWeekOffset = 0;
     this._clearContainerTimers();
     if (this._resolvedPopupType === 'input_datetime') {
       this._syncDatetimeFromEntity();
@@ -2290,10 +2292,10 @@ export class M3EStatusCard extends LitElement {
     );
   }
 
-  private _renderTimestampCalendar(date: Date, isUptime: boolean) {
+  private _renderTimestampCalendar(date: Date) {
     const isIt = getLocale(this.hass) === 'it';
-    const year = date.getFullYear();
-    const month = date.getMonth();
+    const targetYear = date.getFullYear();
+    const targetMonth = date.getMonth();
     const targetDay = date.getDate();
     const now = new Date();
     const nowYear = now.getFullYear();
@@ -2305,70 +2307,132 @@ export class M3EStatusCard extends LitElement {
       ? ['L', 'M', 'M', 'G', 'V', 'S', 'D']
       : ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-    const firstOfMonth = new Date(year, month, 1);
-    const firstDow = firstOfMonth.getDay(); // 0=Sun..6=Sat
-    const leadingCount = weekStartMonday ? (firstDow + 6) % 7 : firstDow;
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const daysInPrevMonth = new Date(year, month, 0).getDate();
-    const totalCells = Math.ceil((leadingCount + daysInMonth) / 7) * 7;
+    const targetDow = date.getDay(); // 0=Sun..6=Sat
+    const daysSinceWeekStart = weekStartMonday ? (targetDow + 6) % 7 : targetDow;
+    const windowStart = new Date(
+      targetYear,
+      targetMonth,
+      targetDay - daysSinceWeekStart + (-2 + this._tsCalWeekOffset) * 7,
+    );
 
     interface CalCell {
+      year: number;
+      month: number;
       day: number;
-      isOutside: boolean;
       isSelected: boolean;
       isToday: boolean;
     }
 
     const cells: CalCell[] = [];
-    for (let i = 0; i < totalCells; i++) {
-      let cellYear = year;
-      let cellMonth = month;
-      let day: number;
-      let isOutside = false;
-
-      if (i < leadingCount) {
-        day = daysInPrevMonth - leadingCount + 1 + i;
-        isOutside = true;
-        cellMonth = month - 1;
-        if (cellMonth < 0) {
-          cellMonth = 11;
-          cellYear -= 1;
-        }
-      } else if (i >= leadingCount + daysInMonth) {
-        day = i - leadingCount - daysInMonth + 1;
-        isOutside = true;
-        cellMonth = month + 1;
-        if (cellMonth > 11) {
-          cellMonth = 0;
-          cellYear += 1;
-        }
-      } else {
-        day = i - leadingCount + 1;
-      }
-
-      const isSelected = !isOutside && day === targetDay;
-      const isToday = cellYear === nowYear && cellMonth === nowMonth && day === nowDay;
-      cells.push({ day, isOutside, isSelected, isToday });
+    for (let i = 0; i < 35; i++) {
+      const d = new Date(
+        windowStart.getFullYear(),
+        windowStart.getMonth(),
+        windowStart.getDate() + i,
+      );
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const day = d.getDate();
+      cells.push({
+        year: y,
+        month: m,
+        day,
+        isSelected: y === targetYear && m === targetMonth && day === targetDay,
+        isToday: y === nowYear && m === nowMonth && day === nowDay,
+      });
     }
 
-    const rawMonthLabel = date.toLocaleDateString(isIt ? 'it-IT' : 'en-US', {
-      month: 'long',
-      year: 'numeric',
-    });
-    const monthLabel = rawMonthLabel.charAt(0).toUpperCase() + rawMonthLabel.slice(1);
+    const focalMonth = cells[17].month;
+    const firstCell = cells[0];
+    const lastCell = cells[cells.length - 1];
+    const locale = isIt ? 'it-IT' : 'en-US';
+
+    let monthLabel: string;
+    if (firstCell.year !== lastCell.year) {
+      const startM = new Date(firstCell.year, firstCell.month, 1).toLocaleDateString(locale, {
+        month: 'short',
+      });
+      const endM = new Date(lastCell.year, lastCell.month, 1).toLocaleDateString(locale, {
+        month: 'short',
+      });
+      monthLabel = `${startM.charAt(0).toUpperCase() + startM.slice(1)} ${firstCell.year} – ${endM.charAt(0).toUpperCase() + endM.slice(1)} ${lastCell.year}`;
+    } else if (firstCell.month !== lastCell.month) {
+      const startM = new Date(firstCell.year, firstCell.month, 1).toLocaleDateString(locale, {
+        month: 'short',
+      });
+      const endM = new Date(lastCell.year, lastCell.month, 1).toLocaleDateString(locale, {
+        month: 'short',
+      });
+      monthLabel = `${startM.charAt(0).toUpperCase() + startM.slice(1)} – ${endM.charAt(0).toUpperCase() + endM.slice(1)} ${lastCell.year}`;
+    } else {
+      const fullM = new Date(firstCell.year, firstCell.month, 1).toLocaleDateString(locale, {
+        month: 'long',
+        year: 'numeric',
+      });
+      monthLabel = fullM.charAt(0).toUpperCase() + fullM.slice(1);
+    }
+
     const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const rawDayCaption = date.toLocaleDateString(isIt ? 'it-IT' : 'en-US', {
+    const rawDayCaption = date.toLocaleDateString(locale, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
     });
     const dayCaption = rawDayCaption.charAt(0).toUpperCase() + rawDayCaption.slice(1);
-    const elapsed = isUptime ? formatElapsedDuration(date.toISOString(), this.hass) : null;
-    const caption = elapsed ? `${dayCaption} · ${elapsed}` : dayCaption;
 
     return html`
       <div class="ts-cal-wrap">
-        <div class="ts-cal-header">${monthLabel}</div>
+        <div class="ts-cal-header">
+          <span class="ts-cal-month">${monthLabel}</span>
+          <div class="ts-cal-nav">
+            <button
+              type="button"
+              class="ts-cal-nav-btn"
+              aria-label=${isIt ? 'Settimana precedente' : 'Previous week'}
+              @click=${() => {
+                this._tsCalWeekOffset -= 1;
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"
+                />
+              </svg>
+            </button>
+            ${this._tsCalWeekOffset !== 0
+              ? html`
+                  <button
+                    type="button"
+                    class="ts-cal-nav-btn"
+                    aria-label=${isIt ? 'Torna alla data' : 'Back to date'}
+                    @click=${() => {
+                      this._tsCalWeekOffset = 0;
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="4" fill="currentColor" />
+                    </svg>
+                  </button>
+                `
+              : nothing}
+            <button
+              type="button"
+              class="ts-cal-nav-btn"
+              aria-label=${isIt ? 'Settimana successiva' : 'Next week'}
+              @click=${() => {
+                this._tsCalWeekOffset += 1;
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M8.59 16.59 10 18l6-6-6-6-1.41 1.41L13.17 12z"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
         <div class="ts-cal-weekdays">
           ${weekdays.map((wd) => html`<span class="ts-cal-wd">${wd}</span>`)}
         </div>
@@ -2376,7 +2440,7 @@ export class M3EStatusCard extends LitElement {
           ${cells.map(
             (c) => html`
               <span
-                class="ts-cal-cell ${c.isOutside ? 'is-outside' : ''} ${c.isToday && !c.isSelected ? 'is-today' : ''} ${c.isSelected ? 'is-selected' : ''}"
+                class="ts-cal-cell ${c.month !== focalMonth ? 'is-outside' : ''} ${c.isToday && !c.isSelected ? 'is-today' : ''} ${c.isSelected ? 'is-selected' : ''}"
               >
                 ${c.day}
               </span>
@@ -2385,7 +2449,7 @@ export class M3EStatusCard extends LitElement {
         </div>
         <div class="ts-cal-time-block">
           <span class="ts-cal-time">${timeStr}</span>
-          <span class="ts-cal-caption">${caption}</span>
+          <span class="ts-cal-caption">${dayCaption}</span>
         </div>
       </div>
     `;
@@ -2406,7 +2470,7 @@ export class M3EStatusCard extends LitElement {
       ${hideRing
         ? nothing
         : useCompactHero && hasValidTs && parsedTs
-          ? this._renderTimestampCalendar(parsedTs, isUptimeEntity(this._entity))
+          ? this._renderTimestampCalendar(parsedTs)
           : useCompactHero
             ? html`
                 <div class="sensor-stat-card ${this._isActive ? 'is-active' : ''}">
@@ -2480,7 +2544,7 @@ export class M3EStatusCard extends LitElement {
           `
         : nothing}
 
-      ${this._renderHistoryChart()}
+      ${useCompactHero && hasValidTs ? nothing : this._renderHistoryChart()}
     `;
   }
 
@@ -5728,10 +5792,46 @@ export class M3EStatusCard extends LitElement {
       }
 
       .ts-cal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 0 4px 0 8px;
+      }
+
+      .ts-cal-month {
         font-size: 15px;
         font-weight: 500;
         color: var(--md-sys-color-on-surface, #e3e2e6);
-        padding: 0 8px;
+      }
+
+      .ts-cal-nav {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .ts-cal-nav-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 0;
+        padding: 0;
+        background: var(--md-sys-color-surface-container-high, #24252d);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition: transform var(--m3e-spring-effects-fast);
+      }
+
+      .ts-cal-nav-btn:active {
+        transform: scale(0.92);
+      }
+
+      .ts-cal-nav-btn svg {
+        width: 18px;
+        height: 18px;
       }
 
       .ts-cal-weekdays,
