@@ -2730,7 +2730,32 @@ export class M3EStatusCard extends LitElement {
         )
       : [];
 
-    const showNav = this._config?.remote_show_nav ?? Boolean(media);
+    const sf = Number(media?.attributes.supported_features ?? 0);
+    const rb = this._config?.remote_buttons ?? {};
+    const hasRemote = Boolean(
+      this._config?.remote_entity || this._entity?.entity_id.startsWith('remote.'),
+    );
+
+    const showNav =
+      this._config?.remote_show_nav ??
+      (hasRemote || Boolean(rb.dpad_up || rb.dpad_down || rb.dpad_left || rb.dpad_right || rb.dpad_center));
+    const showBack = hasRemote || Boolean(rb.back);
+    const showHome = hasRemote || Boolean(rb.home);
+    const showAssist = hasRemote || Boolean(rb.assist);
+
+    const showVolume = Boolean(rb.volume_up || rb.volume_down || (sf & 1024) || (sf & 4) || hasRemote);
+    const showMute = Boolean(rb.mute || rb.unmute || (sf & 8) || hasMuteState);
+    const showPower = Boolean(rb.power_on || rb.power_off || (sf & 128) || (sf & 256) || hasRemote);
+
+    const showPrev = Boolean(rb.prev || (sf & 16));
+    const showPlay = Boolean(rb.play || (sf & 16384));
+    const showPause = Boolean(rb.pause || (sf & 1));
+    const showNext = Boolean(rb.next || (sf & 32));
+    const showTransport = showPrev || showPlay || showPause || showNext;
+    const showChannels = Boolean(rb.ch_up || rb.ch_down);
+
+    const hasSources = sourceList.length > 0 && Boolean(media);
+    const hasSoundModes = soundModeList.length > 0 && Boolean(media);
 
     return html`
       ${showNav
@@ -2752,238 +2777,296 @@ export class M3EStatusCard extends LitElement {
               ></span>
             </div>
 
-            <!-- 3 Essential Navigation Buttons: Back | Home | Assist -->
-            <div class="remote-essential-row">
-              <button
-                type="button"
-                class="essential-btn"
-                aria-label="Back"
-                @click=${() => this._triggerRemoteKey('back')}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z" />
-                </svg>
-              </button>
+            ${showBack || showHome || showAssist
+              ? html`
+                  <!-- Essential Navigation Buttons (gated by capability/config) -->
+                  <div class="remote-essential-row">
+                    ${showBack
+                      ? html`
+                          <button
+                            type="button"
+                            class="essential-btn"
+                            aria-label="Back"
+                            @click=${() => this._triggerRemoteKey('back')}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z" />
+                            </svg>
+                          </button>
+                        `
+                      : nothing}
 
-              <button
-                type="button"
-                class="essential-btn is-home"
-                aria-label="Home"
-                @click=${() => this._triggerRemoteKey('home')}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="currentColor"
-                    d="M12 5.69 17 10.19V18h-2v-6H9v6H7v-7.81l5-4.5M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z"
-                  />
-                </svg>
-              </button>
+                    ${showHome
+                      ? html`
+                          <button
+                            type="button"
+                            class="essential-btn is-home"
+                            aria-label="Home"
+                            @click=${() => this._triggerRemoteKey('home')}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M12 5.69 17 10.19V18h-2v-6H9v6H7v-7.81l5-4.5M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z"
+                              />
+                            </svg>
+                          </button>
+                        `
+                      : nothing}
 
-              <button
-                type="button"
-                class="essential-btn is-assist"
-                aria-label="Assistant"
-                @click=${() => this._triggerRemoteKey('assist')}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="9.2" cy="10.2" r="3.4" fill="currentColor" />
-                  <circle cx="16.4" cy="8.4" r="1.7" fill="currentColor" />
-                  <circle cx="15.4" cy="13.4" r="2.1" fill="currentColor" />
-                  <circle cx="19.5" cy="11.2" r="1" fill="currentColor" />
-                </svg>
-              </button>
+                    ${showAssist
+                      ? html`
+                          <button
+                            type="button"
+                            class="essential-btn is-assist"
+                            aria-label="Assistant"
+                            @click=${() => this._triggerRemoteKey('assist')}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <circle cx="9.2" cy="10.2" r="3.4" fill="currentColor" />
+                              <circle cx="16.4" cy="8.4" r="1.7" fill="currentColor" />
+                              <circle cx="15.4" cy="13.4" r="2.1" fill="currentColor" />
+                              <circle cx="19.5" cy="11.2" r="1" fill="currentColor" />
+                            </svg>
+                          </button>
+                        `
+                      : nothing}
+                  </div>
+                `
+              : nothing}
+          `
+        : nothing}
+
+      ${showVolume
+        ? html`
+            <div class="remote-hero">
+              <div class="rocker-pill">
+                <button
+                  type="button"
+                  class="rocker-half"
+                  aria-label="Volume up"
+                  @click=${() => this._triggerRemoteKey('volume_up')}
+                >
+                  <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"/></svg>
+                </button>
+                <span class="rocker-divider"></span>
+                <button
+                  type="button"
+                  class="rocker-half"
+                  aria-label="Volume down"
+                  @click=${() => this._triggerRemoteKey('volume_down')}
+                >
+                  <svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM5 9v6h4l5 5V4L9 9H5Z"/></svg>
+                </button>
+              </div>
             </div>
           `
         : nothing}
 
-      <div class="remote-hero">
-        <div class="rocker-pill">
-          <button
-            type="button"
-            class="rocker-half"
-            aria-label="Volume up"
-            @click=${() => this._triggerRemoteKey('volume_up')}
-          >
-            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"/></svg>
-          </button>
-          <span class="rocker-divider"></span>
-          <button
-            type="button"
-            class="rocker-half"
-            aria-label="Volume down"
-            @click=${() => this._triggerRemoteKey('volume_down')}
-          >
-            <svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM5 9v6h4l5 5V4L9 9H5Z"/></svg>
-          </button>
-        </div>
-      </div>
-
       <div class="modular-stack">
-        <!-- Segmented M3 Pill: Unmute | Mute (highlights active state when reported) -->
-        <div class="split-pill ${hasMuteState ? 'has-state' : ''}" role="group" aria-label="Audio">
-          ${hasMuteState
-            ? html`<span class="split-indicator ${isMuted ? 'is-right' : 'is-left'}" aria-hidden="true"></span>`
-            : nothing}
-          <button
-            type="button"
-            class="split-half ${hasMuteState && !isMuted ? 'is-selected' : ''}"
-            aria-pressed=${hasMuteState ? String(!isMuted) : 'false'}
-            @click=${() => this._triggerRemoteKey('unmute')}
-          >
-            ${t(this.hass, 'unmute')}
-          </button>
-          ${!hasMuteState ? html`<span class="split-vdivider"></span>` : nothing}
-          <button
-            type="button"
-            class="split-half ${hasMuteState && isMuted ? 'is-selected' : ''}"
-            aria-pressed=${hasMuteState ? String(isMuted) : 'false'}
-            @click=${() => this._triggerRemoteKey('mute')}
-          >
-            ${t(this.hass, 'mute')}
-          </button>
-        </div>
-
-        <!-- Segmented M3 Pill: On | Off (highlights active entity state like Light Control) -->
-        <div class="split-pill ${hasPowerState ? 'has-state' : ''}" role="group" aria-label="Power">
-          ${hasPowerState
-            ? html`<span class="split-indicator ${isPowerOn ? 'is-left' : 'is-right'}" aria-hidden="true"></span>`
-            : nothing}
-          <button
-            type="button"
-            class="split-half ${hasPowerState && isPowerOn ? 'is-selected' : ''}"
-            aria-pressed=${hasPowerState ? String(isPowerOn) : 'false'}
-            @click=${() => this._triggerRemoteKey('power_on')}
-          >
-            ${t(this.hass, 'on')}
-          </button>
-          ${!hasPowerState ? html`<span class="split-vdivider"></span>` : nothing}
-          <button
-            type="button"
-            class="split-half ${hasPowerState && !isPowerOn ? 'is-selected' : ''}"
-            aria-pressed=${hasPowerState ? String(!isPowerOn) : 'false'}
-            @click=${() => this._triggerRemoteKey('power_off')}
-          >
-            ${t(this.hass, 'off')}
-          </button>
-        </div>
-
-        <!-- M3 Expressive Transport Row (Crisp SVGs + Shape Morphing Play/Pause) -->
-        <div class="transport-row">
-          <button
-            type="button"
-            class="transport-icon is-prev"
-            aria-label=${t(this.hass, 'previous')}
-            @click=${() => this._triggerRemoteKey('prev')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="transport-circle ${isPlaying ? 'is-active' : ''}"
-            aria-label=${t(this.hass, 'play')}
-            aria-pressed=${String(isPlaying)}
-            @click=${() => this._triggerRemoteKey('play')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="transport-circle ${isPaused ? 'is-active' : ''}"
-            aria-label=${t(this.hass, 'pause')}
-            aria-pressed=${String(isPaused)}
-            @click=${() => this._triggerRemoteKey('pause')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-              <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class="transport-icon is-next"
-            aria-label=${t(this.hass, 'next')}
-            @click=${() => this._triggerRemoteKey('next')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
-            </svg>
-          </button>
-        </div>
-
-        <div class="channel-pill">
-          <button
-            type="button"
-            class="channel-btn"
-            aria-label="Channel down"
-            @click=${() => this._triggerRemoteKey('ch_down')}
-          >
-            ${CHEVRON_DOWN_SVG}
-          </button>
-          <span class="channel-label">CH</span>
-          <button
-            type="button"
-            class="channel-btn"
-            aria-label="Channel up"
-            @click=${() => this._triggerRemoteKey('ch_up')}
-          >
-            ${CHEVRON_UP_SVG}
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="secondary-action-card"
-          @click=${() => {
-            if (sourceList.length > 0 && media) {
-              this._openRemoteSelectorSheet({
-                title: t(this.hass, 'sources'),
-                options: sourceList,
-                current: currentSource,
-                onSelect: (src: string) => {
-                  this.hass?.callService('media_player', 'select_source', {
-                    entity_id: media.entity_id,
-                    source: src,
-                  });
-                },
-              });
-            } else if (targetEnt) {
-              this._openMoreInfo(targetEnt.entity_id);
-            }
-          }}
-        >
-          <span>${sourceLabel}</span>
-          <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
-        </button>
-
-        ${soundModeList.length > 0 && media
+        ${showMute
           ? html`
-              <button
-                type="button"
-                class="secondary-action-card"
-                @click=${() => {
-                  this._openRemoteSelectorSheet({
-                    title: 'Sound mode',
-                    options: soundModeList,
-                    current: currentSoundMode,
-                    onSelect: (mode: string) => {
-                      this.hass?.callService('media_player', 'select_sound_mode', {
-                        entity_id: media.entity_id,
-                        sound_mode: mode,
-                      });
-                    },
-                  });
-                }}
-              >
-                <span>${currentSoundMode || 'Sound mode'}</span>
-                <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
-              </button>
+              <!-- Segmented M3 Pill: Unmute | Mute -->
+              <div class="split-pill ${hasMuteState ? 'has-state' : ''}" role="group" aria-label="Audio">
+                ${hasMuteState
+                  ? html`<span class="split-indicator ${isMuted ? 'is-right' : 'is-left'}" aria-hidden="true"></span>`
+                  : nothing}
+                <button
+                  type="button"
+                  class="split-half ${hasMuteState && !isMuted ? 'is-selected' : ''}"
+                  aria-pressed=${hasMuteState ? String(!isMuted) : 'false'}
+                  @click=${() => this._triggerRemoteKey('unmute')}
+                >
+                  ${t(this.hass, 'unmute')}
+                </button>
+                ${!hasMuteState ? html`<span class="split-vdivider"></span>` : nothing}
+                <button
+                  type="button"
+                  class="split-half ${hasMuteState && isMuted ? 'is-selected' : ''}"
+                  aria-pressed=${hasMuteState ? String(isMuted) : 'false'}
+                  @click=${() => this._triggerRemoteKey('mute')}
+                >
+                  ${t(this.hass, 'mute')}
+                </button>
+              </div>
+            `
+          : nothing}
+
+        ${showPower
+          ? html`
+              <!-- Segmented M3 Pill: On | Off -->
+              <div class="split-pill ${hasPowerState ? 'has-state' : ''}" role="group" aria-label="Power">
+                ${hasPowerState
+                  ? html`<span class="split-indicator ${isPowerOn ? 'is-left' : 'is-right'}" aria-hidden="true"></span>`
+                  : nothing}
+                <button
+                  type="button"
+                  class="split-half ${hasPowerState && isPowerOn ? 'is-selected' : ''}"
+                  aria-pressed=${hasPowerState ? String(isPowerOn) : 'false'}
+                  @click=${() => this._triggerRemoteKey('power_on')}
+                >
+                  ${t(this.hass, 'on')}
+                </button>
+                ${!hasPowerState ? html`<span class="split-vdivider"></span>` : nothing}
+                <button
+                  type="button"
+                  class="split-half ${hasPowerState && !isPowerOn ? 'is-selected' : ''}"
+                  aria-pressed=${hasPowerState ? String(!isPowerOn) : 'false'}
+                  @click=${() => this._triggerRemoteKey('power_off')}
+                >
+                  ${t(this.hass, 'off')}
+                </button>
+              </div>
+            `
+          : nothing}
+
+        ${showTransport
+          ? html`
+              <!-- M3 Expressive Transport Row -->
+              <div class="transport-row">
+                ${showPrev
+                  ? html`
+                      <button
+                        type="button"
+                        class="transport-icon is-prev"
+                        aria-label=${t(this.hass, 'previous')}
+                        @click=${() => this._triggerRemoteKey('prev')}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
+                        </svg>
+                      </button>
+                    `
+                  : nothing}
+                ${showPlay
+                  ? html`
+                      <button
+                        type="button"
+                        class="transport-circle ${isPlaying ? 'is-active' : ''}"
+                        aria-label=${t(this.hass, 'play')}
+                        aria-pressed=${String(isPlaying)}
+                        @click=${() => this._triggerRemoteKey('play')}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path
+                            fill="currentColor"
+                            d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
+                          />
+                        </svg>
+                      </button>
+                    `
+                  : nothing}
+                ${showPause
+                  ? html`
+                      <button
+                        type="button"
+                        class="transport-circle ${isPaused ? 'is-active' : ''}"
+                        aria-label=${t(this.hass, 'pause')}
+                        aria-pressed=${String(isPaused)}
+                        @click=${() => this._triggerRemoteKey('pause')}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                          <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
+                        </svg>
+                      </button>
+                    `
+                  : nothing}
+                ${showNext
+                  ? html`
+                      <button
+                        type="button"
+                        class="transport-icon is-next"
+                        aria-label=${t(this.hass, 'next')}
+                        @click=${() => this._triggerRemoteKey('next')}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
+                        </svg>
+                      </button>
+                    `
+                  : nothing}
+              </div>
+            `
+          : nothing}
+
+        ${showChannels
+          ? html`
+              <div class="channel-pill">
+                <button
+                  type="button"
+                  class="channel-btn"
+                  aria-label="Channel down"
+                  @click=${() => this._triggerRemoteKey('ch_down')}
+                >
+                  ${CHEVRON_DOWN_SVG}
+                </button>
+                <span class="channel-label">CH</span>
+                <button
+                  type="button"
+                  class="channel-btn"
+                  aria-label="Channel up"
+                  @click=${() => this._triggerRemoteKey('ch_up')}
+                >
+                  ${CHEVRON_UP_SVG}
+                </button>
+              </div>
+            `
+          : nothing}
+
+        ${hasSources || hasSoundModes
+          ? html`
+              <div class="remote-selector-grid">
+                ${hasSources
+                  ? html`
+                      <button
+                        type="button"
+                        class="secondary-action-card"
+                        @click=${() => {
+                          this._openRemoteSelectorSheet({
+                            title: t(this.hass, 'sources'),
+                            options: sourceList,
+                            current: currentSource,
+                            onSelect: (src: string) => {
+                              this.hass?.callService('media_player', 'select_source', {
+                                entity_id: media!.entity_id,
+                                source: src,
+                              });
+                            },
+                          });
+                        }}
+                      >
+                        <span>${sourceLabel}</span>
+                        <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+                      </button>
+                    `
+                  : nothing}
+
+                ${hasSoundModes
+                  ? html`
+                      <button
+                        type="button"
+                        class="secondary-action-card"
+                        @click=${() => {
+                          this._openRemoteSelectorSheet({
+                            title: 'Sound mode',
+                            options: soundModeList,
+                            current: currentSoundMode,
+                            onSelect: (mode: string) => {
+                              this.hass?.callService('media_player', 'select_sound_mode', {
+                                entity_id: media!.entity_id,
+                                sound_mode: mode,
+                              });
+                            },
+                          });
+                        }}
+                      >
+                        <span>${currentSoundMode || 'Sound mode'}</span>
+                        <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
+                      </button>
+                    `
+                  : nothing}
+              </div>
             `
           : nothing}
 
@@ -5924,20 +6007,44 @@ export class M3EStatusCard extends LitElement {
       }
 
       /* 20px Rounded Rectangle Neutral Secondary Action */
+      .remote-selector-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .remote-selector-grid > :only-child {
+        grid-column: 1 / -1;
+      }
+
       .secondary-action-card {
-        height: 60px;
+        height: 54px;
         border: 0;
         border-radius: 20px;
-        padding: 0 20px;
+        padding: 0 16px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         font: inherit;
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 500;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
         cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .secondary-action-card span:first-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .secondary-action-card:active {
+        transform: scale(0.96);
       }
 
       /* =====================================================================

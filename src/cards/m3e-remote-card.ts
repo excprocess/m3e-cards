@@ -5,8 +5,17 @@ import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import type {
   HassEntity,
   HomeAssistant,
+  M3ERemoteButtonConfig,
   M3ERemoteCardConfig,
+  M3ERemoteSelectorConfig,
+  M3ERemoteToggleConfig,
 } from '../types/home-assistant';
+export type {
+  M3ERemoteButtonConfig,
+  M3ERemoteCardConfig,
+  M3ERemoteSelectorConfig,
+  M3ERemoteToggleConfig,
+};
 import { resolveEntityName } from '../utils/entity-display';
 import { t } from '../utils/i18n';
 import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
@@ -164,10 +173,21 @@ export class M3ERemoteCard extends LitElement {
 
     if (changedProps.has('hass') && this.hass && this._config) {
       const watched = new Set<string>([this._config.entity]);
+      if (this._config.media_player_entity) watched.add(this._config.media_player_entity);
       if (this._config.status_entity) watched.add(this._config.status_entity);
       if (this._config.remote_entity) watched.add(this._config.remote_entity);
       const mediaId = findSiblingEntityId(this.hass, this._config.entity, 'media_player');
       if (mediaId) watched.add(mediaId);
+      for (const btn of this._config.extra_buttons ?? []) {
+        if (btn.entity) watched.add(btn.entity);
+      }
+      for (const tog of this._config.toggles ?? []) {
+        if (tog.entity) watched.add(tog.entity);
+      }
+      for (const sel of this._config.selectors ?? []) {
+        const eid = typeof sel === 'string' ? sel : sel.entity;
+        if (eid) watched.add(eid);
+      }
       for (const ctrl of this._config.remote_custom_controls ?? []) {
         if (ctrl.entity) watched.add(ctrl.entity);
         if (ctrl.state_entity) watched.add(ctrl.state_entity);
@@ -200,8 +220,61 @@ export class M3ERemoteCard extends LitElement {
 
   private get _mediaEntity(): HassEntity | undefined {
     if (!this.hass || !this._config) return undefined;
+    if (
+      this._config.media_player_entity &&
+      this.hass.states[this._config.media_player_entity]
+    ) {
+      return this.hass.states[this._config.media_player_entity];
+    }
     const id = findSiblingEntityId(this.hass, this._config.entity, 'media_player');
     return id ? this.hass.states[id] : undefined;
+  }
+
+  private _runCustomButton(btn: M3ERemoteButtonConfig): void {
+    if (!this.hass || !this._config) return;
+    navigator.vibrate?.(10);
+    if (btn.command?.trim()) {
+      const target = this._config.remote_entity || this._config.entity;
+      this.hass.callService('remote', 'send_command', {
+        entity_id: target,
+        command: btn.command.trim(),
+        ...(this._config.remote_device ? { device: this._config.remote_device } : {}),
+      });
+      return;
+    }
+    const eid = btn.entity?.trim();
+    if (!eid) return;
+    const domain = eid.split('.')[0];
+    if (domain === 'button' || domain === 'input_button') {
+      this.hass.callService(domain, 'press', { entity_id: eid });
+    } else if (domain === 'script' || domain === 'scene') {
+      this.hass.callService(domain, 'turn_on', { entity_id: eid });
+    } else if (domain === 'switch' || domain === 'input_boolean') {
+      this.hass.callService(domain, 'toggle', { entity_id: eid });
+    }
+  }
+
+  private _runToggleAction(tog: M3ERemoteToggleConfig, turnOn: boolean): void {
+    if (!this.hass || !this._config) return;
+    navigator.vibrate?.(10);
+    const cmd = (turnOn ? tog.on_command : tog.off_command)?.trim();
+    if (cmd) {
+      if (cmd.startsWith('script.')) {
+        this.hass.callService('script', 'turn_on', { entity_id: cmd });
+      } else {
+        const target = this._config.remote_entity || this._config.entity;
+        this.hass.callService('remote', 'send_command', {
+          entity_id: target,
+          command: cmd,
+          ...(this._config.remote_device ? { device: this._config.remote_device } : {}),
+        });
+      }
+      return;
+    }
+    const eid = tog.entity?.trim();
+    if (!eid) return;
+    const domain = eid.split('.')[0];
+    this.hass.callService(domain, turnOn ? 'turn_on' : 'turn_off', { entity_id: eid });
   }
 
   private get _statusEntity(): HassEntity | undefined {
@@ -490,14 +563,35 @@ export class M3ERemoteCard extends LitElement {
         ? `${stateLabel} · ${appName || currentSource}`
         : stateLabel;
 
+    const sf = Number(media?.attributes.supported_features ?? 0);
+    const rb = this._config.remote_buttons ?? {};
+    const hasRemote = Boolean(
+      this._config.remote_entity || this._config.entity.startsWith('remote.'),
+    );
     const hasMediaPlayer = Boolean(media);
-    const showTouchpad = this._config.show_touchpad ?? hasMediaPlayer;
-    const showVolume = this._config.show_volume !== false;
-    const showEssentials = this._config.show_essentials ?? hasMediaPlayer;
-    const showTransport = this._config.show_transport !== false;
-    const showChannels = this._config.show_channels === true;
-    const showSource = this._config.show_source !== false;
+    const showTouchpad =
+      this._config.show_touchpad ??
+      (hasRemote || hasMediaPlayer || Boolean(rb.dpad_up || rb.dpad_center));
+    const showVolume =
+      this._config.show_volume !== false &&
+      (hasRemote || Boolean(rb.volume_up || rb.volume_down || (sf & 1024) || (sf & 4) || !hasMediaPlayer));
+    const showEssentials = this._config.show_essentials ?? (hasRemote || hasMediaPlayer);
+    const showAssist = this._config.show_assistant !== false && (hasRemote || Boolean(rb.assist));
+    const showTransport =
+      (this._config.show_media_controls ?? this._config.show_transport) !== false &&
+      (!hasMediaPlayer || Boolean(rb.play || rb.pause || rb.prev || rb.next || (sf & (1 | 16 | 32 | 16384))));
+    const showChannels =
+      (this._config.show_channel_rocker ?? this._config.show_channels) === true ||
+      Boolean(rb.ch_up || rb.ch_down);
+    const showSource =
+      (this._config.show_source_chips ?? this._config.show_source) !== false;
     const showPower = this._config.show_power !== false;
+
+    const extraButtons = this._config.extra_buttons ?? [];
+    const toggles = this._config.toggles ?? [];
+    const guiSelectors: M3ERemoteSelectorConfig[] = (this._config.selectors ?? [])
+      .map((s) => (typeof s === 'string' ? { entity: s } : s))
+      .filter((s) => Boolean(s.entity));
 
     return html`
       <ha-card
@@ -545,85 +639,6 @@ export class M3ERemoteCard extends LitElement {
               : nothing}
           </div>
         </div>
-
-        <!-- Unified Selector Chips Row right below entity header (Sources + Sound mode) -->
-        ${showSource || (soundModeList.length > 0 && media)
-          ? html`
-              <div class="selector-strip">
-                ${showSource
-                  ? html`
-                      <button
-                        type="button"
-                        class="source-chip"
-                        @click=${() => {
-                          if (sourceList.length > 0 && media) {
-                            this._openSelectorDialog(
-                              {
-                                title: t(this.hass, 'sources'),
-                                options: sourceList,
-                                current: currentSource,
-                                onSelect: (src: string) => {
-                                  this.hass?.callService('media_player', 'select_source', {
-                                    entity_id: media.entity_id,
-                                    source: src,
-                                  });
-                                },
-                              },
-                              'source',
-                            );
-                          } else if (targetEnt) {
-                            this._openMoreInfo(targetEnt.entity_id);
-                          }
-                        }}
-                      >
-                        <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
-                          <path
-                            fill="currentColor"
-                            d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2Zm0 14H3V5h18v12Z"
-                          />
-                        </svg>
-                        <span class="source-chip-label">${currentSource || t(this.hass, 'sources')}</span>
-                        <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
-                      </button>
-                    `
-                  : nothing}
-
-                ${soundModeList.length > 0 && media
-                  ? html`
-                      <button
-                        type="button"
-                        class="source-chip"
-                        @click=${() => {
-                          this._openSelectorDialog(
-                            {
-                              title: 'Sound mode',
-                              options: soundModeList,
-                              current: currentSoundMode,
-                              onSelect: (mode: string) => {
-                                this.hass?.callService('media_player', 'select_sound_mode', {
-                                  entity_id: media.entity_id,
-                                  sound_mode: mode,
-                                });
-                              },
-                            },
-                            'sound_mode',
-                          );
-                        }}
-                      >
-                        <svg viewBox="0 0 24 24" class="source-chip-icon" aria-hidden="true">
-                          <path
-                            fill="currentColor"
-                            d="M10 20h4V4h-4v16Zm-6 0h4v-8H4v8ZM16 9v11h4V9h-4Z"
-                          />
-                        </svg>
-                        <span class="source-chip-label">${currentSoundMode || 'Sound mode'}</span>
-                        <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
-                      </button>
-                    `
-                  : nothing}
-              </div>
-            `
-          : nothing}
 
         <!-- Hero Zone: Touchpad / D-Pad + Vertical Volume Rocker -->
         ${showTouchpad || showVolume
@@ -786,19 +801,23 @@ export class M3ERemoteCard extends LitElement {
                   </svg>
                 </button>
 
-                <button
-                  type="button"
-                  class="essential-btn is-assist"
-                  aria-label="Assistant"
-                  @click=${() => this._triggerKey('assist')}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="9.2" cy="10.2" r="3.4" fill="currentColor" />
-                    <circle cx="16.4" cy="8.4" r="1.7" fill="currentColor" />
-                    <circle cx="15.4" cy="13.4" r="2.1" fill="currentColor" />
-                    <circle cx="19.5" cy="11.2" r="1" fill="currentColor" />
-                  </svg>
-                </button>
+                ${showAssist
+                  ? html`
+                      <button
+                        type="button"
+                        class="essential-btn is-assist"
+                        aria-label="Assistant"
+                        @click=${() => this._triggerKey('assist')}
+                      >
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                          <circle cx="9.2" cy="10.2" r="3.4" fill="currentColor" />
+                          <circle cx="16.4" cy="8.4" r="1.7" fill="currentColor" />
+                          <circle cx="15.4" cy="13.4" r="2.1" fill="currentColor" />
+                          <circle cx="19.5" cy="11.2" r="1" fill="currentColor" />
+                        </svg>
+                      </button>
+                    `
+                  : nothing}
               </div>
             `
           : nothing}
@@ -899,6 +918,63 @@ export class M3ERemoteCard extends LitElement {
             `
           : nothing}
 
+        <!-- Extra Buttons -->
+        ${extraButtons.length > 0
+          ? html`
+              <div class="extra-btn-grid">
+                ${extraButtons.map(
+                  (btn) => html`
+                    <button
+                      type="button"
+                      class="extra-btn"
+                      @click=${() => this._runCustomButton(btn)}
+                    >
+                      ${btn.icon ? html`<ha-icon .icon=${btn.icon}></ha-icon>` : nothing}
+                      <span>${btn.name || btn.command || btn.entity}</span>
+                    </button>
+                  `,
+                )}
+              </div>
+            `
+          : nothing}
+
+        <!-- Penultimate: Dual On/Off Pill Toggles -->
+        ${toggles.length > 0
+          ? html`
+              <div class="toggles-stack">
+                ${toggles.map((tog) => {
+                  const tEnt = tog.entity ? this.hass?.states[tog.entity] : undefined;
+                  const hasState = Boolean(
+                    tEnt && tEnt.state !== 'unavailable' && tEnt.state !== 'unknown',
+                  );
+                  const isOn = hasState && tEnt!.state === 'on';
+                  return html`
+                    <div class="toggle-split-pill ${hasState ? 'has-state' : ''}" role="group">
+                      ${hasState
+                        ? html`<span class="toggle-split-ind ${isOn ? 'is-left' : 'is-right'}" aria-hidden="true"></span>`
+                        : nothing}
+                      <button
+                        type="button"
+                        class="toggle-split-half ${hasState && isOn ? 'is-selected' : ''}"
+                        @click=${() => this._runToggleAction(tog, true)}
+                      >
+                        ${tog.on_label || t(this.hass, 'on')}
+                      </button>
+                      ${!hasState ? html`<span class="toggle-split-div"></span>` : nothing}
+                      <button
+                        type="button"
+                        class="toggle-split-half ${hasState && !isOn ? 'is-selected' : ''}"
+                        @click=${() => this._runToggleAction(tog, false)}
+                      >
+                        ${tog.off_label || t(this.hass, 'off')}
+                      </button>
+                    </div>
+                  `;
+                })}
+              </div>
+            `
+          : nothing}
+
         <!-- Custom Native Buttons, Segmented Pills & Selectors -->
         ${renderRemoteCustomControls(
           this.hass,
@@ -910,6 +986,113 @@ export class M3ERemoteCard extends LitElement {
           (eid) => this._openMoreInfo(eid),
           this._config.remote_entity,
         )}
+
+        <!-- Bottom Selectors Grid (max 2 per row: built-in player + GUI selectors) -->
+        ${(() => {
+          const builtInSources = showSource && sourceList.length > 0 && Boolean(media);
+          const builtInSound = showSource && soundModeList.length > 0 && Boolean(media);
+          if (!builtInSources && !builtInSound && guiSelectors.length === 0) return nothing;
+          return html`
+            <div class="bottom-selector-grid">
+              ${builtInSources
+                ? html`
+                    <button
+                      type="button"
+                      class="bottom-selector-chip"
+                      @click=${() => {
+                        this._openSelectorDialog(
+                          {
+                            title: t(this.hass, 'sources'),
+                            options: sourceList,
+                            current: currentSource,
+                            onSelect: (src: string) => {
+                              this.hass?.callService('media_player', 'select_source', {
+                                entity_id: media!.entity_id,
+                                source: src,
+                              });
+                            },
+                          },
+                          'source',
+                        );
+                      }}
+                    >
+                      <ha-icon icon="mdi:import"></ha-icon>
+                      <span class="bottom-sel-label">${currentSource || t(this.hass, 'sources')}</span>
+                      <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
+                    </button>
+                  `
+                : nothing}
+
+              ${builtInSound
+                ? html`
+                    <button
+                      type="button"
+                      class="bottom-selector-chip"
+                      @click=${() => {
+                        this._openSelectorDialog(
+                          {
+                            title: 'Sound mode',
+                            options: soundModeList,
+                            current: currentSoundMode,
+                            onSelect: (mode: string) => {
+                              this.hass?.callService('media_player', 'select_sound_mode', {
+                                entity_id: media!.entity_id,
+                                sound_mode: mode,
+                              });
+                            },
+                          },
+                          'sound_mode',
+                        );
+                      }}
+                    >
+                      <ha-icon icon="mdi:equalizer"></ha-icon>
+                      <span class="bottom-sel-label">${currentSoundMode || 'Sound mode'}</span>
+                      <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
+                    </button>
+                  `
+                : nothing}
+
+              ${guiSelectors.map((sel) => {
+                const sEnt = this.hass?.states[sel.entity];
+                const opts = Array.isArray(sEnt?.attributes.options)
+                  ? (sEnt!.attributes.options as unknown[]).map((o) => String(o))
+                  : [];
+                const cur = String(sEnt?.state ?? '');
+                const label =
+                  sel.name || String(sEnt?.attributes.friendly_name || sel.entity);
+                return html`
+                  <button
+                    type="button"
+                    class="bottom-selector-chip"
+                    ?disabled=${opts.length === 0}
+                    @click=${() => {
+                      if (!opts.length) return;
+                      this._openSelectorDialog(
+                        {
+                          title: label,
+                          options: opts,
+                          current: cur,
+                          onSelect: (val: string) => {
+                            const domain = sel.entity.split('.')[0];
+                            this.hass?.callService(domain, 'select_option', {
+                              entity_id: sel.entity,
+                              option: val,
+                            });
+                          },
+                        },
+                        'other',
+                      );
+                    }}
+                  >
+                    <ha-icon icon=${sel.icon || 'mdi:tune-variant'}></ha-icon>
+                    <span class="bottom-sel-label">${cur && cur !== 'unknown' ? cur : label}</span>
+                    <span class="source-chip-chevron">${CHEVRON_DOWN_SVG}</span>
+                  </button>
+                `;
+              })}
+            </div>
+          `;
+        })()}
       </ha-card>
 
       <!-- Unified Selector Sheet Dialog (Sources, Sound Mode & Custom Selectors) -->
@@ -1082,10 +1265,10 @@ export class M3ERemoteCard extends LitElement {
 
       .power-btn {
         width: 48px;
-        height: 48px;
+        height: 40px;
         border: 0;
         padding: 0;
-        border-radius: 24px;
+        border-radius: 20px;
         background: var(--md-sys-color-surface-container-highest, #33353b);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
@@ -1102,7 +1285,7 @@ export class M3ERemoteCard extends LitElement {
       .power-btn.is-on {
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
-        border-radius: 16px;
+        border-radius: 20px;
       }
 
       .power-btn:hover:not(.is-on) {
@@ -1199,6 +1382,125 @@ export class M3ERemoteCard extends LitElement {
       .source-chip-chevron svg {
         width: 18px;
         height: 18px;
+      }
+
+      /* Extra Buttons & Toggles & Bottom Selectors (max 2 per row) */
+      .extra-btn-grid,
+      .bottom-selector-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        width: 100%;
+      }
+
+      .extra-btn-grid > :only-child,
+      .bottom-selector-grid > :only-child {
+        grid-column: 1 / -1;
+      }
+
+      .extra-btn,
+      .bottom-selector-chip {
+        height: 44px;
+        padding: 0 14px;
+        border: 0;
+        border-radius: 22px;
+        background: var(--md-sys-color-surface-container-high, #282930);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .bottom-selector-chip {
+        justify-content: flex-start;
+      }
+
+      .extra-btn:active,
+      .bottom-selector-chip:active {
+        transform: scale(0.96);
+      }
+
+      .extra-btn ha-icon,
+      .bottom-selector-chip ha-icon {
+        --mdc-icon-size: 18px;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        flex-shrink: 0;
+      }
+
+      .bottom-sel-label {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .toggles-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .toggle-split-pill {
+        position: relative;
+        height: 46px;
+        border-radius: 23px;
+        background: var(--md-sys-color-surface-container-high, #282930);
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        overflow: hidden;
+      }
+
+      .toggle-split-ind {
+        position: absolute;
+        top: 3px;
+        bottom: 3px;
+        left: 3px;
+        width: calc(50% - 3px);
+        border-radius: 20px;
+        background: var(--md-sys-color-primary-container, #364067);
+        transition: transform 240ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .toggle-split-ind.is-right {
+        transform: translateX(100%);
+      }
+
+      .toggle-split-div {
+        position: absolute;
+        top: 10px;
+        bottom: 10px;
+        left: 50%;
+        width: 1px;
+        background: var(--md-sys-color-outline-variant, #44474e);
+      }
+
+      .toggle-split-half {
+        position: relative;
+        z-index: 1;
+        border: 0;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      .toggle-split-half.is-selected {
+        color: var(--md-sys-color-on-primary-container, #dce2ff);
+        font-weight: 600;
       }
 
       /* Hero 2-Column Zone */

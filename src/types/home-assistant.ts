@@ -441,8 +441,31 @@ export interface M3ETabsCardConfig extends LovelaceCardConfig {
   remember_tab?: boolean;
 }
 
+export interface M3ERemoteButtonConfig {
+  name?: string;
+  icon?: string;
+  command?: string;
+  entity?: string;
+}
+
+export interface M3ERemoteToggleConfig {
+  name?: string;
+  entity?: string;
+  on_label?: string;
+  off_label?: string;
+  on_command?: string;
+  off_command?: string;
+}
+
+export interface M3ERemoteSelectorConfig {
+  entity: string;
+  name?: string;
+  icon?: string;
+}
+
 export interface M3ERemoteCardConfig extends LovelaceCardConfig {
   entity: string;
+  media_player_entity?: string;
   status_entity?: string;
   name?: EntityNameConfig;
   icon?: string;
@@ -455,6 +478,10 @@ export interface M3ERemoteCardConfig extends LovelaceCardConfig {
   show_transport?: boolean;
   show_channels?: boolean;
   show_source?: boolean;
+  show_source_chips?: boolean;
+  show_media_controls?: boolean;
+  show_channel_rocker?: boolean;
+  show_assistant?: boolean;
   show_power?: boolean;
   /** Bypass Material You Utilities card surface and render with transparent background (default: false) */
   transparent?: boolean;
@@ -464,6 +491,9 @@ export interface M3ERemoteCardConfig extends LovelaceCardConfig {
   remote_buttons?: M3ERemoteButtonsConfig;
   /** Custom native M3 buttons & segmented pills rendered at the bottom */
   remote_custom_controls?: M3ERemoteCustomControl[];
+  extra_buttons?: M3ERemoteButtonConfig[];
+  toggles?: M3ERemoteToggleConfig[];
+  selectors?: Array<string | M3ERemoteSelectorConfig>;
 }
 
 export type M3EStatusBadgeStyle = 'glance' | 'glance_icon' | 'split' | 'dot' | 'alert';
