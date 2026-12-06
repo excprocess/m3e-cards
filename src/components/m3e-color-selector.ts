@@ -1,0 +1,732 @@
+import { LitElement, css, html, nothing, PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { m3eBaseStyles } from '../styles/m3e-tokens';
+import { startSheetDrag } from '../utils/sheet-drag';
+
+export type ColorSelectorTab = 'color' | 'temp';
+
+interface ColorPreset {
+  nameIt: string;
+  nameEn: string;
+  hex: string;
+  rgb: [number, number, number];
+  xPct: number;
+  yPct: number;
+}
+
+interface TempPreset {
+  labelIt: string;
+  labelEn: string;
+  kelvin: number;
+  hex: string;
+}
+
+const COLOR_PRESETS: ColorPreset[] = [
+  { nameIt: 'Rosa intenso', nameEn: 'Hot pink', hex: '#F45B9E', rgb: [244, 91, 158], xPct: 76, yPct: 34 },
+  { nameIt: 'Ambra calda', nameEn: 'Warm amber', hex: '#FFB347', rgb: [255, 179, 71], xPct: 78, yPct: 68 },
+  { nameIt: 'Giallo sole', nameEn: 'Sun yellow', hex: '#FFE066', rgb: [255, 224, 102], xPct: 62, yPct: 78 },
+  { nameIt: 'Menta', nameEn: 'Mint', hex: '#66E0A3', rgb: [102, 224, 163], xPct: 28, yPct: 62 },
+  { nameIt: 'Blu cielo', nameEn: 'Sky blue', hex: '#6BA4FF', rgb: [107, 164, 255], xPct: 36, yPct: 24 },
+  { nameIt: 'Lavanda', nameEn: 'Lavender', hex: '#C78BFF', rgb: [199, 139, 255], xPct: 58, yPct: 22 },
+];
+
+const TEMP_PRESETS: TempPreset[] = [
+  { labelIt: 'Lume di candela', labelEn: 'Candlelight', kelvin: 2200, hex: '#FFAD5C' },
+  { labelIt: 'Bianco caldo', labelEn: 'Warm white', kelvin: 2700, hex: '#FFD59E' },
+  { labelIt: 'Bianco neutro', labelEn: 'Neutral white', kelvin: 4000, hex: '#F4F6FF' },
+  { labelIt: 'Luce diurna', labelEn: 'Daylight', kelvin: 6500, hex: '#B8D4FF' },
+];
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const sn = s / 100;
+  const ln = l / 100;
+  const a = sn * Math.min(ln, 1 - ln);
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = ln - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * c);
+  };
+  return [f(0), f(8), f(4)];
+}
+
+function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number] {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l * 100];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h = 0;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return [h * 60, s * 100, l * 100];
+}
+
+function rgbToHex([r, g, b]: [number, number, number]): string {
+  return (
+    '#' +
+    [r, g, b]
+      .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  );
+}
+
+const CHEVRON_DOWN_SVG = html`
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"
+    />
+  </svg>
+`;
+
+const PALETTE_SVG = html`
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8Zm-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Z"
+    />
+  </svg>
+`;
+
+const THERMOMETER_SVG = html`
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0Zm-3 7a3 3 0 0 1-1.5-5.6V5a1.5 1.5 0 0 1 3 0v9.4A3 3 0 0 1 12 20Z"
+    />
+  </svg>
+`;
+
+@customElement('m3e-color-selector')
+export class M3EColorSelector extends LitElement {
+  @property({ type: Boolean }) public supportsColor = true;
+  @property({ type: Boolean }) public supportsTemp = true;
+  @property({ type: Number }) public minKelvin = 2000;
+  @property({ type: Number }) public maxKelvin = 6500;
+  @property({ attribute: false }) public rgbColor: [number, number, number] = [244, 91, 158];
+  @property({ type: Number }) public colorTempKelvin = 2700;
+  @property({ type: String }) public language = 'it';
+
+  @state() private _tab: ColorSelectorTab = 'color';
+  @state() private _wheelX = 76;
+  @state() private _wheelY = 34;
+  @state() private _draggingWheel = false;
+  @state() private _draggingTemp = false;
+  @state() private _selectedPresetHex = '#F45B9E';
+  @state() private _activeColorName = '';
+
+  @query('#color-wheel') private _wheelEl?: HTMLElement;
+  @query('#temp-capsule') private _tempEl?: HTMLElement;
+
+  private _lastEmit = 0;
+
+  private get _isIt(): boolean {
+    return this.language.toLowerCase().startsWith('it');
+  }
+
+  protected willUpdate(changedProps: PropertyValues): void {
+    if (changedProps.has('supportsColor') || changedProps.has('supportsTemp')) {
+      if (!this.supportsColor && this.supportsTemp) {
+        this._tab = 'temp';
+      } else if (this.supportsColor && !this.supportsTemp) {
+        this._tab = 'color';
+      }
+    }
+    if (changedProps.has('rgbColor') && !this._draggingWheel && Array.isArray(this.rgbColor)) {
+      const [h, s] = rgbToHsl(this.rgbColor);
+      const rad = (h * Math.PI) / 180;
+      const rPct = Math.min(44, (s / 100) * 44);
+      this._wheelX = 50 + rPct * Math.cos(rad);
+      this._wheelY = 50 + rPct * Math.sin(rad);
+      const hex = rgbToHex(this.rgbColor);
+      const hit = COLOR_PRESETS.find((p) => p.hex === hex);
+      this._selectedPresetHex = hit ? hit.hex : '';
+      this._activeColorName = hit ? (this._isIt ? hit.nameIt : hit.nameEn) : '';
+    }
+  }
+
+  private _onHandlePointerDown(e: PointerEvent): void {
+    const sheetEl =
+      (this.closest('.scenes-sheet, .sub-sheet, .m3e-dialog-surface, .dialog-surface') as HTMLElement | null) ??
+      this.parentElement;
+    startSheetDrag(e, sheetEl, () => this._emitClose());
+  }
+
+  private _emitClose(): void {
+    this.dispatchEvent(new CustomEvent('m3e-close', { bubbles: true, composed: true }));
+  }
+
+  private _emitRgb(rgb: [number, number, number], immediate = false): void {
+    const now = performance.now();
+    if (!immediate && now - this._lastEmit < 120) return;
+    this._lastEmit = now;
+    this.dispatchEvent(
+      new CustomEvent<{ rgb_color: [number, number, number] }>('m3e-color-change', {
+        detail: { rgb_color: rgb },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _emitKelvin(kelvin: number, immediate = false): void {
+    const now = performance.now();
+    if (!immediate && now - this._lastEmit < 120) return;
+    this._lastEmit = now;
+    const clamped = Math.max(this.minKelvin, Math.min(this.maxKelvin, kelvin));
+    this.dispatchEvent(
+      new CustomEvent<{ color_temp_kelvin: number }>('m3e-temp-change', {
+        detail: { color_temp_kelvin: clamped },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private _updateWheel(e: PointerEvent, immediate = false): void {
+    const el = this._wheelEl;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const r = rect.width / 2;
+    if (r <= 0) return;
+
+    const dx = e.clientX - (rect.left + r);
+    const dy = e.clientY - (rect.top + r);
+    const maxR = r - 12;
+    const dist = Math.min(maxR, Math.hypot(dx, dy));
+    const angle = Math.atan2(dy, dx);
+
+    this._wheelX = ((r + dist * Math.cos(angle)) / rect.width) * 100;
+    this._wheelY = ((r + dist * Math.sin(angle)) / rect.height) * 100;
+
+    let deg = (angle * 180) / Math.PI;
+    if (deg < 0) deg += 360;
+    const sat = Math.round((dist / maxR) * 100);
+    const rgb = hslToRgb(deg, sat, 100 - sat * 0.42);
+
+    this.rgbColor = rgb;
+    this._selectedPresetHex = '';
+    this._activeColorName = this._isIt ? 'Personalizzato' : 'Custom';
+    this._emitRgb(rgb, immediate);
+  }
+
+  private _onWheelDown = (e: PointerEvent): void => {
+    this._wheelEl?.setPointerCapture(e.pointerId);
+    this._draggingWheel = true;
+    this._updateWheel(e, false);
+  };
+
+  private _onWheelMove = (e: PointerEvent): void => {
+    if (!this._draggingWheel) return;
+    this._updateWheel(e, false);
+  };
+
+  private _onWheelUp = (e: PointerEvent): void => {
+    if (!this._draggingWheel) return;
+    this._draggingWheel = false;
+    this._updateWheel(e, true);
+  };
+
+  private _selectColorPreset(preset: ColorPreset): void {
+    navigator.vibrate?.(8);
+    this._wheelX = preset.xPct;
+    this._wheelY = preset.yPct;
+    this.rgbColor = preset.rgb;
+    this._selectedPresetHex = preset.hex;
+    this._activeColorName = this._isIt ? preset.nameIt : preset.nameEn;
+    this._emitRgb(preset.rgb, true);
+  }
+
+  private _updateTemp(e: PointerEvent, immediate = false): void {
+    const el = this._tempEl;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const ratio = Math.max(0.04, Math.min(0.96, (e.clientY - rect.top) / rect.height));
+    const rawK = this.minKelvin + ratio * (this.maxKelvin - this.minKelvin);
+    const kelvin = Math.round(rawK / 50) * 50;
+    this.colorTempKelvin = kelvin;
+    this._emitKelvin(kelvin, immediate);
+  }
+
+  private _onTempDown = (e: PointerEvent): void => {
+    this._tempEl?.setPointerCapture(e.pointerId);
+    this._draggingTemp = true;
+    this._updateTemp(e, false);
+  };
+
+  private _onTempMove = (e: PointerEvent): void => {
+    if (!this._draggingTemp) return;
+    this._updateTemp(e, false);
+  };
+
+  private _onTempUp = (e: PointerEvent): void => {
+    if (!this._draggingTemp) return;
+    this._draggingTemp = false;
+    this._updateTemp(e, true);
+  };
+
+  private _selectTempPreset(preset: TempPreset): void {
+    navigator.vibrate?.(8);
+    const clamped = Math.max(this.minKelvin, Math.min(this.maxKelvin, preset.kelvin));
+    this.colorTempKelvin = clamped;
+    this._emitKelvin(clamped, true);
+  }
+
+  protected render() {
+    const it = this._isIt;
+    const activeHex = rgbToHex(this.rgbColor);
+    const tempRatio = Math.max(
+      0.06,
+      Math.min(
+        0.94,
+        (this.colorTempKelvin - this.minKelvin) / Math.max(1, this.maxKelvin - this.minKelvin),
+      ),
+    );
+    const tempSwatchHex =
+      this.colorTempKelvin < 3000 ? '#FFAD5C' : this.colorTempKelvin < 4500 ? '#FFD59E' : '#B8D4FF';
+    const tempLabel =
+      this.colorTempKelvin < 3000
+        ? it
+          ? 'Caldo'
+          : 'Warm'
+        : this.colorTempKelvin < 4500
+          ? it
+            ? 'Neutro'
+            : 'Neutral'
+          : it
+            ? 'Freddo'
+            : 'Cool';
+
+    const readoutSwatch = this._tab === 'color' ? activeHex : tempSwatchHex;
+    const readoutText =
+      this._tab === 'color'
+        ? `${this._activeColorName || (it ? 'Colore' : 'Color')} • ${activeHex}`
+        : `${tempLabel} • ${this.colorTempKelvin} K`;
+
+    return html`
+      <div class="sheet-root">
+        <div
+          class="sheet-handle-zone"
+          role="button"
+          tabindex="0"
+          aria-label=${it ? 'Chiudi' : 'Close'}
+          @pointerdown=${(e: PointerEvent) => this._onHandlePointerDown(e)}
+        >
+          <div class="sheet-handle" aria-hidden="true"></div>
+        </div>
+
+        <header class="sheet-header">
+          <button
+            type="button"
+            class="close-btn"
+            aria-label=${it ? 'Chiudi selettore' : 'Close selector'}
+            @click=${() => this._emitClose()}
+          >
+            ${CHEVRON_DOWN_SVG}
+          </button>
+
+          <div class="header-text">
+            <h2 class="header-title">${it ? 'Colore luce' : 'Light color'}</h2>
+            <div class="readout-row">
+              <span class="readout-dot" style="background:${readoutSwatch}" aria-hidden="true"></span>
+              <span class="readout-text">${readoutText}</span>
+            </div>
+          </div>
+
+          <button type="button" class="apply-btn" @click=${() => this._emitClose()}>
+            ${it ? 'Applica' : 'Apply'}
+          </button>
+        </header>
+
+        ${this.supportsColor && this.supportsTemp
+          ? html`
+              <div class="mode-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  class="mode-tab ${this._tab === 'color' ? 'is-active' : ''}"
+                  aria-selected=${String(this._tab === 'color')}
+                  @click=${() => {
+                    this._tab = 'color';
+                  }}
+                >
+                  ${PALETTE_SVG}
+                  <span>${it ? 'Colore' : 'Color'}</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="mode-tab ${this._tab === 'temp' ? 'is-active' : ''}"
+                  aria-selected=${String(this._tab === 'temp')}
+                  @click=${() => {
+                    this._tab = 'temp';
+                  }}
+                >
+                  ${THERMOMETER_SVG}
+                  <span>${it ? 'Temperatura' : 'Temperature'}</span>
+                </button>
+              </div>
+            `
+          : nothing}
+
+        ${this._tab === 'color'
+          ? html`
+              <div class="picker-stage">
+                <div
+                  id="color-wheel"
+                  class="hs-wheel"
+                  role="slider"
+                  aria-label=${it ? 'Ruota colore' : 'Color wheel'}
+                  @pointerdown=${this._onWheelDown}
+                  @pointermove=${this._onWheelMove}
+                  @pointerup=${this._onWheelUp}
+                  @pointercancel=${this._onWheelUp}
+                >
+                  <div
+                    class="wheel-thumb ${this._draggingWheel ? 'is-dragging' : ''}"
+                    style="left:${this._wheelX}%;top:${this._wheelY}%;background:${activeHex}"
+                  ></div>
+                </div>
+
+                <div class="swatch-row" role="radiogroup">
+                  ${COLOR_PRESETS.map((p) => {
+                    const selected =
+                      this._selectedPresetHex === p.hex || activeHex.toUpperCase() === p.hex;
+                    return html`
+                      <button
+                        type="button"
+                        class="swatch-btn ${selected ? 'is-selected' : ''}"
+                        style="background:${p.hex}"
+                        aria-checked=${String(selected)}
+                        aria-label=${it ? p.nameIt : p.nameEn}
+                        @click=${() => this._selectColorPreset(p)}
+                      ></button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `
+          : html`
+              <div class="picker-stage">
+                <div
+                  id="temp-capsule"
+                  class="temp-capsule"
+                  role="slider"
+                  aria-valuemin=${String(this.minKelvin)}
+                  aria-valuemax=${String(this.maxKelvin)}
+                  aria-valuenow=${String(this.colorTempKelvin)}
+                  @pointerdown=${this._onTempDown}
+                  @pointermove=${this._onTempMove}
+                  @pointerup=${this._onTempUp}
+                  @pointercancel=${this._onTempUp}
+                >
+                  <div
+                    class="temp-indicator ${this._draggingTemp ? 'is-dragging' : ''}"
+                    style="top:${(tempRatio * 100).toFixed(1)}%"
+                  ></div>
+                </div>
+
+                <div class="swatch-row" role="radiogroup">
+                  ${TEMP_PRESETS.map((p) => {
+                    const selected = Math.abs(this.colorTempKelvin - p.kelvin) <= 150;
+                    return html`
+                      <button
+                        type="button"
+                        class="swatch-btn ${selected ? 'is-selected' : ''}"
+                        style="background:${p.hex}"
+                        aria-checked=${String(selected)}
+                        aria-label="${p.kelvin}K"
+                        @click=${() => this._selectTempPreset(p)}
+                      ></button>
+                    `;
+                  })}
+                </div>
+              </div>
+            `}
+      </div>
+    `;
+  }
+
+  static styles = [
+    m3eBaseStyles,
+    css`
+      :host {
+        display: block;
+        width: 100%;
+        --m3e-spring-bouncy: 520ms linear(
+          0, 0.168 7%, 0.618 18%, 0.962 31%, 1.072 43%,
+          1.038 56%, 0.992 71%, 1.005 86%, 1
+        );
+      }
+
+      .sheet-root {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        width: 100%;
+      }
+
+      .sheet-handle-zone {
+        display: flex;
+        justify-content: center;
+        padding: 4px 0 6px;
+        cursor: grab;
+        touch-action: none;
+      }
+
+      .sheet-handle {
+        width: 36px;
+        height: 4px;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--md-sys-color-on-surface-variant, #c4c6d0) 42%, transparent);
+      }
+
+      .sheet-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .close-btn {
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .close-btn:hover {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
+
+      .close-btn:active {
+        transform: scale(0.9);
+      }
+
+      .close-btn svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .header-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .header-title {
+        margin: 0;
+        font-size: 20px;
+        line-height: 24px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .readout-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .readout-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 9999px;
+        flex-shrink: 0;
+      }
+
+      .readout-text {
+        font-size: 12px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .apply-btn {
+        min-height: 40px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--md-sys-color-primary-container, #344479);
+        color: var(--md-sys-color-on-primary-container, #dbe1ff);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .apply-btn:active {
+        transform: scale(0.95);
+      }
+
+      .mode-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .mode-tab {
+        min-height: 48px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-high, #282930);
+        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+        font-family: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          background-color var(--m3e-spring-effects-fast),
+          color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .mode-tab.is-active {
+        border-radius: 24px;
+        background: var(--md-sys-color-primary-container, #344479);
+        color: var(--md-sys-color-on-primary-container, #dbe1ff);
+      }
+
+      .mode-tab:active {
+        transform: scale(0.95);
+      }
+
+      .mode-tab svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+      }
+
+      .picker-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+        padding-top: 4px;
+      }
+
+      .hs-wheel {
+        position: relative;
+        width: 240px;
+        height: 240px;
+        border-radius: 50%;
+        cursor: crosshair;
+        touch-action: none;
+        background:
+          radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0) 70%),
+          conic-gradient(from 90deg, #ff3b30, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+      }
+
+      .wheel-thumb {
+        position: absolute;
+        width: 36px;
+        height: 36px;
+        margin-left: -18px;
+        margin-top: -18px;
+        border-radius: 50%;
+        border: 3px solid var(--md-sys-color-on-surface, #ffffff);
+        pointer-events: none;
+        transition:
+          left var(--m3e-spring-spatial-fast),
+          top var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .wheel-thumb.is-dragging {
+        transition: none;
+        transform: scale(1.18);
+      }
+
+      .temp-capsule {
+        position: relative;
+        width: 128px;
+        height: 240px;
+        border-radius: 9999px;
+        overflow: hidden;
+        cursor: ns-resize;
+        touch-action: none;
+        background: linear-gradient(180deg, #ff9d3b 0%, #ffd59e 42%, #f4f6ff 72%, #b8d4ff 100%);
+      }
+
+      .temp-indicator {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        height: 8px;
+        margin-top: -4px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface, #131316);
+        opacity: 0.85;
+        pointer-events: none;
+        transition: top var(--m3e-spring-spatial-fast);
+      }
+
+      .temp-indicator.is-dragging {
+        transition: none;
+      }
+
+      .swatch-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+      }
+
+      .swatch-btn {
+        width: 44px;
+        height: 44px;
+        border: 0;
+        padding: 0;
+        border-radius: 50%;
+        cursor: pointer;
+        transition:
+          border-radius var(--m3e-spring-bouncy),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .swatch-btn.is-selected {
+        border-radius: 16px;
+      }
+
+      .swatch-btn:active {
+        transform: scale(0.9);
+      }
+    `,
+  ];
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'm3e-color-selector': M3EColorSelector;
+  }
+}
