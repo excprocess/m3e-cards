@@ -36,13 +36,13 @@ import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { getLocale, t } from '../utils/i18n';
 import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 import '../components/m3e-loading-indicator';
-import { executeRemoteCommand, type RemoteActionKey } from '../utils/remote-commands';
 import {
   remoteCustomControlStyles,
-  renderRemoteCustomControls,
   type RemoteSelectorRequest,
 } from '../utils/remote-custom-controls';
 import './m3e-media-player-card';
+import './m3e-remote-card';
+import type { M3ERemoteCardConfig } from './m3e-remote-card';
 import type { M3EMediaPopup } from '../components/m3e-media-popup';
 import '../components/m3e-media-popup';
 import type { M3EPlantPopup } from '../components/m3e-plant-popup';
@@ -184,7 +184,6 @@ interface ContainerDeviceEntities {
 }
 
 const CHEVRON_DOWN_SVG = html`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 8.59a1 1 0 0 1 1.41 0L12 11.77l3.18-3.18a1 1 0 1 1 1.41 1.41l-3.88 3.88a1 1 0 0 1-1.42 0L7.41 10a1 1 0 0 1 0-1.41Z"/></svg>`;
-const CHEVRON_UP_SVG = html`<svg viewBox="0 0 24 24" class="m3-chevron" aria-hidden="true"><path fill="currentColor" d="M7.41 15.41a1 1 0 0 1 0-1.41l3.88-3.88a1 1 0 0 1 1.42 0L16.59 14a1 1 0 1 1-1.41 1.41L12 12.23l-3.18 3.18a1 1 0 0 1-1.41 0Z"/></svg>`;
 
 const DIAL_START_DEG = 135; // bottom-left
 const DIAL_SWEEP_DEG = 270; // 270 deg clockwise to bottom-right
@@ -297,20 +296,6 @@ export class M3EStatusCard extends LitElement {
   private _relativeTimer: number | null = null;
   @state() private _relativeTick = 0;
 
-  // Google Home Remote Touchpad gesture state
-  @state() private _padOffsetX = 0;
-  @state() private _padOffsetY = 0;
-  @state() private _padActive = false;
-  @state() private _padTapPulse = false;
-  private _padPointerId: number | null = null;
-  private _padStartX = 0;
-  private _padStartY = 0;
-  private _padSwiped = false;
-  private _padDir: 'dpad_up' | 'dpad_down' | 'dpad_left' | 'dpad_right' | null = null;
-  private _padRepeatTimer: number | null = null;
-  private _padHoldTimer: number | null = null;
-  private _padPulseTimer: number | null = null;
-
   public static getStubConfig(hass?: HomeAssistant): M3EStatusCardConfig {
     const entity = hass
       ? Object.keys(hass.states).find(
@@ -376,7 +361,6 @@ export class M3EStatusCard extends LitElement {
     this._mediaPopupEl?.forceClose();
     this._plantPopupEl?.forceClose();
     this._clearLongPress();
-    this._clearPadTimers();
     this._clearContainerTimers();
     if (this._relativeTimer !== null) {
       window.clearInterval(this._relativeTimer);
@@ -1502,19 +1486,6 @@ export class M3EStatusCard extends LitElement {
       this._pendingClimateOpt = null;
     }, 6000);
     return true;
-  }
-
-  private _openRemoteSelectorSheet(req: RemoteSelectorRequest): void {
-    if (this._remoteSheetCloseTimer !== null) {
-      window.clearTimeout(this._remoteSheetCloseTimer);
-      this._remoteSheetCloseTimer = null;
-    }
-    this._remoteSheetClosing = false;
-    if (!this._remoteSelectorSheet) {
-      clearSubSheet(this._remoteSheetToken);
-      this._remoteSheetToken = pushSubSheet(() => this._closeRemoteSelectorSheet(true));
-    }
-    this._remoteSelectorSheet = req;
   }
 
   private _closeRemoteSelectorSheet(fromBack = false): void {
@@ -3157,520 +3128,30 @@ export class M3EStatusCard extends LitElement {
     `;
   }
 
-  private _clearPadTimers(): void {
-    if (this._padHoldTimer !== null) {
-      window.clearTimeout(this._padHoldTimer);
-      this._padHoldTimer = null;
-    }
-    if (this._padRepeatTimer !== null) {
-      window.clearInterval(this._padRepeatTimer);
-      this._padRepeatTimer = null;
-    }
-    if (this._padPulseTimer !== null) {
-      window.clearTimeout(this._padPulseTimer);
-      this._padPulseTimer = null;
-    }
-  }
-
-  private _startPadRepeat(dir: 'dpad_up' | 'dpad_down' | 'dpad_left' | 'dpad_right'): void {
-    if (this._padHoldTimer !== null) window.clearTimeout(this._padHoldTimer);
-    if (this._padRepeatTimer !== null) window.clearInterval(this._padRepeatTimer);
-    this._padHoldTimer = window.setTimeout(() => {
-      this._padHoldTimer = null;
-      this._padRepeatTimer = window.setInterval(() => {
-        if (this._padDir === dir) {
-          this._triggerRemoteKey(dir);
-          navigator.vibrate?.(8);
-        }
-      }, 220);
-    }, 420);
-  }
-
-  private _onPadPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0) return;
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    this._padPointerId = e.pointerId;
-    this._padStartX = e.clientX;
-    this._padStartY = e.clientY;
-    this._padSwiped = false;
-    this._padDir = null;
-    this._padActive = true;
-    this._padOffsetX = 0;
-    this._padOffsetY = 0;
-  };
-
-  private _onPadPointerMove = (e: PointerEvent): void => {
-    if (this._padPointerId !== e.pointerId) return;
-    const el = e.currentTarget as HTMLElement;
-    const rect = el.getBoundingClientRect();
-    const dx = e.clientX - this._padStartX;
-    const dy = e.clientY - this._padStartY;
-
-    const maxX = Math.max(24, rect.width / 2 - 28);
-    const maxY = Math.max(20, rect.height / 2 - 28);
-    this._padOffsetX = Math.max(-maxX, Math.min(maxX, dx * 0.85));
-    this._padOffsetY = Math.max(-maxY, Math.min(maxY, dy * 0.85));
-
-    const dist = Math.hypot(dx, dy);
-    if (dist >= 24) {
-      const dir: 'dpad_up' | 'dpad_down' | 'dpad_left' | 'dpad_right' =
-        Math.abs(dx) >= Math.abs(dy)
-          ? dx > 0
-            ? 'dpad_right'
-            : 'dpad_left'
-          : dy > 0
-            ? 'dpad_down'
-            : 'dpad_up';
-
-      if (!this._padSwiped || this._padDir !== dir) {
-        this._padSwiped = true;
-        this._padDir = dir;
-        this._triggerRemoteKey(dir);
-        navigator.vibrate?.(12);
-        this._startPadRepeat(dir);
-      }
-    }
-  };
-
-  private _onPadPointerUp = (e: PointerEvent): void => {
-    if (this._padPointerId !== e.pointerId) return;
-    const el = e.currentTarget as HTMLElement;
-    if (el.hasPointerCapture(e.pointerId)) {
-      el.releasePointerCapture(e.pointerId);
-    }
-    const wasSwiped = this._padSwiped;
-    this._padPointerId = null;
-    this._padActive = false;
-    this._padDir = null;
-    this._padOffsetX = 0;
-    this._padOffsetY = 0;
-    if (this._padHoldTimer !== null) {
-      window.clearTimeout(this._padHoldTimer);
-      this._padHoldTimer = null;
-    }
-    if (this._padRepeatTimer !== null) {
-      window.clearInterval(this._padRepeatTimer);
-      this._padRepeatTimer = null;
-    }
-
-    if (!wasSwiped && e.type === 'pointerup') {
-      this._triggerRemoteKey('dpad_center');
-      navigator.vibrate?.(10);
-      this._padTapPulse = true;
-      if (this._padPulseTimer !== null) window.clearTimeout(this._padPulseTimer);
-      this._padPulseTimer = window.setTimeout(() => {
-        this._padTapPulse = false;
-        this._padPulseTimer = null;
-      }, 180);
-    }
-  };
-
-  private _triggerRemoteKey(key: RemoteActionKey): void {
-    if (!this.hass || !this._config) return;
-    executeRemoteCommand(
-      this.hass,
-      this._config.entity,
-      key,
-      this._config.remote_buttons,
-      this._config.remote_device,
-      this._config.remote_entity,
-    );
-  }
-
   private _renderRemotePopup() {
-    const media = this._mediaEntity;
-    const targetEnt = media ?? this._entity;
-    const statusEnt = this._statusEntity ?? targetEnt;
-    const rawState = String(statusEnt?.state ?? '').toLowerCase();
-    const hasPowerState =
-      Boolean(rawState) && rawState !== 'unavailable' && rawState !== 'unknown';
-    const isPowerOn = hasPowerState && rawState !== 'off' && rawState !== 'standby';
-
-    const rawMuted = targetEnt?.attributes.is_volume_muted;
-    const hasMuteState = typeof rawMuted === 'boolean';
-    const isMuted = rawMuted === true;
-
-    const mediaState = String(media?.state ?? '').toLowerCase();
-    const isPlaying = mediaState === 'playing';
-    const isPaused = mediaState === 'paused';
-
-    const currentSource = String(targetEnt?.attributes.source ?? '').trim();
-    const sourceList = Array.isArray(targetEnt?.attributes.source_list)
-      ? Array.from(
-          new Set(
-            (targetEnt!.attributes.source_list as unknown[])
-              .map((s) => String(s ?? '').trim())
-              .filter(Boolean),
-          ),
-        )
-      : [];
-    const sourceLabel = currentSource || t(this.hass, 'sources');
-
-    const currentSoundMode = String(targetEnt?.attributes.sound_mode ?? '').trim();
-    const soundModeList = Array.isArray(targetEnt?.attributes.sound_mode_list)
-      ? Array.from(
-          new Set(
-            (targetEnt!.attributes.sound_mode_list as unknown[])
-              .map((s) => String(s ?? '').trim())
-              .filter(Boolean),
-          ),
-        )
-      : [];
-
-    const sf = Number(media?.attributes.supported_features ?? 0);
-    const rb = this._config?.remote_buttons ?? {};
-    const hasRemote = Boolean(
-      this._config?.remote_entity || this._entity?.entity_id.startsWith('remote.'),
-    );
-
-    const showNav =
-      this._config?.remote_show_nav ??
-      (hasRemote || Boolean(rb.dpad_up || rb.dpad_down || rb.dpad_left || rb.dpad_right || rb.dpad_center));
-    const showBack = hasRemote || Boolean(rb.back);
-    const showHome = hasRemote || Boolean(rb.home);
-    const showAssist = hasRemote || Boolean(rb.assist);
-
-    const showVolume = Boolean(rb.volume_up || rb.volume_down || (sf & 1024) || (sf & 4) || hasRemote);
-    const showMute = Boolean(rb.mute || rb.unmute || (sf & 8) || hasMuteState);
-    const showPower = Boolean(rb.power_on || rb.power_off || (sf & 128) || (sf & 256) || hasRemote);
-
-    const showPrev = Boolean(rb.prev || (sf & 16));
-    const showPlay = Boolean(rb.play || (sf & 16384));
-    const showPause = Boolean(rb.pause || (sf & 1));
-    const showNext = Boolean(rb.next || (sf & 32));
-    const showTransport = showPrev || showPlay || showPause || showNext;
-    const showChannels = Boolean(rb.ch_up || rb.ch_down);
-
-    const hasSources = sourceList.length > 0 && Boolean(media);
-    const hasSoundModes = soundModeList.length > 0 && Boolean(media);
+    if (!this._config) return nothing;
+    const remoteCfg = {
+      type: 'custom:m3e-remote-card',
+      entity: this._config.entity,
+      transparent: true,
+      ...(this._config.remote_entity ? { remote_entity: this._config.remote_entity } : {}),
+      ...(this._config.remote_device ? { remote_device: this._config.remote_device } : {}),
+      ...(this._config.remote_show_nav !== undefined
+        ? { show_touchpad: this._config.remote_show_nav }
+        : {}),
+      ...(this._config.remote_buttons ? { remote_buttons: this._config.remote_buttons } : {}),
+      ...(this._config.remote_custom_controls
+        ? { remote_custom_controls: this._config.remote_custom_controls }
+        : {}),
+      ...(this._config.remote_config ?? {}),
+    } as M3ERemoteCardConfig;
 
     return html`
-      ${showNav
-        ? html`
-            <!-- Compact Google Home Gesture Touchpad -->
-            <div
-              class="remote-touchpad ${this._padActive ? 'is-dragging' : ''}"
-              role="application"
-              aria-label="Navigation touchpad"
-              @pointerdown=${this._onPadPointerDown}
-              @pointermove=${this._onPadPointerMove}
-              @pointerup=${this._onPadPointerUp}
-              @pointercancel=${this._onPadPointerUp}
-            >
-              <span
-                class="touchpad-dot ${this._padActive ? 'is-dragging' : ''} ${this._padTapPulse ? 'is-pulsing' : ''}"
-                style="transform: translate3d(${this._padOffsetX}px, ${this._padOffsetY}px, 0)"
-                aria-hidden="true"
-              ></span>
-            </div>
-
-            ${showBack || showHome || showAssist
-              ? html`
-                  <!-- Essential Navigation Buttons (gated by capability/config) -->
-                  <div class="remote-essential-row">
-                    ${showBack
-                      ? html`
-                          <button
-                            type="button"
-                            class="essential-btn"
-                            aria-label="Back"
-                            @click=${() => this._triggerRemoteKey('back')}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z" />
-                            </svg>
-                          </button>
-                        `
-                      : nothing}
-
-                    ${showHome
-                      ? html`
-                          <button
-                            type="button"
-                            class="essential-btn is-home"
-                            aria-label="Home"
-                            @click=${() => this._triggerRemoteKey('home')}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path
-                                fill="currentColor"
-                                d="M12 5.69 17 10.19V18h-2v-6H9v6H7v-7.81l5-4.5M12 3 2 12h3v8h6v-6h2v6h6v-8h3L12 3Z"
-                              />
-                            </svg>
-                          </button>
-                        `
-                      : nothing}
-
-                    ${showAssist
-                      ? html`
-                          <button
-                            type="button"
-                            class="essential-btn is-assist"
-                            aria-label="Assistant"
-                            @click=${() => this._triggerRemoteKey('assist')}
-                          >
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <circle cx="9.2" cy="10.2" r="3.4" fill="currentColor" />
-                              <circle cx="16.4" cy="8.4" r="1.7" fill="currentColor" />
-                              <circle cx="15.4" cy="13.4" r="2.1" fill="currentColor" />
-                              <circle cx="19.5" cy="11.2" r="1" fill="currentColor" />
-                            </svg>
-                          </button>
-                        `
-                      : nothing}
-                  </div>
-                `
-              : nothing}
-          `
-        : nothing}
-
-      ${showVolume
-        ? html`
-            <div class="remote-hero">
-              <div class="rocker-pill">
-                <button
-                  type="button"
-                  class="rocker-half"
-                  aria-label="Volume up"
-                  @click=${() => this._triggerRemoteKey('volume_up')}
-                >
-                  <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77Z"/></svg>
-                </button>
-                <span class="rocker-divider"></span>
-                <button
-                  type="button"
-                  class="rocker-half"
-                  aria-label="Volume down"
-                  @click=${() => this._triggerRemoteKey('volume_down')}
-                >
-                  <svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02ZM5 9v6h4l5 5V4L9 9H5Z"/></svg>
-                </button>
-              </div>
-            </div>
-          `
-        : nothing}
-
-      <div class="modular-stack">
-        ${showMute
-          ? html`
-              <!-- Segmented M3 Pill: Unmute | Mute -->
-              <div class="split-pill ${hasMuteState ? 'has-state' : ''}" role="group" aria-label="Audio">
-                ${hasMuteState
-                  ? html`<span class="split-indicator ${isMuted ? 'is-right' : 'is-left'}" aria-hidden="true"></span>`
-                  : nothing}
-                <button
-                  type="button"
-                  class="split-half ${hasMuteState && !isMuted ? 'is-selected' : ''}"
-                  aria-pressed=${hasMuteState ? String(!isMuted) : 'false'}
-                  @click=${() => this._triggerRemoteKey('unmute')}
-                >
-                  ${t(this.hass, 'unmute')}
-                </button>
-                ${!hasMuteState ? html`<span class="split-vdivider"></span>` : nothing}
-                <button
-                  type="button"
-                  class="split-half ${hasMuteState && isMuted ? 'is-selected' : ''}"
-                  aria-pressed=${hasMuteState ? String(isMuted) : 'false'}
-                  @click=${() => this._triggerRemoteKey('mute')}
-                >
-                  ${t(this.hass, 'mute')}
-                </button>
-              </div>
-            `
-          : nothing}
-
-        ${showPower
-          ? html`
-              <!-- Segmented M3 Pill: On | Off -->
-              <div class="split-pill ${hasPowerState ? 'has-state' : ''}" role="group" aria-label="Power">
-                ${hasPowerState
-                  ? html`<span class="split-indicator ${isPowerOn ? 'is-left' : 'is-right'}" aria-hidden="true"></span>`
-                  : nothing}
-                <button
-                  type="button"
-                  class="split-half ${hasPowerState && isPowerOn ? 'is-selected' : ''}"
-                  aria-pressed=${hasPowerState ? String(isPowerOn) : 'false'}
-                  @click=${() => this._triggerRemoteKey('power_on')}
-                >
-                  ${t(this.hass, 'on')}
-                </button>
-                ${!hasPowerState ? html`<span class="split-vdivider"></span>` : nothing}
-                <button
-                  type="button"
-                  class="split-half ${hasPowerState && !isPowerOn ? 'is-selected' : ''}"
-                  aria-pressed=${hasPowerState ? String(!isPowerOn) : 'false'}
-                  @click=${() => this._triggerRemoteKey('power_off')}
-                >
-                  ${t(this.hass, 'off')}
-                </button>
-              </div>
-            `
-          : nothing}
-
-        ${showTransport
-          ? html`
-              <!-- M3 Expressive Transport Row -->
-              <div class="transport-row">
-                ${showPrev
-                  ? html`
-                      <button
-                        type="button"
-                        class="transport-icon is-prev"
-                        aria-label=${t(this.hass, 'previous')}
-                        @click=${() => this._triggerRemoteKey('prev')}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path fill="currentColor" d="M6 6h2v12H6V6Zm3.5 6 8.5 6V6l-8.5 6Z" />
-                        </svg>
-                      </button>
-                    `
-                  : nothing}
-                ${showPlay
-                  ? html`
-                      <button
-                        type="button"
-                        class="transport-circle ${isPlaying ? 'is-active' : ''}"
-                        aria-label=${t(this.hass, 'play')}
-                        aria-pressed=${String(isPlaying)}
-                        @click=${() => this._triggerRemoteKey('play')}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path
-                            fill="currentColor"
-                            d="M8 5.8v12.4c0 .86.94 1.38 1.66.92l9.7-6.2a1.09 1.09 0 0 0 0-1.84l-9.7-6.2C8.94 4.42 8 4.94 8 5.8Z"
-                          />
-                        </svg>
-                      </button>
-                    `
-                  : nothing}
-                ${showPause
-                  ? html`
-                      <button
-                        type="button"
-                        class="transport-circle ${isPaused ? 'is-active' : ''}"
-                        aria-label=${t(this.hass, 'pause')}
-                        aria-pressed=${String(isPaused)}
-                        @click=${() => this._triggerRemoteKey('pause')}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <rect x="6.5" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                          <rect x="13.7" y="5" width="3.8" height="14" rx="1.6" fill="currentColor" />
-                        </svg>
-                      </button>
-                    `
-                  : nothing}
-                ${showNext
-                  ? html`
-                      <button
-                        type="button"
-                        class="transport-icon is-next"
-                        aria-label=${t(this.hass, 'next')}
-                        @click=${() => this._triggerRemoteKey('next')}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true">
-                          <path fill="currentColor" d="M16 6h2v12h-2V6ZM6 18l8.5-6L6 6v12Z" />
-                        </svg>
-                      </button>
-                    `
-                  : nothing}
-              </div>
-            `
-          : nothing}
-
-        ${showChannels
-          ? html`
-              <div class="channel-pill">
-                <button
-                  type="button"
-                  class="channel-btn"
-                  aria-label="Channel down"
-                  @click=${() => this._triggerRemoteKey('ch_down')}
-                >
-                  ${CHEVRON_DOWN_SVG}
-                </button>
-                <span class="channel-label">CH</span>
-                <button
-                  type="button"
-                  class="channel-btn"
-                  aria-label="Channel up"
-                  @click=${() => this._triggerRemoteKey('ch_up')}
-                >
-                  ${CHEVRON_UP_SVG}
-                </button>
-              </div>
-            `
-          : nothing}
-
-        ${hasSources || hasSoundModes
-          ? html`
-              <div class="remote-selector-grid">
-                ${hasSources
-                  ? html`
-                      <button
-                        type="button"
-                        class="secondary-action-card"
-                        @click=${() => {
-                          this._openRemoteSelectorSheet({
-                            title: t(this.hass, 'sources'),
-                            options: sourceList,
-                            current: currentSource,
-                            onSelect: (src: string) => {
-                              this.hass?.callService('media_player', 'select_source', {
-                                entity_id: media!.entity_id,
-                                source: src,
-                              });
-                            },
-                          });
-                        }}
-                      >
-                        <span>${sourceLabel}</span>
-                        <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
-                      </button>
-                    `
-                  : nothing}
-
-                ${hasSoundModes
-                  ? html`
-                      <button
-                        type="button"
-                        class="secondary-action-card"
-                        @click=${() => {
-                          this._openRemoteSelectorSheet({
-                            title: 'Sound mode',
-                            options: soundModeList,
-                            current: currentSoundMode,
-                            onSelect: (mode: string) => {
-                              this.hass?.callService('media_player', 'select_sound_mode', {
-                                entity_id: media!.entity_id,
-                                sound_mode: mode,
-                              });
-                            },
-                          });
-                        }}
-                      >
-                        <span>${currentSoundMode || 'Sound mode'}</span>
-                        <span class="trait-chevron">${CHEVRON_DOWN_SVG}</span>
-                      </button>
-                    `
-                  : nothing}
-              </div>
-            `
-          : nothing}
-
-        ${renderRemoteCustomControls(
-          this.hass,
-          this._config!.entity,
-          this._config?.remote_custom_controls,
-          this._config?.remote_buttons,
-          this._config?.remote_device,
-          (req) => {
-            this._openRemoteSelectorSheet(req);
-          },
-          (eid) => this._openMoreInfo(eid),
-          this._config?.remote_entity,
-        )}
-      </div>
+      <m3e-remote-card
+        .hass=${this.hass}
+        .hideHeader=${true}
+        .remoteConfig=${remoteCfg}
+      ></m3e-remote-card>
     `;
   }
 

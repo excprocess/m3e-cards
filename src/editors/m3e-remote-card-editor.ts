@@ -19,6 +19,11 @@ function normalizeSelectors(
 @customElement('m3e-remote-card-editor')
 export class M3ERemoteCardEditor extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ type: Boolean }) public embedded = false;
+  @property({ attribute: false })
+  public set remoteConfig(cfg: M3ERemoteCardConfig | undefined) {
+    if (cfg) this.setConfig(cfg);
+  }
   @state() private _config?: M3ERemoteCardConfig;
 
   public setConfig(config: M3ERemoteCardConfig): void {
@@ -146,16 +151,22 @@ export class M3ERemoteCardEditor extends LitElement {
     const buttons = this._config.extra_buttons ?? [];
 
     const mainSchema = [
-      { name: 'entity', required: true, selector: { entity: { domain: ['remote', 'media_player'] } } },
+      ...(this.embedded
+        ? []
+        : [{ name: 'entity', required: true, selector: { entity: { domain: ['remote', 'media_player'] } } }]),
       { name: 'media_player_entity', selector: { entity: { domain: 'media_player' } } },
-      {
-        type: 'grid',
-        name: '',
-        schema: [
-          { name: 'name', selector: { entity_name: {} }, context: { entity: 'entity' } },
-          { name: 'icon', selector: { icon: {} } },
-        ],
-      },
+      ...(this.embedded
+        ? []
+        : [
+            {
+              type: 'grid',
+              name: '',
+              schema: [
+                { name: 'name', selector: { entity_name: {} }, context: { entity: 'entity' } },
+                { name: 'icon', selector: { icon: {} } },
+              ],
+            },
+          ]),
       {
         type: 'grid',
         name: '',
@@ -175,25 +186,42 @@ export class M3ERemoteCardEditor extends LitElement {
     ];
 
     const advancedSchema = [
-      {
-        type: 'grid',
-        name: '',
-        schema: [
-          {
-            name: 'pad_mode',
-            selector: {
-              select: {
-                mode: 'dropdown',
-                options: [
-                  { value: 'touchpad', label: 'Touchpad (Google Home)' },
-                  { value: 'dpad', label: 'D-Pad (Frecce + OK)' },
-                ],
+      ...(this.embedded
+        ? [
+            {
+              name: 'pad_mode',
+              selector: {
+                select: {
+                  mode: 'dropdown',
+                  options: [
+                    { value: 'touchpad', label: 'Touchpad (Google Home)' },
+                    { value: 'dpad', label: 'D-Pad (Frecce + OK)' },
+                  ],
+                },
               },
             },
-          },
-          { name: 'transparent', selector: { boolean: {} } },
-        ],
-      },
+          ]
+        : [
+            {
+              type: 'grid',
+              name: '',
+              schema: [
+                {
+                  name: 'pad_mode',
+                  selector: {
+                    select: {
+                      mode: 'dropdown',
+                      options: [
+                        { value: 'touchpad', label: 'Touchpad (Google Home)' },
+                        { value: 'dpad', label: 'D-Pad (Frecce + OK)' },
+                      ],
+                    },
+                  },
+                },
+                { name: 'transparent', selector: { boolean: {} } },
+              ],
+            },
+          ]),
       { name: 'remote_entity', selector: { entity: { domain: ['remote', 'media_player'] } } },
       { name: 'remote_device', selector: { text: {} } },
     ];

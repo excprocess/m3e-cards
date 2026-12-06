@@ -2,10 +2,10 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type {
   HomeAssistant,
-  M3ERemoteCustomControl,
   M3EStatusCardConfig,
   M3EStatusPopupType,
 } from '../types/home-assistant';
+import type { M3ERemoteCardConfig } from '../cards/m3e-remote-card';
 import {
   ensureCardFeaturesEditorLoaded,
   type LovelaceCardFeatureConfig,
@@ -14,7 +14,7 @@ import {
 } from '../utils/ha-card-features';
 import { findSiblingEntityId } from '../utils/remote-commands';
 import '../utils/m3e-feature-sub-editor';
-import './m3e-remote-custom-controls-editor';
+import './m3e-remote-card-editor';
 
 @customElement('m3e-status-card-editor')
 export class M3EStatusCardEditor extends LitElement {
@@ -855,29 +855,47 @@ export class M3EStatusCardEditor extends LitElement {
           : nothing}
 
         ${this._resolvedType() === 'remote'
-          ? html`
-              <ha-expansion-panel outlined>
-                <ha-icon slot="leading-icon" icon="mdi:remote"></ha-icon>
-                <span slot="header">
-                  Pulsanti e Pillole Personalizzate (${this._config.remote_custom_controls?.length ?? 0})
-                </span>
-                <div class="panel-body">
-                  <m3e-remote-custom-controls-editor
-                    .hass=${this.hass}
-                    .controls=${this._config.remote_custom_controls ?? []}
-                    @controls-changed=${(
-                      e: CustomEvent<{ controls: M3ERemoteCustomControl[] }>,
-                    ) => {
-                      if (!this._config) return;
-                      this._emitConfig({
-                        ...this._config,
-                        remote_custom_controls: e.detail.controls,
-                      });
-                    }}
-                  ></m3e-remote-custom-controls-editor>
-                </div>
-              </ha-expansion-panel>
-            `
+          ? (() => {
+              const isIt = (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+              const remoteCfg: M3ERemoteCardConfig = {
+                type: 'custom:m3e-remote-card',
+                entity: this._config.entity,
+                ...(this._config.remote_entity ? { remote_entity: this._config.remote_entity } : {}),
+                ...(this._config.remote_device ? { remote_device: this._config.remote_device } : {}),
+                ...((this._config.remote_config ?? {}) as Partial<M3ERemoteCardConfig>),
+              };
+              return html`
+                <ha-expansion-panel outlined>
+                  <ha-icon slot="leading-icon" icon="mdi:remote"></ha-icon>
+                  <span slot="header">
+                    ${isIt ? 'Configurazione Telecomando / TV' : 'Remote / TV configuration'}
+                  </span>
+                  <div class="panel-body">
+                    <m3e-remote-card-editor
+                      .embedded=${true}
+                      .hass=${this.hass}
+                      .remoteConfig=${remoteCfg}
+                      @config-changed=${(e: CustomEvent<{ config: M3ERemoteCardConfig }>) => {
+                        e.stopPropagation();
+                        if (!this._config) return;
+                        const {
+                          type: _t,
+                          entity: _e,
+                          name: _n,
+                          icon: _i,
+                          transparent: _tr,
+                          ...rest
+                        } = e.detail.config;
+                        this._emitConfig({
+                          ...this._config,
+                          remote_config: rest as Record<string, unknown>,
+                        });
+                      }}
+                    ></m3e-remote-card-editor>
+                  </div>
+                </ha-expansion-panel>
+              `;
+            })()
           : nothing}
 
         <ha-expansion-panel outlined>

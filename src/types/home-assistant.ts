@@ -623,6 +623,8 @@ export interface M3EStatusCardConfig extends LovelaceCardConfig {
   remote_buttons?: M3ERemoteButtonsConfig;
   /** Optional custom native M3 buttons & segmented pills at the bottom of Remote popup */
   remote_custom_controls?: M3ERemoteCustomControl[];
+  /** Full embedded Remote Card configuration (synced with m3e-remote-card) */
+  remote_config?: Record<string, unknown>;
   /** Action for "Media & Controls" button in Media popup: popup (default M3E Now Playing) or more-info (native HA) */
   media_controls_action?: 'popup' | 'more-info';
   /** Native Home Assistant & HACS Card Features rendered in a sub-row */

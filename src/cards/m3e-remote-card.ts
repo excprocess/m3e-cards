@@ -61,6 +61,11 @@ const CHEVRON_RIGHT_SVG = html`
 @customElement('m3e-remote-card')
 export class M3ERemoteCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
+  @property({ type: Boolean }) public hideHeader = false;
+  @property({ attribute: false })
+  public set remoteConfig(cfg: M3ERemoteCardConfig | undefined) {
+    if (cfg) this.setConfig(cfg);
+  }
   @state() private _config?: M3ERemoteCardConfig;
 
   @state() private _padOffsetX = 0;
@@ -160,6 +165,7 @@ export class M3ERemoteCard extends LitElement {
     }
     if (
       changedProps.has('_config') ||
+      changedProps.has('hideHeader') ||
       changedProps.has('_padOffsetX') ||
       changedProps.has('_padOffsetY') ||
       changedProps.has('_padActive') ||
@@ -598,47 +604,51 @@ export class M3ERemoteCard extends LitElement {
         class="remote-card is-wide-card ${this._config.transparent ? 'is-transparent' : ''}"
       >
         <!-- Header -->
-        <div class="remote-header">
-          <button
-            type="button"
-            class="header-id"
-            @click=${() => targetEnt && this._openMoreInfo(targetEnt.entity_id)}
-          >
-            <span class="header-icon ${isPowerOn ? 'is-on' : ''}">${this._renderHeaderIcon()}</span>
-            <span class="header-meta">
-              <span class="header-title">${title}</span>
-              <span class="header-sub">${subtitle}</span>
-            </span>
-          </button>
+        ${this.hideHeader
+          ? nothing
+          : html`
+              <div class="remote-header">
+                <button
+                  type="button"
+                  class="header-id"
+                  @click=${() => targetEnt && this._openMoreInfo(targetEnt.entity_id)}
+                >
+                  <span class="header-icon ${isPowerOn ? 'is-on' : ''}">${this._renderHeaderIcon()}</span>
+                  <span class="header-meta">
+                    <span class="header-title">${title}</span>
+                    <span class="header-sub">${subtitle}</span>
+                  </span>
+                </button>
 
-          <div class="header-actions">
-            ${showPower
-              ? html`
-                  <button
-                    type="button"
-                    class="power-btn ${isPowerOn ? 'is-on' : ''}"
-                    aria-label=${isPowerOn ? t(this.hass, 'off') : t(this.hass, 'on')}
-                    aria-pressed=${String(isPowerOn)}
-                    @click=${() => {
-                      this._pending.start('power', String(statusEnt?.state ?? ''));
-                      this._triggerKey(isPowerOn ? 'power_off' : 'power_on');
-                    }}
-                  >
-                    ${this._pending.isPending('power')
-                      ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
-                      : html`
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              fill="currentColor"
-                              d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.16.98-4.09 2.58-5.41L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
-                            />
-                          </svg>
-                        `}
-                  </button>
-                `
-              : nothing}
-          </div>
-        </div>
+                <div class="header-actions">
+                  ${showPower
+                    ? html`
+                        <button
+                          type="button"
+                          class="power-btn ${isPowerOn ? 'is-on' : ''}"
+                          aria-label=${isPowerOn ? t(this.hass, 'off') : t(this.hass, 'on')}
+                          aria-pressed=${String(isPowerOn)}
+                          @click=${() => {
+                            this._pending.start('power', String(statusEnt?.state ?? ''));
+                            this._triggerKey(isPowerOn ? 'power_off' : 'power_on');
+                          }}
+                        >
+                          ${this._pending.isPending('power')
+                            ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
+                            : html`
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                  <path
+                                    fill="currentColor"
+                                    d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12c0 3.87-3.13 7-7 7s-7-3.13-7-7c0-2.16.98-4.09 2.58-5.41L6.17 5.17A8.932 8.932 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+                                  />
+                                </svg>
+                              `}
+                        </button>
+                      `
+                    : nothing}
+                </div>
+              </div>
+            `}
 
         <!-- Hero Zone: Touchpad / D-Pad + Vertical Volume Rocker -->
         ${showTouchpad || showVolume

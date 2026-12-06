@@ -10,8 +10,6 @@ interface ColorPreset {
   nameEn: string;
   hex: string;
   rgb: [number, number, number];
-  xPct: number;
-  yPct: number;
 }
 
 interface TempPreset {
@@ -22,12 +20,12 @@ interface TempPreset {
 }
 
 const COLOR_PRESETS: ColorPreset[] = [
-  { nameIt: 'Rosa intenso', nameEn: 'Hot pink', hex: '#F45B9E', rgb: [244, 91, 158], xPct: 76, yPct: 34 },
-  { nameIt: 'Ambra calda', nameEn: 'Warm amber', hex: '#FFB347', rgb: [255, 179, 71], xPct: 78, yPct: 68 },
-  { nameIt: 'Giallo sole', nameEn: 'Sun yellow', hex: '#FFE066', rgb: [255, 224, 102], xPct: 62, yPct: 78 },
-  { nameIt: 'Menta', nameEn: 'Mint', hex: '#66E0A3', rgb: [102, 224, 163], xPct: 28, yPct: 62 },
-  { nameIt: 'Blu cielo', nameEn: 'Sky blue', hex: '#6BA4FF', rgb: [107, 164, 255], xPct: 36, yPct: 24 },
-  { nameIt: 'Lavanda', nameEn: 'Lavender', hex: '#C78BFF', rgb: [199, 139, 255], xPct: 58, yPct: 22 },
+  { nameIt: 'Rosa intenso', nameEn: 'Hot pink', hex: '#F45B9E', rgb: [244, 91, 158] },
+  { nameIt: 'Ambra calda', nameEn: 'Warm amber', hex: '#FFB347', rgb: [255, 179, 71] },
+  { nameIt: 'Giallo sole', nameEn: 'Sun yellow', hex: '#FFE066', rgb: [255, 224, 102] },
+  { nameIt: 'Menta', nameEn: 'Mint', hex: '#66E0A3', rgb: [102, 224, 163] },
+  { nameIt: 'Blu cielo', nameEn: 'Sky blue', hex: '#6BA4FF', rgb: [107, 164, 255] },
+  { nameIt: 'Lavanda', nameEn: 'Lavender', hex: '#C78BFF', rgb: [199, 139, 255] },
 ];
 
 const TEMP_PRESETS: TempPreset[] = [
@@ -37,33 +35,70 @@ const TEMP_PRESETS: TempPreset[] = [
   { labelIt: 'Luce diurna', labelEn: 'Daylight', kelvin: 6500, hex: '#B8D4FF' },
 ];
 
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  const sn = s / 100;
-  const ln = l / 100;
-  const a = sn * Math.min(ln, 1 - ln);
-  const f = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const c = ln - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-    return Math.round(255 * c);
-  };
-  return [f(0), f(8), f(4)];
+function hsvToRgb(hDeg: number, sPct: number, vPct = 100): [number, number, number] {
+  const h = ((hDeg % 360) + 360) % 360;
+  const s = Math.max(0, Math.min(100, sPct)) / 100;
+  const v = Math.max(0, Math.min(100, vPct)) / 100;
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let rp = 0;
+  let gp = 0;
+  let bp = 0;
+  if (h < 60) {
+    rp = c;
+    gp = x;
+  } else if (h < 120) {
+    rp = x;
+    gp = c;
+  } else if (h < 180) {
+    gp = c;
+    bp = x;
+  } else if (h < 240) {
+    gp = x;
+    bp = c;
+  } else if (h < 300) {
+    rp = x;
+    bp = c;
+  } else {
+    rp = c;
+    bp = x;
+  }
+  return [
+    Math.round((rp + m) * 255),
+    Math.round((gp + m) * 255),
+    Math.round((bp + m) * 255),
+  ];
 }
 
-function rgbToHsl([r, g, b]: [number, number, number]): [number, number, number] {
-  const rn = r / 255;
-  const gn = g / 255;
-  const bn = b / 255;
+function rgbToHsv([r, g, b]: [number, number, number]): [number, number, number] {
+  const rn = Math.max(0, Math.min(255, r)) / 255;
+  const gn = Math.max(0, Math.min(255, g)) / 255;
+  const bn = Math.max(0, Math.min(255, b)) / 255;
   const max = Math.max(rn, gn, bn);
   const min = Math.min(rn, gn, bn);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l * 100];
   const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
   let h = 0;
-  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
-  else if (max === gn) h = (bn - rn) / d + 2;
-  else h = (rn - gn) / d + 4;
-  return [h * 60, s * 100, l * 100];
+  if (d !== 0) {
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  const s = max === 0 ? 0 : (d / max) * 100;
+  const v = max * 100;
+  return [h, s, v];
+}
+
+function rgbToWheelPct(rgb: [number, number, number]): { x: number; y: number } {
+  const [h, s] = rgbToHsv(rgb);
+  const rad = (h * Math.PI) / 180;
+  const rPct = (Math.min(100, Math.max(0, s)) / 100) * 45;
+  return {
+    x: 50 + rPct * Math.cos(rad),
+    y: 50 + rPct * Math.sin(rad),
+  };
 }
 
 function rgbToHex([r, g, b]: [number, number, number]): string {
@@ -114,6 +149,8 @@ export class M3EColorSelector extends LitElement {
   @property({ type: String }) public language = 'it';
 
   @state() private _tab: ColorSelectorTab = 'color';
+  @state() private _draftRgb: [number, number, number] = [244, 91, 158];
+  @state() private _draftKelvin = 2700;
   @state() private _wheelX = 76;
   @state() private _wheelY = 34;
   @state() private _draggingWheel = false;
@@ -124,30 +161,40 @@ export class M3EColorSelector extends LitElement {
   @query('#color-wheel') private _wheelEl?: HTMLElement;
   @query('#temp-capsule') private _tempEl?: HTMLElement;
 
-  private _lastEmit = 0;
+  private _initialized = false;
 
   private get _isIt(): boolean {
     return this.language.toLowerCase().startsWith('it');
   }
 
   protected willUpdate(changedProps: PropertyValues): void {
+    if (!this._initialized) {
+      this._initialized = true;
+      this._tab = !this.supportsColor && this.supportsTemp ? 'temp' : 'color';
+      this._draftRgb =
+        Array.isArray(this.rgbColor) && this.rgbColor.length === 3
+          ? ([...this.rgbColor] as [number, number, number])
+          : [244, 91, 158];
+      this._draftKelvin = Math.max(
+        this.minKelvin,
+        Math.min(this.maxKelvin, this.colorTempKelvin || 2700),
+      );
+      const pos = rgbToWheelPct(this._draftRgb);
+      this._wheelX = pos.x;
+      this._wheelY = pos.y;
+      const hex = rgbToHex(this._draftRgb);
+      const hit = COLOR_PRESETS.find((p) => p.hex === hex);
+      this._selectedPresetHex = hit ? hit.hex : '';
+      this._activeColorName = hit ? (this._isIt ? hit.nameIt : hit.nameEn) : '';
+      return;
+    }
+
     if (changedProps.has('supportsColor') || changedProps.has('supportsTemp')) {
       if (!this.supportsColor && this.supportsTemp) {
         this._tab = 'temp';
       } else if (this.supportsColor && !this.supportsTemp) {
         this._tab = 'color';
       }
-    }
-    if (changedProps.has('rgbColor') && !this._draggingWheel && Array.isArray(this.rgbColor)) {
-      const [h, s] = rgbToHsl(this.rgbColor);
-      const rad = (h * Math.PI) / 180;
-      const rPct = Math.min(44, (s / 100) * 44);
-      this._wheelX = 50 + rPct * Math.cos(rad);
-      this._wheelY = 50 + rPct * Math.sin(rad);
-      const hex = rgbToHex(this.rgbColor);
-      const hit = COLOR_PRESETS.find((p) => p.hex === hex);
-      this._selectedPresetHex = hit ? hit.hex : '';
-      this._activeColorName = hit ? (this._isIt ? hit.nameIt : hit.nameEn) : '';
     }
   }
 
@@ -162,34 +209,29 @@ export class M3EColorSelector extends LitElement {
     this.dispatchEvent(new CustomEvent('m3e-close', { bubbles: true, composed: true }));
   }
 
-  private _emitRgb(rgb: [number, number, number], immediate = false): void {
-    const now = performance.now();
-    if (!immediate && now - this._lastEmit < 120) return;
-    this._lastEmit = now;
-    this.dispatchEvent(
-      new CustomEvent<{ rgb_color: [number, number, number] }>('m3e-color-change', {
-        detail: { rgb_color: rgb },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+  private _onApply(): void {
+    if (this._tab === 'color') {
+      this.dispatchEvent(
+        new CustomEvent<{ rgb_color: [number, number, number] }>('m3e-color-change', {
+          detail: { rgb_color: [...this._draftRgb] as [number, number, number] },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    } else {
+      const clamped = Math.max(this.minKelvin, Math.min(this.maxKelvin, this._draftKelvin));
+      this.dispatchEvent(
+        new CustomEvent<{ color_temp_kelvin: number }>('m3e-temp-change', {
+          detail: { color_temp_kelvin: clamped },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+    this._emitClose();
   }
 
-  private _emitKelvin(kelvin: number, immediate = false): void {
-    const now = performance.now();
-    if (!immediate && now - this._lastEmit < 120) return;
-    this._lastEmit = now;
-    const clamped = Math.max(this.minKelvin, Math.min(this.maxKelvin, kelvin));
-    this.dispatchEvent(
-      new CustomEvent<{ color_temp_kelvin: number }>('m3e-temp-change', {
-        detail: { color_temp_kelvin: clamped },
-        bubbles: true,
-        composed: true,
-      }),
-    );
-  }
-
-  private _updateWheel(e: PointerEvent, immediate = false): void {
+  private _updateWheel(e: PointerEvent): void {
     const el = this._wheelEl;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -208,42 +250,40 @@ export class M3EColorSelector extends LitElement {
     let deg = (angle * 180) / Math.PI;
     if (deg < 0) deg += 360;
     const sat = Math.round((dist / maxR) * 100);
-    const rgb = hslToRgb(deg, sat, 100 - sat * 0.42);
+    const rgb = hsvToRgb(deg, sat, 100);
 
-    this.rgbColor = rgb;
+    this._draftRgb = rgb;
     this._selectedPresetHex = '';
     this._activeColorName = this._isIt ? 'Personalizzato' : 'Custom';
-    this._emitRgb(rgb, immediate);
   }
 
   private _onWheelDown = (e: PointerEvent): void => {
     this._wheelEl?.setPointerCapture(e.pointerId);
     this._draggingWheel = true;
-    this._updateWheel(e, false);
+    this._updateWheel(e);
   };
 
   private _onWheelMove = (e: PointerEvent): void => {
     if (!this._draggingWheel) return;
-    this._updateWheel(e, false);
+    this._updateWheel(e);
   };
 
-  private _onWheelUp = (e: PointerEvent): void => {
+  private _onWheelUp = (): void => {
     if (!this._draggingWheel) return;
     this._draggingWheel = false;
-    this._updateWheel(e, true);
   };
 
   private _selectColorPreset(preset: ColorPreset): void {
     navigator.vibrate?.(8);
-    this._wheelX = preset.xPct;
-    this._wheelY = preset.yPct;
-    this.rgbColor = preset.rgb;
+    const pos = rgbToWheelPct(preset.rgb);
+    this._wheelX = pos.x;
+    this._wheelY = pos.y;
+    this._draftRgb = [...preset.rgb] as [number, number, number];
     this._selectedPresetHex = preset.hex;
     this._activeColorName = this._isIt ? preset.nameIt : preset.nameEn;
-    this._emitRgb(preset.rgb, true);
   }
 
-  private _updateTemp(e: PointerEvent, immediate = false): void {
+  private _updateTemp(e: PointerEvent): void {
     const el = this._tempEl;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -251,52 +291,48 @@ export class M3EColorSelector extends LitElement {
     const ratio = Math.max(0.04, Math.min(0.96, (e.clientY - rect.top) / rect.height));
     const rawK = this.minKelvin + ratio * (this.maxKelvin - this.minKelvin);
     const kelvin = Math.round(rawK / 50) * 50;
-    this.colorTempKelvin = kelvin;
-    this._emitKelvin(kelvin, immediate);
+    this._draftKelvin = Math.max(this.minKelvin, Math.min(this.maxKelvin, kelvin));
   }
 
   private _onTempDown = (e: PointerEvent): void => {
     this._tempEl?.setPointerCapture(e.pointerId);
     this._draggingTemp = true;
-    this._updateTemp(e, false);
+    this._updateTemp(e);
   };
 
   private _onTempMove = (e: PointerEvent): void => {
     if (!this._draggingTemp) return;
-    this._updateTemp(e, false);
+    this._updateTemp(e);
   };
 
-  private _onTempUp = (e: PointerEvent): void => {
+  private _onTempUp = (): void => {
     if (!this._draggingTemp) return;
     this._draggingTemp = false;
-    this._updateTemp(e, true);
   };
 
   private _selectTempPreset(preset: TempPreset): void {
     navigator.vibrate?.(8);
-    const clamped = Math.max(this.minKelvin, Math.min(this.maxKelvin, preset.kelvin));
-    this.colorTempKelvin = clamped;
-    this._emitKelvin(clamped, true);
+    this._draftKelvin = Math.max(this.minKelvin, Math.min(this.maxKelvin, preset.kelvin));
   }
 
   protected render() {
     const it = this._isIt;
-    const activeHex = rgbToHex(this.rgbColor);
+    const activeHex = rgbToHex(this._draftRgb);
     const tempRatio = Math.max(
       0.06,
       Math.min(
         0.94,
-        (this.colorTempKelvin - this.minKelvin) / Math.max(1, this.maxKelvin - this.minKelvin),
+        (this._draftKelvin - this.minKelvin) / Math.max(1, this.maxKelvin - this.minKelvin),
       ),
     );
     const tempSwatchHex =
-      this.colorTempKelvin < 3000 ? '#FFAD5C' : this.colorTempKelvin < 4500 ? '#FFD59E' : '#B8D4FF';
+      this._draftKelvin < 3000 ? '#FFAD5C' : this._draftKelvin < 4500 ? '#FFD59E' : '#B8D4FF';
     const tempLabel =
-      this.colorTempKelvin < 3000
+      this._draftKelvin < 3000
         ? it
           ? 'Caldo'
           : 'Warm'
-        : this.colorTempKelvin < 4500
+        : this._draftKelvin < 4500
           ? it
             ? 'Neutro'
             : 'Neutral'
@@ -308,7 +344,7 @@ export class M3EColorSelector extends LitElement {
     const readoutText =
       this._tab === 'color'
         ? `${this._activeColorName || (it ? 'Colore' : 'Color')} • ${activeHex}`
-        : `${tempLabel} • ${this.colorTempKelvin} K`;
+        : `${tempLabel} • ${this._draftKelvin} K`;
 
     return html`
       <div class="sheet-root">
@@ -340,7 +376,7 @@ export class M3EColorSelector extends LitElement {
             </div>
           </div>
 
-          <button type="button" class="apply-btn" @click=${() => this._emitClose()}>
+          <button type="button" class="apply-btn" @click=${() => this._onApply()}>
             ${it ? 'Applica' : 'Apply'}
           </button>
         </header>
@@ -421,7 +457,7 @@ export class M3EColorSelector extends LitElement {
                   role="slider"
                   aria-valuemin=${String(this.minKelvin)}
                   aria-valuemax=${String(this.maxKelvin)}
-                  aria-valuenow=${String(this.colorTempKelvin)}
+                  aria-valuenow=${String(this._draftKelvin)}
                   @pointerdown=${this._onTempDown}
                   @pointermove=${this._onTempMove}
                   @pointerup=${this._onTempUp}
@@ -435,7 +471,7 @@ export class M3EColorSelector extends LitElement {
 
                 <div class="swatch-row" role="radiogroup">
                   ${TEMP_PRESETS.map((p) => {
-                    const selected = Math.abs(this.colorTempKelvin - p.kelvin) <= 150;
+                    const selected = Math.abs(this._draftKelvin - p.kelvin) <= 150;
                     return html`
                       <button
                         type="button"
@@ -553,6 +589,7 @@ export class M3EColorSelector extends LitElement {
         height: 10px;
         border-radius: 9999px;
         flex-shrink: 0;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
       }
 
       .readout-text {
@@ -643,8 +680,17 @@ export class M3EColorSelector extends LitElement {
         cursor: crosshair;
         touch-action: none;
         background:
-          radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0) 70%),
-          conic-gradient(from 90deg, #ff3b30, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55, #ff3b30);
+          radial-gradient(circle closest-side, #ffffff 0%, rgba(255, 255, 255, 0) 90%),
+          conic-gradient(
+            from 90deg,
+            #ff0000 0deg,
+            #ffff00 60deg,
+            #00ff00 120deg,
+            #00ffff 180deg,
+            #0000ff 240deg,
+            #ff00ff 300deg,
+            #ff0000 360deg
+          );
       }
 
       .wheel-thumb {
@@ -654,7 +700,10 @@ export class M3EColorSelector extends LitElement {
         margin-left: -18px;
         margin-top: -18px;
         border-radius: 50%;
-        border: 3px solid var(--md-sys-color-on-surface, #ffffff);
+        border: 3px solid #ffffff;
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.22),
+          0 3px 10px rgba(0, 0, 0, 0.28);
         pointer-events: none;
         transition:
           left var(--m3e-spring-spatial-fast),
@@ -708,6 +757,7 @@ export class M3EColorSelector extends LitElement {
         border: 0;
         padding: 0;
         border-radius: 50%;
+        box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
         cursor: pointer;
         transition:
           border-radius var(--m3e-spring-bouncy),
@@ -716,6 +766,8 @@ export class M3EColorSelector extends LitElement {
 
       .swatch-btn.is-selected {
         border-radius: 16px;
+        outline: 2px solid var(--md-sys-color-primary, #adc6ff);
+        outline-offset: 2px;
       }
 
       .swatch-btn:active {

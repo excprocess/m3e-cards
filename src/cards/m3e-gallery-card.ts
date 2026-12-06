@@ -916,6 +916,77 @@ export class M3EGalleryCard extends LitElement {
     return obj;
   }
 
+  private _resolveFrameArtEntity(targetId: string): HassEntity | undefined {
+    const explicitId = this._config?.current_artwork_entity?.trim();
+    if (explicitId && this.hass?.states[explicitId]) {
+      return this.hass.states[explicitId];
+    }
+    if (!targetId || !this.hass) return undefined;
+    const slug = targetId.replace(/^media_player\./, '');
+    const candidates = [
+      `switch.${slug}_art_mode`,
+      `sensor.${slug}_frame_art`,
+      `sensor.${slug}_art`,
+      `sensor.${slug}_current_artwork`,
+    ];
+    for (const cid of candidates) {
+      if (this.hass.states[cid]) return this.hass.states[cid];
+    }
+    return undefined;
+  }
+
+  private _isFrameArtModeOn(targetId: string): boolean {
+    const artEnt = this._resolveFrameArtEntity(targetId);
+    const targetPlayer = targetId ? this.hass?.states[targetId] : undefined;
+    const artStatusRaw =
+      artEnt?.attributes?.art_mode_status ?? targetPlayer?.attributes?.art_mode_status;
+    if (artStatusRaw !== undefined && artStatusRaw !== null && artStatusRaw !== '') {
+      return artStatusRaw === true || String(artStatusRaw).trim().toLowerCase() === 'on';
+    }
+    if (artEnt) {
+      const eid = artEnt.entity_id;
+      if (
+        eid.startsWith('switch.') ||
+        eid.startsWith('binary_sensor.') ||
+        eid.startsWith('input_boolean.')
+      ) {
+        return artEnt.state === 'on';
+      }
+    }
+    return true;
+  }
+
+  private async _ensureFrameArtModeOn(targetId: string): Promise<void> {
+    if (!this.hass || this._isFrameArtModeOn(targetId)) return;
+
+    const artEnt = this._resolveFrameArtEntity(targetId);
+    const artId = artEnt?.entity_id;
+    if (artId && (artId.startsWith('switch.') || artId.startsWith('input_boolean.'))) {
+      const [domain] = artId.split('.');
+      await this.hass.callService(domain, 'turn_on', { entity_id: artId });
+    } else if (targetId) {
+      try {
+        await this.hass.callService('samsungtv_smart', 'toggle_art_mode', {
+          entity_id: targetId,
+        });
+      } catch {
+        await this.hass.callService('media_player', 'select_source', {
+          entity_id: targetId,
+          source: 'Art',
+        });
+      }
+    }
+
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline && this.isConnected) {
+      if (this._isFrameArtModeOn(targetId)) {
+        await new Promise((r) => window.setTimeout(r, 400));
+        return;
+      }
+      await new Promise((r) => window.setTimeout(r, 300));
+    }
+  }
+
   private async _executePrimaryAction(img: GalleryImage): Promise<void> {
     if (!this.hass || !this._config) return;
     const mode = this._config.action_mode ?? 'cast';
@@ -959,11 +1030,19 @@ export class M3EGalleryCard extends LitElement {
           });
         }
       } else if (mode === 'frame_select') {
+        if (!this._isFrameArtModeOn(targetId)) {
+          this._pending.triggerStateless('cta', 12000);
+          await this._ensureFrameArtModeOn(targetId);
+        }
         await this.hass.callService('samsungtv_smart', 'art_select_image', {
           entity_id: targetId,
           content_id: img.content_id,
         });
       } else if (mode === 'frame_upload') {
+        if (!this._isFrameArtModeOn(targetId)) {
+          this._pending.triggerStateless('cta', 12000);
+          await this._ensureFrameArtModeOn(targetId);
+        }
         await this.hass.callService('samsungtv_smart', 'art_upload', {
           entity_id: targetId,
           file_path: img.file || img.path.replace('/local/', '/config/www/'),
@@ -1797,18 +1876,23 @@ export class M3EGalleryCard extends LitElement {
         dialog.m3e-dialog.gallery-dialog {
           position: fixed;
           inset: 0;
-          margin: auto;
-          width: fit-content;
-          max-width: calc(100vw - 24px);
-          max-height: calc(100dvh - 32px);
+          margin: auto 0 0 0;
+          width: 100%;
+          max-width: 100vw;
+          max-height: 92dvh;
         }
 
         .m3e-dialog-surface.gallery-dialog-surface {
-          --preview-max-w: calc(100vw - 24px);
-          --preview-max-h: min(84dvh, 740px);
+          --preview-max-w: 100vw;
+          --preview-max-h: min(86dvh, 740px);
+          width: 100%;
           padding: 0;
-          border-radius: 28px;
-          clip-path: inset(0 round 28px);
+          border-radius: 28px 28px 0 0;
+          clip-path: inset(0 round 28px 28px 0 0);
+        }
+
+        .preview-footer {
+          padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
         }
 
         .sub-sheet {
