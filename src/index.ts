@@ -39,7 +39,7 @@ export type {
 export { M3EGalleryCard } from './cards/m3e-gallery-card';
 export { M3EGlanceCard } from './cards/m3e-glance-card';
 export { M3EHistoryCard } from './cards/m3e-history-card';
-export { M3ELightCard } from './cards/m3e-light-card';
+export { M3ELightCard, M3ESliderCard } from './cards/m3e-light-card';
 export { M3ELightControlCard } from './cards/m3e-light-control-card';
 export { M3ELightGroupCard } from './cards/m3e-light-group-card';
 export { M3EMediaBarCard } from './cards/m3e-media-bar-card';
@@ -70,6 +70,7 @@ export type {
   M3EGlanceItemConfig,
   M3EHistoryCardConfig,
   M3ELightCardConfig,
+  M3ESliderCardConfig,
   M3ELightControlCardConfig,
   M3ELightGroupCardConfig,
   M3EMediaBarCardConfig,
@@ -235,15 +236,25 @@ function registerBadge(entry: CustomCardEntry): void {
   }
 }
 
+const SLIDER_DOMAINS = new Set([
+  'light',
+  'cover',
+  'fan',
+  'valve',
+  'humidifier',
+  'number',
+  'input_number',
+]);
+
 registerCard({
-  type: 'm3e-light-card',
-  name: 'Light Card',
+  type: 'm3e-slider-card',
+  name: 'Slider Card',
   description:
-    'Google Home–style horizontal light slider tile with vertical capsule popup, shape morphing, and Material You integration.',
+    'Google Home–style horizontal slider tile for lights, covers (curtains, blinds, garage doors), fans, and numbers with vertical capsule popup.',
   preview: true,
   getEntitySuggestion: (_hass, entityId) => {
-    if (getDomain(entityId) !== 'light') return null;
-    return { config: { type: 'custom:m3e-light-card', entity: entityId } };
+    if (!SLIDER_DOMAINS.has(getDomain(entityId))) return null;
+    return { config: { type: 'custom:m3e-slider-card', entity: entityId } };
   },
 });
 

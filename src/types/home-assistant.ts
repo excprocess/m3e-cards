@@ -103,6 +103,8 @@ export interface M3ELightCardConfig extends LovelaceCardConfig {
   card_style?: M3ECardStyle;
 }
 
+export type M3ESliderCardConfig = M3ELightCardConfig;
+
 export type M3EStatusPopupType =
   | 'auto'
   | 'selector'
@@ -640,6 +642,7 @@ export interface M3EHistoryCardConfig extends LovelaceCardConfig {
   bar_color?: [number, number, number] | string;
   accent_color?: [number, number, number] | string;
   metric_label?: string;
+  collapsible_legend?: boolean;
 }
 
 export type M3EGalleryCarouselLayout = 'multi_browse' | 'hero' | 'center_hero' | 'uncontained';

@@ -97,7 +97,7 @@ export class M3EPlantCard extends LitElement {
   }
 
   public getCardSize(): number {
-    return this._expanded ? 6 : 3;
+    return this._expanded ? 6 : 2;
   }
 
   public getGridOptions() {
@@ -255,40 +255,22 @@ export class M3EPlantCard extends LitElement {
               : nothing}
         </div>
 
-        <!-- Always-Visible At-a-Glance Indicator Strip -->
+        <!-- Next Watering Row -->
+        ${!plant.isOffline && plant.nextWatering
+          ? html`
+              <div class="pg-watering ${plant.nextWatering.isOverdue ? 'is-overdue' : ''}">
+                <ha-icon icon="mdi:calendar-outline"></ha-icon>
+                <span class="pg-watering-label">
+                  ${isIt ? 'Prossima irrigazione' : 'Next watering'}
+                </span>
+                <span class="pg-watering-date">${plant.nextWatering.dateText}</span>
+              </div>
+            `
+          : nothing}
+
+        <!-- Smooth 0fr -> 1fr Expandable Section -->
         ${!plant.isOffline && plant.metrics.length > 0
           ? html`
-              <div class="pg-strip">
-                ${plant.metrics.map((m) => {
-                  const hasBounds = m.min !== null && m.max !== null;
-                  const zL = m.min !== null ? clampRangePct(m.min, m.absMin, m.absMax) : 0;
-                  const zR = m.max !== null ? clampRangePct(m.max, m.absMin, m.absMax) : 100;
-                  const dot = m.value !== null ? clampRangePct(m.value, m.absMin, m.absMax) : 0;
-                  return html`
-                    <div class="pg-metric ${m.isProblem ? 'is-problem' : ''}">
-                      <div class="pg-metric-row">
-                        <ha-icon .icon=${getPlantMetricIcon(m.key)}></ha-icon>
-                        <span>${formatPlantValue(m.value, m.unit)}</span>
-                      </div>
-                      ${hasBounds
-                        ? html`
-                            <div class="mini-range" aria-hidden="true">
-                              <div
-                                class="mini-range-zone"
-                                style="left: ${zL.toFixed(1)}%; width: ${Math.max(4, zR - zL).toFixed(1)}%;"
-                              ></div>
-                              ${m.value !== null
-                                ? html`<div class="mini-range-dot" style="left: ${dot.toFixed(1)}%;"></div>`
-                                : nothing}
-                            </div>
-                          `
-                        : nothing}
-                    </div>
-                  `;
-                })}
-              </div>
-
-              <!-- Smooth 0fr -> 1fr Expandable Section -->
               <div class="pg-collapse ${this._expanded ? 'is-open' : ''}">
                 <div class="pg-collapse-inner">
                   <div class="pg-expanded-content">
@@ -370,7 +352,7 @@ export class M3EPlantCard extends LitElement {
     m3eBaseStyles,
     css`
       .plant-glance-card {
-        min-height: 110px;
+        min-height: 72px;
         padding: 14px 16px;
         display: flex;
         flex-direction: column;
@@ -502,84 +484,51 @@ export class M3EPlantCard extends LitElement {
         transform: rotate(180deg);
       }
 
-      /* At-a-Glance Indicator Strip */
-      .pg-strip {
+      /* Next Watering Row */
+      .pg-watering {
         position: relative;
         z-index: 1;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
-        gap: 8px;
-      }
-
-      .pg-metric {
         display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 5px;
-        padding: 8px 10px;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
         border-radius: 14px;
         background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
       }
 
-      .pg-metric.is-problem {
+      .pg-watering ha-icon {
+        --mdc-icon-size: 18px;
+        color: var(--md-sys-color-primary);
+        flex-shrink: 0;
+      }
+
+      .pg-watering-label {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pg-watering-date {
+        margin-inline-start: auto;
+        font-size: 13.5px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .pg-watering.is-overdue {
         background: var(--md-sys-color-error-container);
         color: var(--md-sys-color-on-error-container);
       }
 
-      .pg-metric-row {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 13px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .pg-metric-row ha-icon {
-        --mdc-icon-size: 15px;
-        color: var(--md-sys-color-on-surface-variant);
-        flex-shrink: 0;
-      }
-
-      .pg-metric.is-problem .pg-metric-row ha-icon {
+      .pg-watering.is-overdue ha-icon,
+      .pg-watering.is-overdue .pg-watering-label {
         color: var(--md-sys-color-on-error-container);
-      }
-
-      .mini-range {
-        position: relative;
-        height: 4px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-surface-container-highest);
-        overflow: hidden;
-      }
-
-      .pg-metric.is-problem .mini-range {
-        background: color-mix(in srgb, var(--md-sys-color-on-error-container) 22%, transparent);
-      }
-
-      .mini-range-zone {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        background: color-mix(in srgb, var(--md-sys-color-primary) 34%, transparent);
-      }
-
-      .pg-metric.is-problem .mini-range-zone {
-        background: color-mix(in srgb, var(--md-sys-color-on-error-container) 30%, transparent);
-      }
-
-      .mini-range-dot {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        width: 6px;
-        border-radius: 9999px;
-        transform: translateX(-50%);
-        background: var(--md-sys-color-primary);
-      }
-
-      .pg-metric.is-problem .mini-range-dot {
-        background: var(--md-sys-color-on-error-container);
       }
 
       /* Expandable Details */

@@ -226,10 +226,16 @@ function parseTimestampMs(raw?: string, nowMs = Date.now()): number | null {
     if (!Number.isNaN(ms)) return ms;
   }
 
-  const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  const m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([AaPp][Mm]))?$/);
   if (m) {
+    let hh = Number(m[1]);
+    const mm = Number(m[2]);
+    const ss = Number(m[3] || 0);
+    const ampm = m[4]?.toLowerCase();
+    if (ampm === 'am' && hh === 12) hh = 0;
+    else if (ampm === 'pm' && hh < 12) hh += 12;
     const target = new Date(nowMs);
-    target.setHours(Number(m[1]), Number(m[2]), Number(m[3] || 0), 0);
+    target.setHours(hh, mm, ss, 0);
     const diffMin = (target.getTime() - nowMs) / 60000;
     if (diffMin < -720) target.setDate(target.getDate() + 1);
     else if (diffMin > 720) target.setDate(target.getDate() - 1);
@@ -536,20 +542,7 @@ export class M3eTransitCard extends LitElement {
     if (this._popupOpen && this._sheetMode === 'departure') {
       const depKey = this._activeDepId || this._activeDep?.id || '';
       if (depKey && this._scrolledDepKey !== depKey) {
-        this._scrolledDepKey = depKey;
-        window.requestAnimationFrame(() => {
-          const list = this.renderRoot.querySelector('.dep-stops-list') as HTMLElement | null;
-          const targetEl =
-            (list?.querySelector('.dep-bus-marker') as HTMLElement | null) ??
-            (list?.querySelector('.dep-stop-row.is-user-origin') as HTMLElement | null) ??
-            (list?.querySelector('.dep-stop-row.is-current') as HTMLElement | null);
-          if (list && targetEl) {
-            list.scrollTop = Math.max(
-              0,
-              targetEl.offsetTop - list.clientHeight / 2 + targetEl.clientHeight / 2,
-            );
-          }
-        });
+        this._scrollToBusPosition(true);
       }
     }
   }
@@ -2140,7 +2133,43 @@ export class M3eTransitCard extends LitElement {
           this._scrolledDepKey = null;
         },
       });
+      if (mode === 'departure') {
+        this._scrollToBusPosition(false);
+      }
     }
+  }
+
+  private _scrollToBusPosition(smooth = false): void {
+    window.requestAnimationFrame(() => {
+      if (!this._popupOpen || this._sheetMode !== 'departure' || !this._dialogEl?.open) return;
+      const surface = this._surfaceEl;
+      if (!surface) return;
+      const surfRect = surface.getBoundingClientRect();
+      if (surfRect.height <= 0) return;
+
+      const list = this.renderRoot.querySelector('.dep-stops-list') as HTMLElement | null;
+      const busEl = list?.querySelector('.dep-bus-marker') as HTMLElement | null;
+      const targetEl =
+        busEl ??
+        (list?.querySelector('.dep-stop-row.is-current') as HTMLElement | null) ??
+        (list?.querySelector('.dep-stop-row.is-user-origin') as HTMLElement | null);
+      if (!targetEl) return;
+
+      const targetRect = targetEl.getBoundingClientRect();
+      const relTop = targetRect.top - surfRect.top + surface.scrollTop;
+      const scrollTop = Math.max(0, relTop - surface.clientHeight / 2 + targetRect.height / 2);
+
+      if (smooth && typeof surface.scrollTo === 'function') {
+        surface.scrollTo({ top: scrollTop, behavior: 'smooth' });
+      } else {
+        surface.scrollTop = scrollTop;
+      }
+
+      if (busEl) {
+        const depKey = this._activeDepId || this._activeDep?.id || '';
+        if (depKey) this._scrolledDepKey = depKey;
+      }
+    });
   }
 
   private _startCreepTimer(): void {
@@ -2241,6 +2270,8 @@ export class M3eTransitCard extends LitElement {
 
     // Hard gate: never move the bus before the first timed stop's departure time has passed
     if (timed.length > 0 && nowMs <= timed[0].ms) {
+      const key = dep.tripId || dep.vehicleLabel || dep.id;
+      this._gpsAnchorMap.delete(key);
       return { stopIdx: timed[0].idx, frac: 0, isLiveGps: Boolean(veh) };
     }
 

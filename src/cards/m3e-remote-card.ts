@@ -1264,11 +1264,11 @@ export class M3ERemoteCard extends LitElement {
       }
 
       .power-btn {
-        width: 48px;
-        height: 40px;
+        width: 68px;
+        height: 48px;
         border: 0;
         padding: 0;
-        border-radius: 20px;
+        border-radius: 24px;
         background: var(--md-sys-color-surface-container-highest, #33353b);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
@@ -1285,7 +1285,7 @@ export class M3ERemoteCard extends LitElement {
       .power-btn.is-on {
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
-        border-radius: 20px;
+        border-radius: 24px;
       }
 
       .power-btn:hover:not(.is-on) {
@@ -1298,12 +1298,12 @@ export class M3ERemoteCard extends LitElement {
 
       .power-btn:active {
         transform: scale(0.92);
-        border-radius: 14px;
+        border-radius: 16px;
       }
 
       .power-btn svg {
-        width: 24px;
-        height: 24px;
+        width: 26px;
+        height: 26px;
       }
 
       /* Unified Selector Chips Row right below entity header */

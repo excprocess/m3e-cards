@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing, PropertyValues } from 'lit';
-import { customElement, property, query, state } from 'lit/decorators.js';
+import { customElement, eventOptions, property, query, state } from 'lit/decorators.js';
 import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import type {
   HassEntity,
@@ -88,6 +88,7 @@ export class M3EGalleryCard extends LitElement {
   @state() private _targetSheetClosing = false;
   @state() private _activeTargetOverride: string | null = null;
   @state() private _ctaFeedback: { kind: 'success' | 'error'; label: string } | null = null;
+  @state() private _previewAspect = 4 / 3;
 
   @query('.carousel-track') private _trackEl?: HTMLDivElement;
   @query('dialog.gallery-dialog') private _dialogEl?: HTMLDialogElement;
@@ -101,6 +102,9 @@ export class M3EGalleryCard extends LitElement {
   private _lastSensorKey = '';
   private _rafId: number | null = null;
   private _resizeObserver?: ResizeObserver;
+  private _trackWidth = 0;
+  private _lastItemWidths: number[] = [];
+  private _lastLayoutKey = '';
   private _ctaFeedbackTimer: number | null = null;
   private _targetSheetCloseTimer: number | null = null;
   private _targetSheetToken: number | null = null;
@@ -220,8 +224,6 @@ export class M3EGalleryCard extends LitElement {
 
   private _resolveCurrentArtwork(): {
     contentId: string;
-    pictureUrl: string;
-    label: string;
     sig: string;
   } | null {
     if (!this.hass || !this._config?.show_current_artwork) return null;
@@ -233,12 +235,12 @@ export class M3EGalleryCard extends LitElement {
     if (!artEnt && targetPlayerId) {
       const slug = targetPlayerId.replace(/^media_player\./, '');
       const candidates = [
+        `sensor.${slug}_frame_art`,
+        `sensor.${slug}_art`,
+        `sensor.${slug}_current_artwork`,
         `image.${slug}_art`,
         `image.${slug}_current_artwork`,
         `image.${slug}_artwork`,
-        `sensor.${slug}_art`,
-        `sensor.${slug}_current_artwork`,
-        `sensor.${slug}_frame_art`,
       ];
       for (const cid of candidates) {
         if (this.hass.states[cid]) {
@@ -253,36 +255,49 @@ export class M3EGalleryCard extends LitElement {
     const a = source.attributes as Record<string, unknown>;
     const pa = (targetPlayer?.attributes ?? {}) as Record<string, unknown>;
 
+    const artStatusRaw = a.art_mode_status ?? pa.art_mode_status;
+    if (artStatusRaw !== undefined && artStatusRaw !== null && artStatusRaw !== '') {
+      const isOn =
+        artStatusRaw === true || String(artStatusRaw).trim().toLowerCase() === 'on';
+      if (!isOn) return null;
+    } else if (artEnt) {
+      const eid = artEnt.entity_id;
+      if (
+        eid.startsWith('sensor.') ||
+        eid.startsWith('binary_sensor.') ||
+        eid.startsWith('switch.')
+      ) {
+        const stLow = String(artEnt.state ?? '').trim().toLowerCase();
+        if (['off', 'unavailable', 'unknown', 'none', 'standby', 'idle', ''].includes(stLow)) {
+          return null;
+        }
+      }
+    } else {
+      return null;
+    }
+
+    const stateFallback =
+      artEnt &&
+      artEnt.entity_id.startsWith('sensor.') &&
+      !['on', 'off', 'unavailable', 'unknown', 'none', 'standby', 'idle', ''].includes(
+        String(artEnt.state ?? '').trim().toLowerCase(),
+      )
+        ? String(artEnt.state).trim()
+        : '';
+
     const rawCid =
+      (typeof a.current_content_id === 'string' && a.current_content_id.trim()) ||
       (typeof a.art_content_id === 'string' && a.art_content_id.trim()) ||
       (typeof a.content_id === 'string' && a.content_id.trim()) ||
+      (typeof pa.current_content_id === 'string' && pa.current_content_id.trim()) ||
       (typeof pa.art_content_id === 'string' && pa.art_content_id.trim()) ||
-      (typeof pa.media_content_id === 'string' && pa.media_content_id.trim()) ||
-      (artEnt?.entity_id.startsWith('sensor.') &&
-      !['unavailable', 'unknown', 'off', 'none', ''].includes(String(artEnt.state ?? '').trim().toLowerCase())
-        ? String(artEnt.state).trim()
-        : '');
+      stateFallback;
 
-    const picUrl = String(
-      a.entity_picture_local ||
-        a.entity_picture ||
-        pa.entity_picture_local ||
-        pa.entity_picture ||
-        '',
-    ).trim();
-
-    if (!rawCid && !picUrl) return null;
-
-    const label =
-      (typeof a.media_title === 'string' && a.media_title.trim()) ||
-      (typeof pa.media_title === 'string' && pa.media_title.trim()) ||
-      (rawCid ? rawCid.replace(/[_-]+/g, ' ') : this._isIt ? 'Opera attuale' : 'Current artwork');
+    if (!rawCid) return null;
 
     return {
       contentId: rawCid,
-      pictureUrl: picUrl,
-      label,
-      sig: `${rawCid}|${picUrl}`,
+      sig: `on|${rawCid}`,
     };
   }
 
@@ -290,32 +305,24 @@ export class M3EGalleryCard extends LitElement {
     const cur = this._resolveCurrentArtwork();
     if (!cur) return list;
 
-    const normCid = cur.contentId.toLowerCase();
-    const matchIdx = normCid
-      ? list.findIndex(
-          (img) =>
-            img.content_id.toLowerCase() === normCid ||
-            img.filename.replace(/\.[^/.]+$/, '').toLowerCase() === normCid,
-        )
-      : -1;
+    const normExact = cur.contentId.trim().toLowerCase();
+    const normSep = normExact.replace(/[\s_-]+/g, '');
+    const matchIdx = list.findIndex((img) => {
+      const base = img.filename.replace(/\.[^/.]+$/, '');
+      for (const candidate of [img.content_id, base, img.name]) {
+        const c = candidate.trim().toLowerCase();
+        if (!c) continue;
+        if (c === normExact || c.replace(/[\s_-]+/g, '') === normSep) {
+          return true;
+        }
+      }
+      return false;
+    });
 
     if (matchIdx >= 0) {
       const matched: GalleryImage = { ...list[matchIdx], isCurrentArtwork: true };
       const rest = list.filter((_, i) => i !== matchIdx);
       return [matched, ...rest];
-    }
-
-    if (cur.pictureUrl) {
-      const synthetic: GalleryImage = {
-        path: cur.pictureUrl,
-        file: null,
-        filename: cur.contentId || 'current_artwork',
-        name: cur.label,
-        content_id: cur.contentId,
-        subfolder: '',
-        isCurrentArtwork: true,
-      };
-      return [synthetic, ...list];
     }
 
     return list;
@@ -352,6 +359,7 @@ export class M3EGalleryCard extends LitElement {
       changedProps.has('_targetSheetClosing') ||
       changedProps.has('_activeTargetOverride') ||
       changedProps.has('_ctaFeedback') ||
+      changedProps.has('_previewAspect') ||
       changedProps.has(PENDING_PROP)
     ) {
       return true;
@@ -374,7 +382,15 @@ export class M3EGalleryCard extends LitElement {
   private _ensureResizeObserver(): void {
     if (!this._trackEl || typeof ResizeObserver === 'undefined') return;
     if (!this._resizeObserver) {
-      this._resizeObserver = new ResizeObserver(() => this._scheduleCarouselSync());
+      this._trackWidth = this._trackEl.clientWidth;
+      this._resizeObserver = new ResizeObserver((entries) => {
+        const w = entries[0]?.contentRect?.width ?? this._trackEl?.clientWidth ?? 0;
+        if (w > 0 && Math.abs(w - this._trackWidth) > 0.5) {
+          this._trackWidth = w;
+          this._lastItemWidths = [];
+        }
+        this._scheduleCarouselSync();
+      });
       this._resizeObserver.observe(this._trackEl);
     }
   }
@@ -556,6 +572,11 @@ export class M3EGalleryCard extends LitElement {
   /* =========================================================================
      M3 EXPRESSIVE CAROUSEL DYNAMIC FOCAL WIDTH MASKING
      ========================================================================= */
+  @eventOptions({ passive: true })
+  private _onTrackScroll(): void {
+    this._scheduleCarouselSync();
+  }
+
   private _scheduleCarouselSync(): void {
     if (this._rafId !== null) return;
     this._rafId = window.requestAnimationFrame(() => {
@@ -568,36 +589,78 @@ export class M3EGalleryCard extends LitElement {
     const track = this._trackEl;
     if (!track) return;
     const layout = this._config?.carousel_layout ?? 'multi_browse';
-    if (layout === 'uncontained') return;
-
     const items = Array.from(track.querySelectorAll<HTMLElement>('.carousel-item'));
     if (items.length === 0) return;
 
-    const trackRect = track.getBoundingClientRect();
-    const trackWidth = trackRect.width;
+    if (layout === 'uncontained') {
+      if (this._lastLayoutKey !== 'uncontained') {
+        this._lastLayoutKey = 'uncontained';
+        this._lastItemWidths = [];
+        for (const el of items) {
+          el.style.removeProperty('width');
+          el.style.removeProperty('--m3-focal');
+        }
+      }
+      return;
+    }
+
+    const trackWidth = this._trackWidth || track.clientWidth;
     if (trackWidth <= 0) return;
 
-    const focalX =
-      layout === 'center_hero'
-        ? trackRect.left + trackWidth * 0.5
-        : trackRect.left + 16 + trackWidth * (layout === 'hero' ? 0.36 : 0.28);
+    const n = items.length;
+    const layoutKey = `${layout}|${n}|${Math.round(trackWidth)}`;
+    if (layoutKey !== this._lastLayoutKey) {
+      this._lastLayoutKey = layoutKey;
+      this._lastItemWidths = [];
+    }
 
+    const gap = 8;
+    const padInline = 32;
+    const smallW = Math.max(48, Math.min(64, Math.round(trackWidth * 0.14)));
     const largeW = Math.round(
-      trackWidth * (layout === 'hero' ? 0.74 : layout === 'center_hero' ? 0.66 : 0.56),
+      trackWidth * (layout === 'hero' ? 0.72 : layout === 'center_hero' ? 0.64 : 0.56),
     );
-    const smallW = 52;
-    const falloff = trackWidth * (layout === 'hero' ? 0.72 : 0.64);
+    const medW = layout === 'multi_browse' ? Math.round(trackWidth * 0.27) : smallW;
 
-    for (const el of items) {
-      const r = el.getBoundingClientRect();
-      const center = r.left + r.width / 2;
-      const dist = Math.abs(center - focalX);
-      const t = Math.max(0, Math.min(1, 1 - dist / falloff));
-      // Smooth ease-out curve for authentic M3 Carousel width morphing
-      const eased = t * t * (3 - 2 * t);
-      const w = Math.round(smallW + (largeW - smallW) * eased);
-      el.style.width = `${w}px`;
-      el.style.setProperty('--m3-focal', eased.toFixed(3));
+    const widths = new Array<number>(n).fill(smallW);
+    const extraL = Math.max(0, largeW - smallW);
+    const extraM = Math.max(0, medW - smallW);
+
+    if (n === 1) {
+      widths[0] = Math.max(smallW, Math.min(trackWidth - padInline, largeW));
+    } else {
+      const totalW = padInline + (n - 1) * gap + n * smallW + extraL + extraM;
+      const maxScroll = Math.max(0, totalW - trackWidth);
+      const u = maxScroll > 0 ? Math.max(0, Math.min(1, track.scrollLeft / maxScroll)) : 0;
+      const p = u * (n - 1);
+
+      if (n === 2) {
+        widths[0] = smallW + extraL * (1 - p) + extraM * p;
+        widths[1] = smallW + extraM * (1 - p) + extraL * p;
+      } else {
+        const k = Math.min(n - 2, Math.floor(p));
+        const f = p - k;
+        if (k < n - 2) {
+          widths[k] += extraL * (1 - f);
+          widths[k + 1] += extraM * (1 - f) + extraL * f;
+          widths[k + 2] += extraM * f;
+        } else {
+          widths[n - 2] += extraL * (1 - f) + extraM * f;
+          widths[n - 1] += extraM * (1 - f) + extraL * f;
+        }
+      }
+    }
+
+    const focalDenom = Math.max(1, extraL);
+    for (let i = 0; i < n; i++) {
+      const w = widths[i];
+      if (Math.abs(w - (this._lastItemWidths[i] ?? -1)) > 0.15) {
+        this._lastItemWidths[i] = w;
+        const el = items[i];
+        el.style.width = `${w.toFixed(1)}px`;
+        const focal = Math.max(0, Math.min(1, (w - smallW) / focalDenom));
+        el.style.setProperty('--m3-focal', focal.toFixed(3));
+      }
     }
   }
 
@@ -626,6 +689,18 @@ export class M3EGalleryCard extends LitElement {
   /* =========================================================================
      FULLSCREEN PREVIEW POPUP & FOLDER/TARGET SELECTORS
      ========================================================================= */
+  private _aspectFromImg(img?: HTMLImageElement | null): number | null {
+    if (!img || img.naturalWidth <= 0 || img.naturalHeight <= 0) return null;
+    return Math.max(0.35, Math.min(3.2, img.naturalWidth / img.naturalHeight));
+  }
+
+  private _onPreviewImgLoad = (ev: Event): void => {
+    const ar = this._aspectFromImg(ev.currentTarget as HTMLImageElement | null);
+    if (ar !== null && Math.abs(ar - this._previewAspect) > 0.01) {
+      this._previewAspect = ar;
+    }
+  };
+
   private async _openPreview(idx: number, originEl?: HTMLElement): Promise<void> {
     if (this._mouseMoved) {
       this._mouseMoved = false;
@@ -639,6 +714,8 @@ export class M3EGalleryCard extends LitElement {
       return;
     }
 
+    const preAspect = this._aspectFromImg(originEl?.querySelector('img'));
+    this._previewAspect = preAspect ?? 4 / 3;
     this._selectedIndex = idx;
     this._popupOpen = true;
     await this.updateComplete;
@@ -675,8 +752,16 @@ export class M3EGalleryCard extends LitElement {
 
   private _stepPreview(delta: -1 | 1): void {
     if (this._selectedIndex === null || this._images.length < 2) return;
-    this._selectedIndex =
+    const nextIdx =
       (this._selectedIndex + delta + this._images.length) % this._images.length;
+    this._selectedIndex = nextIdx;
+    const thumbImg = this._trackEl
+      ?.querySelectorAll<HTMLElement>('.carousel-item')
+      [nextIdx]?.querySelector<HTMLImageElement>('img');
+    const preAspect = this._aspectFromImg(thumbImg);
+    if (preAspect !== null) {
+      this._previewAspect = preAspect;
+    }
     void this.updateComplete.then(() => {
       const img = this.renderRoot.querySelector<HTMLElement>('.preview-img');
       if (!img || typeof img.animate !== 'function') return;
@@ -976,7 +1061,7 @@ export class M3EGalleryCard extends LitElement {
               <div
                 class="carousel-track layout-${layout}"
                 style="--m3-carousel-h: ${height}px;"
-                @scroll=${() => this._scheduleCarouselSync()}
+                @scroll=${this._onTrackScroll}
                 @mousedown=${this._onTrackMouseDown}
                 @mousemove=${this._onTrackMouseMove}
                 @mouseup=${this._onTrackMouseUp}
@@ -1045,6 +1130,7 @@ export class M3EGalleryCard extends LitElement {
           ? html`
               <div
                 class="m3e-dialog-surface gallery-dialog-surface"
+                style="--m3-preview-ar: ${this._previewAspect.toFixed(4)};"
                 @pointerdown=${(e: PointerEvent) => {
                   if ((e.target as HTMLElement)?.closest('button')) return;
                   this._swipeStartX = e.clientX;
@@ -1060,7 +1146,12 @@ export class M3EGalleryCard extends LitElement {
                 }}
               >
                 <div class="preview-stage">
-                  <img class="preview-img" src=${selectedImg.path} alt=${selectedImg.name} />
+                  <img
+                    class="preview-img"
+                    src=${selectedImg.path}
+                    alt=${selectedImg.name}
+                    @load=${this._onPreviewImgLoad}
+                  />
                 </div>
 
                 <header class="popup-header">
@@ -1338,12 +1429,16 @@ export class M3EGalleryCard extends LitElement {
         padding: 8px 16px;
         overflow-x: auto;
         overflow-y: hidden;
-        scroll-snap-type: x mandatory;
-        scroll-padding-inline: 16px;
+        overscroll-behavior-x: contain;
         scrollbar-width: none;
         -webkit-overflow-scrolling: touch;
         touch-action: pan-x pan-y;
         cursor: grab;
+      }
+
+      .carousel-track.layout-uncontained {
+        scroll-snap-type: x proximity;
+        scroll-padding-inline: 16px;
       }
 
       .carousel-track::-webkit-scrollbar {
@@ -1363,8 +1458,9 @@ export class M3EGalleryCard extends LitElement {
         border: 0;
         border-radius: 28px;
         overflow: hidden;
+        contain: layout style paint;
+        will-change: width;
         background: var(--md-sys-color-surface-container-high, #262932);
-        scroll-snap-align: start;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
         transition: transform var(--m3e-spring-spatial-fast);
@@ -1400,9 +1496,7 @@ export class M3EGalleryCard extends LitElement {
         gap: 5px;
         padding: 4px 10px;
         border-radius: 9999px;
-        background: rgba(18, 20, 24, 0.58);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
+        background: rgba(18, 20, 24, 0.74);
         color: #ffffff;
         font-size: 11px;
         font-weight: 600;
@@ -1439,7 +1533,18 @@ export class M3EGalleryCard extends LitElement {
       /* =====================================================================
          FULLSCREEN PREVIEW POPUP (Universal M3E Dialog Shell)
          ===================================================================== */
+      dialog.m3e-dialog.gallery-dialog {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        width: fit-content;
+        max-width: min(92vw, 880px);
+        max-height: calc(100dvh - 32px);
+      }
+
       .m3e-dialog-surface.gallery-dialog-surface {
+        --preview-max-w: min(92vw, 880px);
+        --preview-max-h: min(86dvh, 760px);
         position: relative;
         display: flex;
         flex-direction: column;
@@ -1447,12 +1552,25 @@ export class M3EGalleryCard extends LitElement {
         gap: 0;
         padding: 0;
         overflow: hidden;
-        max-width: 560px;
-        width: 100%;
-        height: min(76dvh, 620px);
-        min-height: 420px;
+        width: min(
+          var(--preview-max-w),
+          calc(var(--preview-max-h) * var(--m3-preview-ar, 1.3333))
+        );
+        height: min(
+          var(--preview-max-h),
+          calc(var(--preview-max-w) / var(--m3-preview-ar, 1.3333))
+        );
+        min-width: min(260px, var(--preview-max-w));
+        min-height: 200px;
+        max-width: var(--preview-max-w);
+        max-height: var(--preview-max-h);
+        border-radius: 28px;
+        clip-path: inset(0 round 28px);
         background: #0c0e13;
         touch-action: pan-y;
+        transition:
+          width 260ms cubic-bezier(0.05, 0.7, 0.1, 1),
+          height 260ms cubic-bezier(0.05, 0.7, 0.1, 1);
       }
 
       .preview-stage {
@@ -1477,7 +1595,7 @@ export class M3EGalleryCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        padding: 16px 16px 30px;
+        padding: 12px 12px 22px;
         background: linear-gradient(
           to bottom,
           rgba(0, 0, 0, 0.54) 0%,
@@ -1493,9 +1611,7 @@ export class M3EGalleryCard extends LitElement {
         height: 42px;
         border: 0;
         border-radius: 50%;
-        background: rgba(18, 20, 24, 0.5);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
+        background: rgba(18, 20, 24, 0.62);
         color: #ffffff;
         display: grid;
         place-items: center;
@@ -1553,7 +1669,7 @@ export class M3EGalleryCard extends LitElement {
         flex-direction: column;
         align-items: center;
         gap: 10px;
-        padding: 32px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+        padding: 22px 14px 14px;
         background: linear-gradient(
           to top,
           rgba(0, 0, 0, 0.58) 0%,
@@ -1678,10 +1794,21 @@ export class M3EGalleryCard extends LitElement {
       }
 
       @media (max-width: 600px) {
+        dialog.m3e-dialog.gallery-dialog {
+          position: fixed;
+          inset: 0;
+          margin: auto;
+          width: fit-content;
+          max-width: calc(100vw - 24px);
+          max-height: calc(100dvh - 32px);
+        }
+
         .m3e-dialog-surface.gallery-dialog-surface {
+          --preview-max-w: calc(100vw - 24px);
+          --preview-max-h: min(84dvh, 740px);
           padding: 0;
-          max-width: 100%;
-          height: min(78dvh, 640px);
+          border-radius: 28px;
+          clip-path: inset(0 round 28px);
         }
 
         .sub-sheet {

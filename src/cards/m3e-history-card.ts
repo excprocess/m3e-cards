@@ -422,6 +422,7 @@ export class M3EHistoryCard extends LitElement {
             },
             { name: 'transparent', selector: { boolean: {} } },
             { name: 'compact', selector: { boolean: {} } },
+            { name: 'collapsible_legend', selector: { boolean: {} } },
           ],
         },
       ],
@@ -439,6 +440,7 @@ export class M3EHistoryCard extends LitElement {
               accent_color: 'Colore tema (controlli e grafico)',
               transparent: 'Sfondo trasparente (ignora stile Material You)',
               compact: 'Modalità compatta (barre più basse)',
+              collapsible_legend: 'Nascondi legenda entità (espandibile con freccia)',
             }
           : {
               entity: 'Sensor or Counter Entity',
@@ -451,6 +453,7 @@ export class M3EHistoryCard extends LitElement {
               accent_color: 'Theme Color (Controls & Chart)',
               transparent: 'Transparent background (bypass Material You card style)',
               compact: 'Compact mode (shorter bars)',
+              collapsible_legend: 'Collapse entities legend (expand with arrow)',
             };
         return labels[schema.name] ?? schema.name;
       },
@@ -1630,6 +1633,7 @@ export class M3EHistoryCard extends LitElement {
         .compact=${Boolean(this._config?.compact)}
         .genericLabels=${true}
         .metricLabel=${this._config?.metric_label ?? ''}
+        .collapsibleLegend=${Boolean(this._config?.collapsible_legend)}
       ></m3e-history-chart>
     `;
   }

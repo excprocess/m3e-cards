@@ -25,6 +25,7 @@ export class M3EGalleryCardEditor extends LitElement {
       'default_folder',
       'target_entity',
       'action_label',
+      'current_artwork_entity',
     ] as const) {
       if (cleaned[k] === '') delete cleaned[k];
     }

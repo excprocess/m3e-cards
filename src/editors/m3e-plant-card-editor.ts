@@ -41,6 +41,7 @@ export class M3EPlantCardEditor extends LitElement {
       'dli_entity',
       'vpd_entity',
       'battery_entity',
+      'next_watering_entity',
     ] as const;
     for (const k of optionalKeys) {
       if (!next[k]) delete next[k];
@@ -75,6 +76,7 @@ export class M3EPlantCardEditor extends LitElement {
           dli_entity: 'Sensore DLI',
           vpd_entity: 'Sensore VPD',
           battery_entity: 'Sensore batteria',
+          next_watering_entity: 'Sensore prossima irrigazione',
         }
       : {
           entity: 'Plant entity (Olen / HA) — leave empty for individual sensors',
@@ -93,6 +95,7 @@ export class M3EPlantCardEditor extends LitElement {
           dli_entity: 'DLI sensor',
           vpd_entity: 'VPD sensor',
           battery_entity: 'Battery sensor',
+          next_watering_entity: 'Next watering sensor',
         };
     return labels[schema.name] ?? schema.name;
   };
@@ -212,6 +215,7 @@ export class M3EPlantCardEditor extends LitElement {
           { name: 'vpd_entity', selector: { entity: { domain: 'sensor' } } },
         ],
       },
+      { name: 'next_watering_entity', selector: { entity: { domain: 'sensor' } } },
     ];
 
     return html`

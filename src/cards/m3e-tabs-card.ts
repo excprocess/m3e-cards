@@ -91,6 +91,7 @@ function resolveCardGridSpan(
     if (
       t === 'tile' ||
       t === 'custom:m3e-light-card' ||
+      t === 'custom:m3e-slider-card' ||
       t === 'custom:m3e-status-card' ||
       t === 'custom:m3e-toggle-card' ||
       t === 'custom:m3e-scene-card' ||

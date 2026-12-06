@@ -530,13 +530,8 @@ export class M3ETimelineTrack extends LitElement {
     const thickness = Math.max(8, Math.min(24, Number(this.trackHeight) || 14));
     const gapPx = Math.max(2, Math.min(6, Number(this.gap) || 3.5));
     const count = this._segments.length;
-    // Guarantee short pulses stay circular / mini-pill without overflowing on busy histories
-    const minSegPx =
-      count <= 14
-        ? Math.min(thickness, 12)
-        : count <= 28
-          ? Math.min(thickness, 8)
-          : 5;
+    // Render brief single openings as a small rounded vertical dash instead of a wide circular dot
+    const minSegPx = count > 36 ? 3 : 4;
     const activeSeg =
       this._activeIndex !== null ? this._segments[this._activeIndex] : undefined;
     const isIt = this._isIt;
@@ -881,7 +876,7 @@ export class M3ETimelineTrack extends LitElement {
         display: block;
         flex-shrink: 1;
         flex-basis: 0px;
-        min-width: var(--seg-min, 8px);
+        min-width: var(--seg-min, 4px);
         height: 100%;
         border-radius: 9999px;
         box-sizing: border-box;
@@ -895,7 +890,7 @@ export class M3ETimelineTrack extends LitElement {
         min-width: 100%;
         width: 100%;
         height: auto;
-        min-height: var(--seg-min, 8px);
+        min-height: var(--seg-min, 4px);
       }
 
       .timeline-seg.is-hovered {

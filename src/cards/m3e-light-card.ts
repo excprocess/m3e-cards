@@ -13,7 +13,7 @@ import {
   pushSubSheet,
 } from '../utils/dialog-motion';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
-import { t } from '../utils/i18n';
+import { getLocale, t } from '../utils/i18n';
 import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 import '../components/m3e-loading-indicator';
 import '../components/m3e-option-selector';
@@ -119,7 +119,15 @@ export class M3ELightCard extends LitElement {
   public static getConfigForm() {
     return {
       schema: [
-        { name: 'entity', required: true, selector: { entity: { domain: 'light' } } },
+        {
+          name: 'entity',
+          required: true,
+          selector: {
+            entity: {
+              domain: ['light', 'cover', 'fan', 'valve', 'humidifier', 'number', 'input_number'],
+            },
+          },
+        },
         {
           type: 'expandable',
           name: '',
@@ -178,7 +186,7 @@ export class M3ELightCard extends LitElement {
       ],
       computeLabel: (schema: { name: string }) => {
         const labels: Record<string, string> = {
-          entity: 'Entità luce',
+          entity: 'Entità (luce, tenda, tapparella, garage, ventola, numero)',
           name: 'Nome',
           icon: 'Icona personalizzata (vuoto = standard Google Home)',
           card_style: 'Design della pillola (Material 3)',
@@ -198,6 +206,7 @@ export class M3ELightCard extends LitElement {
   @state() private _dragging = false;
   @state() private _pressed = false;
   @state() private _dragPct: number | null = null;
+  @state() private _optimisticPct: number | null = null;
 
   // Popup dialog state
   @state() private _popupOpen = false;
@@ -208,6 +217,7 @@ export class M3ELightCard extends LitElement {
   @state() private _scenesSheetClosing = false;
   @state() private _activeSceneId: string | null = null;
   private _scenesSheetCloseTimer: number | null = null;
+  private _optimisticTimer: number | null = null;
 
   @query('dialog.light-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.tile-card') private _tileEl?: HTMLElement;
@@ -246,6 +256,7 @@ export class M3ELightCard extends LitElement {
       window.clearTimeout(this._scenesSheetCloseTimer);
       this._scenesSheetCloseTimer = null;
     }
+    this._clearOptimisticHold();
     clearSubSheet(this._scenesSheetToken);
     this._scenesSheetToken = null;
     forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
@@ -293,12 +304,16 @@ export class M3ELightCard extends LitElement {
     if (changedProps.has('hass') && this._config && this.hass) {
       const next = this.hass.states[this._config.entity];
       this._pending.sync('toggle', String(next?.state ?? ''));
+      if (next !== this._prevEntityState) {
+        this._clearOptimisticHold();
+      }
     }
     if (
       changedProps.has('_config') ||
       changedProps.has('_dragging') ||
       changedProps.has('_pressed') ||
       changedProps.has('_dragPct') ||
+      changedProps.has('_optimisticPct') ||
       changedProps.has('_popupOpen') ||
       changedProps.has('_popupDragging') ||
       changedProps.has('_popupDragPct') ||
@@ -328,6 +343,33 @@ export class M3ELightCard extends LitElement {
     return this.hass.states[this._config.entity];
   }
 
+  private get _domain(): string {
+    return (this._config?.entity ?? '').split('.')[0] || 'light';
+  }
+
+  private get _isLight(): boolean {
+    return this._domain === 'light';
+  }
+
+  private _clearOptimisticHold(): void {
+    if (this._optimisticTimer !== null) {
+      window.clearTimeout(this._optimisticTimer);
+      this._optimisticTimer = null;
+    }
+    this._optimisticPct = null;
+  }
+
+  private _setOptimisticHold(pct: number): void {
+    if (this._optimisticTimer !== null) {
+      window.clearTimeout(this._optimisticTimer);
+    }
+    this._optimisticPct = pct;
+    this._optimisticTimer = window.setTimeout(() => {
+      this._optimisticTimer = null;
+      this._optimisticPct = null;
+    }, 900);
+  }
+
   private get _isOn(): boolean {
     if (this._popupDragging && this._popupDragPct !== null) {
       return this._popupDragPct > 0;
@@ -335,7 +377,23 @@ export class M3ELightCard extends LitElement {
     if (this._dragging && this._dragPct !== null) {
       return this._dragPct > 0;
     }
-    return this._entity?.state === 'on';
+    if (this._optimisticPct !== null) {
+      return this._optimisticPct > 0;
+    }
+    const entity = this._entity;
+    if (!entity) return false;
+    const dom = this._domain;
+    if (dom === 'cover' || dom === 'valve') {
+      const pos = entity.attributes.current_position;
+      if (typeof pos === 'number') return pos > 0;
+      return entity.state === 'open' || entity.state === 'opening';
+    }
+    if (dom === 'number' || dom === 'input_number') {
+      const min = Number(entity.attributes.min ?? 0);
+      const val = Number(entity.state);
+      return Number.isFinite(val) && val > min;
+    }
+    return entity.state === 'on';
   }
 
   private get _isUnavailable(): boolean {
@@ -343,30 +401,115 @@ export class M3ELightCard extends LitElement {
     return !s || s === 'unavailable' || s === 'unknown';
   }
 
-  private get _supportsBrightness(): boolean {
+  private get _supportsLevel(): boolean {
     const entity = this._entity;
     if (!entity) return false;
-    if (typeof entity.attributes.brightness === 'number') return true;
-    const modes = entity.attributes.supported_color_modes;
-    if (!Array.isArray(modes)) return true;
-    return modes.some((m) => m !== 'onoff');
+    const dom = this._domain;
+    if (dom === 'light') {
+      if (typeof entity.attributes.brightness === 'number') return true;
+      const modes = entity.attributes.supported_color_modes;
+      if (!Array.isArray(modes)) return true;
+      return modes.some((m) => m !== 'onoff');
+    }
+    if (dom === 'cover' || dom === 'valve') {
+      return (
+        typeof entity.attributes.current_position === 'number' ||
+        (Number(entity.attributes.supported_features ?? 0) & 4) !== 0
+      );
+    }
+    if (dom === 'fan') {
+      return (
+        typeof entity.attributes.percentage === 'number' ||
+        (Number(entity.attributes.supported_features ?? 0) & 1) !== 0
+      );
+    }
+    if (dom === 'humidifier') {
+      return typeof entity.attributes.humidity === 'number';
+    }
+    if (dom === 'number' || dom === 'input_number') {
+      const min = Number(entity.attributes.min ?? 0);
+      const max = Number(entity.attributes.max ?? 100);
+      return Number.isFinite(min) && Number.isFinite(max) && max > min;
+    }
+    return false;
   }
 
-  private get _brightnessPct(): number {
+  private get _levelPct(): number {
     if (this._popupDragging && this._popupDragPct !== null) {
       return this._popupDragPct;
     }
     if (this._dragging && this._dragPct !== null) {
       return this._dragPct;
     }
+    if (this._optimisticPct !== null) {
+      return this._optimisticPct;
+    }
+    const entity = this._entity;
+    if (!entity) return 0;
+    const dom = this._domain;
+    if (dom === 'cover' || dom === 'valve') {
+      const pos = entity.attributes.current_position;
+      if (typeof pos === 'number') return Math.max(0, Math.min(100, Math.round(pos)));
+      return this._isOn ? 100 : 0;
+    }
+    if (dom === 'fan') {
+      if (!this._isOn) return 0;
+      const p = entity.attributes.percentage;
+      if (typeof p === 'number') return Math.max(1, Math.min(100, Math.round(p)));
+      return 100;
+    }
+    if (dom === 'humidifier') {
+      if (!this._isOn) return 0;
+      const minH = Number(entity.attributes.min_humidity ?? 0);
+      const maxH = Number(entity.attributes.max_humidity ?? 100);
+      const curH = Number(entity.attributes.humidity);
+      if (Number.isFinite(curH) && maxH > minH) {
+        return Math.max(0, Math.min(100, Math.round(((curH - minH) / (maxH - minH)) * 100)));
+      }
+      return 100;
+    }
+    if (dom === 'number' || dom === 'input_number') {
+      const min = Number(entity.attributes.min ?? 0);
+      const max = Number(entity.attributes.max ?? 100);
+      const val = Number(entity.state);
+      if (Number.isFinite(val) && max > min) {
+        return Math.max(0, Math.min(100, Math.round(((val - min) / (max - min)) * 100)));
+      }
+      return 0;
+    }
     if (!this._isOn) return 0;
-    const b = this._entity?.attributes.brightness;
+    const b = entity.attributes.brightness;
     if (typeof b !== 'number') return 100;
     return Math.max(1, Math.min(100, Math.round((b / 255) * 100)));
   }
 
+  private _formatNonLightValue(pct: number): string {
+    const entity = this._entity;
+    const dom = this._domain;
+    if ((dom === 'number' || dom === 'input_number') && entity) {
+      const min = Number(entity.attributes.min ?? 0);
+      const max = Number(entity.attributes.max ?? 100);
+      const step = Number(entity.attributes.step ?? 1);
+      const raw = min + (pct / 100) * (max - min);
+      const snapped =
+        step > 0 ? Math.round((raw - min) / step) * step + min : raw;
+      const clamped = Math.max(min, Math.min(max, snapped));
+      const decimals = step > 0 && step < 1 ? Math.min(2, String(step).split('.')[1]?.length ?? 1) : 0;
+      const unit = String(entity.attributes.unit_of_measurement ?? '').trim();
+      const valStr = decimals > 0 ? clamped.toFixed(decimals) : String(Math.round(clamped));
+      return unit ? `${valStr} ${unit}` : valStr;
+    }
+    if (dom === 'humidifier' && entity) {
+      const minH = Number(entity.attributes.min_humidity ?? 0);
+      const maxH = Number(entity.attributes.max_humidity ?? 100);
+      const val = Math.round(minH + (pct / 100) * (maxH - minH));
+      return `${val}%`;
+    }
+    return `${pct}%`;
+  }
+
   private get _activeRgb(): [number, number, number] | null {
-    if (this._config?.use_light_color === false) return null;
+    if (!this._isLight || this._config?.use_light_color === false) return null;
     const attrs = this._entity?.attributes;
     if (!attrs) return null;
     if (Array.isArray(attrs.rgb_color) && attrs.rgb_color.length === 3) {
@@ -379,12 +522,14 @@ export class M3ELightCard extends LitElement {
   }
 
   private get _supportsColorTemp(): boolean {
+    if (!this._isLight) return false;
     const modes = this._entity?.attributes.supported_color_modes;
     if (!Array.isArray(modes)) return false;
     return modes.includes('color_temp');
   }
 
   private get _supportsRgb(): boolean {
+    if (!this._isLight) return false;
     const modes = this._entity?.attributes.supported_color_modes;
     if (!Array.isArray(modes)) return false;
     return modes.some((m) => ['rgb', 'rgbw', 'rgbww', 'hs', 'xy'].includes(m));
@@ -501,17 +646,88 @@ export class M3ELightCard extends LitElement {
     `;
   }
 
-  private _emitBrightness(pct: number): void {
+  private _emitLevel(pct: number, optimistic = true): void {
     if (!this.hass || !this._config) return;
+    const clampedPct = Math.max(0, Math.min(100, Math.round(pct)));
+    if (optimistic) {
+      this._setOptimisticHold(clampedPct);
+    }
+    const entityId = this._config.entity;
+    const dom = this._domain;
 
-    if (pct <= 0) {
+    if (dom === 'cover') {
+      if (this._supportsLevel) {
+        this.hass.callService('cover', 'set_cover_position', {
+          entity_id: entityId,
+          position: clampedPct,
+        });
+      } else {
+        this.hass.callService('cover', clampedPct > 0 ? 'open_cover' : 'close_cover', {
+          entity_id: entityId,
+        });
+      }
+      return;
+    }
+
+    if (dom === 'valve') {
+      if (this._supportsLevel) {
+        this.hass.callService('valve', 'set_valve_position', {
+          entity_id: entityId,
+          position: clampedPct,
+        });
+      } else {
+        this.hass.callService('valve', clampedPct > 0 ? 'open_valve' : 'close_valve', {
+          entity_id: entityId,
+        });
+      }
+      return;
+    }
+
+    if (dom === 'fan') {
+      if (clampedPct <= 0) {
+        this.hass.callService('fan', 'turn_off', { entity_id: entityId });
+      } else {
+        this.hass.callService('fan', 'set_percentage', {
+          entity_id: entityId,
+          percentage: clampedPct,
+        });
+      }
+      return;
+    }
+
+    if (dom === 'humidifier') {
+      const minH = Number(this._entity?.attributes.min_humidity ?? 0);
+      const maxH = Number(this._entity?.attributes.max_humidity ?? 100);
+      const humidity = Math.round(minH + (clampedPct / 100) * (maxH - minH));
+      this.hass.callService('humidifier', 'set_humidity', {
+        entity_id: entityId,
+        humidity,
+      });
+      return;
+    }
+
+    if (dom === 'number' || dom === 'input_number') {
+      const min = Number(this._entity?.attributes.min ?? 0);
+      const max = Number(this._entity?.attributes.max ?? 100);
+      const step = Number(this._entity?.attributes.step ?? 1);
+      const raw = min + (clampedPct / 100) * (max - min);
+      const snapped = step > 0 ? Math.round((raw - min) / step) * step + min : raw;
+      const value = Math.max(min, Math.min(max, snapped));
+      this.hass.callService(dom, 'set_value', {
+        entity_id: entityId,
+        value,
+      });
+      return;
+    }
+
+    if (clampedPct <= 0) {
       this.hass.callService('light', 'turn_off', {
-        entity_id: this._config.entity,
+        entity_id: entityId,
       });
     } else {
       this.hass.callService('light', 'turn_on', {
-        entity_id: this._config.entity,
-        brightness_pct: pct,
+        entity_id: entityId,
+        brightness_pct: clampedPct,
       });
     }
   }
@@ -523,7 +739,7 @@ export class M3ELightCard extends LitElement {
    * 3. Built-in light effects from entity.attributes.effect_list (e.g. Scene, Music, Off)
    */
   private _getAvailableScenes(): LightSceneItem[] {
-    if (!this.hass || !this._config) return [];
+    if (!this.hass || !this._config || !this._isLight) return [];
     const results: LightSceneItem[] = [];
     const seen = new Set<string>();
 
@@ -617,11 +833,46 @@ export class M3ELightCard extends LitElement {
     this._closeScenesSheet();
   }
 
-  private _toggleLight(): void {
+  private _toggleEntity(): void {
     if (!this.hass || !this._config || this._isUnavailable) return;
+    const entityId = this._config.entity;
+    const dom = this._domain;
     this._pending.start('toggle', String(this._entity?.state ?? ''));
+    if (dom === 'cover') {
+      const st = this._entity?.state;
+      if (st === 'opening' || st === 'closing') {
+        this.hass.callService('cover', 'stop_cover', { entity_id: entityId });
+      } else {
+        this.hass.callService('cover', this._isOn ? 'close_cover' : 'open_cover', {
+          entity_id: entityId,
+        });
+      }
+      return;
+    }
+    if (dom === 'valve') {
+      this.hass.callService('valve', 'toggle', { entity_id: entityId });
+      return;
+    }
+    if (dom === 'fan') {
+      this.hass.callService('fan', 'toggle', { entity_id: entityId });
+      return;
+    }
+    if (dom === 'humidifier') {
+      this.hass.callService('humidifier', 'toggle', { entity_id: entityId });
+      return;
+    }
+    if (dom === 'number' || dom === 'input_number') {
+      const min = Number(this._entity?.attributes.min ?? 0);
+      const max = Number(this._entity?.attributes.max ?? 100);
+      const val = Number(this._entity?.state ?? min);
+      this.hass.callService(dom, 'set_value', {
+        entity_id: entityId,
+        value: val > min ? min : max,
+      });
+      return;
+    }
     this.hass.callService('light', 'toggle', {
-      entity_id: this._config.entity,
+      entity_id: entityId,
     });
   }
 
@@ -745,7 +996,7 @@ export class M3ELightCard extends LitElement {
   };
 
   private _onTilePointerMove = (e: PointerEvent): void => {
-    if (this._pointerId !== e.pointerId || !this._supportsBrightness) return;
+    if (this._pointerId !== e.pointerId || !this._supportsLevel) return;
     const dx = Math.abs(e.clientX - this._pointerStartX);
     const dy = Math.abs(e.clientY - this._pointerStartY);
 
@@ -772,9 +1023,9 @@ export class M3ELightCard extends LitElement {
     this._clearLongPress();
     if (!this._longPressTriggered) {
       if (this._hasMoved && this._dragPct !== null) {
-        this._emitBrightness(this._dragPct);
+        this._emitLevel(this._dragPct, true);
       } else {
-        this._toggleLight();
+        this._toggleEntity();
       }
     }
     this._resetTilePointer(el);
@@ -806,18 +1057,18 @@ export class M3ELightCard extends LitElement {
     if (this._isUnavailable) return;
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
-      this._toggleLight();
+      this._toggleEntity();
     } else if (e.key === 'o' || e.key === 'O') {
       e.preventDefault();
       this.openPopup();
-    } else if (this._supportsBrightness) {
+    } else if (this._supportsLevel) {
       const step = e.shiftKey ? 10 : 5;
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
         e.preventDefault();
-        this._emitBrightness(Math.min(100, this._brightnessPct + step));
+        this._emitLevel(Math.min(100, this._levelPct + step));
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
         e.preventDefault();
-        this._emitBrightness(Math.max(0, this._brightnessPct - step));
+        this._emitLevel(Math.max(0, this._levelPct - step));
       }
     }
   };
@@ -830,11 +1081,11 @@ export class M3ELightCard extends LitElement {
     if (rect.height <= 0) return 0;
     const raw = (rect.bottom - clientY) / rect.height;
     const pct = Math.round(Math.max(0, Math.min(1, raw)) * 100);
-    return Math.max(1, pct);
+    return this._isLight ? Math.max(1, pct) : pct;
   }
 
   private _onCapsulePointerDown = (e: PointerEvent): void => {
-    if (this._isUnavailable || (e.pointerType === 'mouse' && e.button !== 0) || !this._supportsBrightness) {
+    if (this._isUnavailable || (e.pointerType === 'mouse' && e.button !== 0) || !this._supportsLevel) {
       return;
     }
     e.preventDefault();
@@ -861,7 +1112,7 @@ export class M3ELightCard extends LitElement {
       el.releasePointerCapture(e.pointerId);
     }
     if (this._popupDragPct !== null) {
-      this._emitBrightness(this._popupDragPct);
+      this._emitLevel(this._popupDragPct, true);
     }
     this._popupDragging = false;
     this._popupDragPct = null;
@@ -870,12 +1121,12 @@ export class M3ELightCard extends LitElement {
   /* =========================================================================
      ICONS
      ========================================================================= */
-  private _renderBulbIcon(customIcon: string | undefined, isOn: boolean) {
+  private _renderTileIcon(customIcon: string | undefined, isOn: boolean) {
     // Only use <ha-icon> when the user explicitly configured a custom icon in card settings
     if (customIcon && typeof customElements !== 'undefined' && customElements.get('ha-icon')) {
       return html`<ha-icon .icon=${customIcon}></ha-icon>`;
     }
-    if (this._config?.use_entity_icon && this._entity && typeof customElements !== 'undefined') {
+    if ((!this._isLight || this._config?.use_entity_icon) && this._entity && typeof customElements !== 'undefined') {
       if (customElements.get('ha-state-icon')) {
         return html`<ha-state-icon .hass=${this.hass} .stateObj=${this._entity}></ha-state-icon>`;
       }
@@ -883,6 +1134,16 @@ export class M3ELightCard extends LitElement {
       if (attrIcon && customElements.get('ha-icon')) {
         return html`<ha-icon .icon=${attrIcon}></ha-icon>`;
       }
+    }
+    if (!this._isLight) {
+      return html`
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M20 19V3H4v16H2v2h20v-2h-2Zm-10 0v-6h4v6h-4Zm6 0v-8H8v8H6V5h12v14h-2Z"
+          />
+        </svg>
+      `;
     }
     return isOn
       ? html`
@@ -922,17 +1183,37 @@ export class M3ELightCard extends LitElement {
     const entity = this._entity;
     const name = resolveEntityName(this.hass, entity, this._config.name, this._config.entity);
     const customIcon = this._config.icon?.trim() || undefined;
+    const isIt = getLocale(this.hass) === 'it';
+    const isLight = this._isLight;
+    const dom = this._domain;
     const isOn = this._isOn;
-    const pct = this._brightnessPct;
-    const baseSubtitle = this._isUnavailable
-      ? 'Offline'
-      : this._dragging && this._supportsBrightness
-        ? `${pct}%`
-        : isOn
-          ? this._supportsBrightness
-            ? `On · ${pct}%`
-            : 'On'
-          : 'Off';
+    const supportsLevel = this._supportsLevel;
+    const pct = this._levelPct;
+    const fillScale = isOn ? pct / 100 : 0;
+    const formattedVal = isLight ? `${pct}%` : this._formatNonLightValue(pct);
+
+    let baseSubtitle: string;
+    if (this._isUnavailable) {
+      baseSubtitle = 'Offline';
+    } else if (this._dragging && supportsLevel) {
+      baseSubtitle = formattedVal;
+    } else if (!isLight) {
+      if (dom === 'cover' || dom === 'valve') {
+        const st = entity?.state;
+        if (st === 'opening') baseSubtitle = isIt ? 'Apertura…' : 'Opening…';
+        else if (st === 'closing') baseSubtitle = isIt ? 'Chiusura…' : 'Closing…';
+        else if (!isOn || pct <= 0) baseSubtitle = isIt ? 'Chiuso' : 'Closed';
+        else if (!supportsLevel || pct >= 100) baseSubtitle = isIt ? 'Aperto' : 'Open';
+        else baseSubtitle = `${isIt ? 'Aperto' : 'Open'} · ${pct}%`;
+      } else if (dom === 'number' || dom === 'input_number') {
+        baseSubtitle = formattedVal;
+      } else {
+        baseSubtitle = isOn ? (supportsLevel ? `On · ${formattedVal}` : 'On') : 'Off';
+      }
+    } else {
+      baseSubtitle = isOn ? (supportsLevel ? `On · ${pct}%` : 'On') : 'Off';
+    }
+
     const hideState = Boolean(this._config.hide_state);
     const stateContentVal =
       !hideState && !this._dragging
@@ -950,7 +1231,7 @@ export class M3ELightCard extends LitElement {
     return html`
       <ha-card
         class="tile-card ${styleClass} ${isOn ? 'is-on' : 'is-off'} ${this._dragging ? 'is-dragging' : ''} ${this._pressed ? 'is-pressed' : ''} ${this._isUnavailable ? 'is-unavailable' : ''}"
-        style="${colorVars} --fill-pct: ${isOn ? pct : 0}%;"
+        style="${colorVars} --fill-pct: ${isOn ? pct : 0}%; --fill-scale: ${fillScale};"
         role="slider"
         tabindex="0"
         aria-label=${name}
@@ -974,7 +1255,7 @@ export class M3ELightCard extends LitElement {
           <span class="bulb-icon">
             ${this._pending.isPending('toggle')
               ? html`<m3e-loading-indicator size="22"></m3e-loading-indicator>`
-              : this._renderBulbIcon(customIcon, isOn)}
+              : this._renderTileIcon(customIcon, isOn)}
           </span>
           <div class="meta">
             <span class="title">${name}</span>
@@ -1026,106 +1307,227 @@ export class M3ELightCard extends LitElement {
                       : nothing}
                   </div>
                   <div class="header-actions">
-                    <button
-                      type="button"
-                      class="icon-btn"
-                      aria-label=${t(this.hass, 'history')}
-                      title=${t(this.hass, 'history_tooltip')}
-                      @click=${() => {
-                        const eid = this._config?.entity;
-                        if (!eid) return;
-                        forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
-                          this._popupOpen = false;
-                          this._scenesSheetOpen = false;
-                        });
-                        this.dispatchEvent(
-                          new CustomEvent('hass-more-info', {
-                            bubbles: true,
-                            composed: true,
-                            detail: { entityId: eid, view: 'history' },
-                          }),
-                        );
-                      }}
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                          fill="currentColor"
-                          d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
-                        />
-                      </svg>
-                    </button>
-                    <button
-                      type="button"
-                      class="power-btn ${isOn ? 'is-on' : ''}"
-                      @click=${this._toggleLight}
-                      aria-label="${isOn ? t(this.hass, 'turn_off') : t(this.hass, 'turn_on')} ${name}"
-                    >
-                      ${this._pending.isPending('toggle')
-                        ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
-                        : html`
+                    ${isLight
+                      ? html`
+                          <button
+                            type="button"
+                            class="icon-btn"
+                            aria-label=${t(this.hass, 'history')}
+                            title=${t(this.hass, 'history_tooltip')}
+                            @click=${() => {
+                              const eid = this._config?.entity;
+                              if (!eid) return;
+                              forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+                                this._popupOpen = false;
+                                this._scenesSheetOpen = false;
+                              });
+                              this.dispatchEvent(
+                                new CustomEvent('hass-more-info', {
+                                  bubbles: true,
+                                  composed: true,
+                                  detail: { entityId: eid, view: 'history' },
+                                }),
+                              );
+                            }}
+                          >
                             <svg viewBox="0 0 24 24" aria-hidden="true">
                               <path
                                 fill="currentColor"
-                                d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+                                d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18Zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12Z"
                               />
                             </svg>
-                          `}
-                    </button>
+                          </button>
+                        `
+                      : html`
+                          <button
+                            type="button"
+                            class="icon-btn"
+                            aria-label="More info"
+                            @click=${() => {
+                              const eid = this._config?.entity;
+                              if (!eid) return;
+                              forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
+                                this._popupOpen = false;
+                                this._scenesSheetOpen = false;
+                              });
+                              this.dispatchEvent(
+                                new CustomEvent('hass-more-info', {
+                                  bubbles: true,
+                                  composed: true,
+                                  detail: { entityId: eid },
+                                }),
+                              );
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path
+                                fill="currentColor"
+                                d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2Zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2Zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2Z"
+                              />
+                            </svg>
+                          </button>
+                        `}
+                    ${isLight || dom === 'fan' || dom === 'humidifier'
+                      ? html`
+                          <button
+                            type="button"
+                            class="power-btn ${isOn ? 'is-on' : ''}"
+                            @click=${this._toggleEntity}
+                            aria-label="${isOn ? t(this.hass, 'turn_off') : t(this.hass, 'turn_on')} ${name}"
+                          >
+                            ${this._pending.isPending('toggle')
+                              ? html`<m3e-loading-indicator size="20"></m3e-loading-indicator>`
+                              : html`
+                                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <path
+                                      fill="currentColor"
+                                      d="M13 3h-2v10h2V3Zm4.83 2.17-1.42 1.42A6.92 6.92 0 0 1 19 12a7 7 0 1 1-11.41-5.41L6.17 5.17A8.93 8.93 0 0 0 3 12a9 9 0 0 0 18 0c0-2.74-1.23-5.18-3.17-6.83Z"
+                                    />
+                                  </svg>
+                                `}
+                          </button>
+                        `
+                      : nothing}
                   </div>
                 </header>
 
-                <div class="capsule-stage">
-                  <div
-                    class="capsule-wrapper ${isOn ? 'is-on' : 'is-off'} ${this._popupDragging ? 'is-dragging' : ''}"
-                    style="--fill-pct: ${isOn ? pct : 0}%;"
-                  >
-                    <!-- Floating percentage tooltip on the left during drag -->
-                    <div
-                      class="drag-tooltip ${this._popupDragging ? 'visible' : ''}"
-                      aria-hidden="true"
-                    >
-                      ${pct}%
-                    </div>
+                ${isLight
+                  ? html`
+                      <div class="capsule-stage">
+                        <div
+                          class="capsule-wrapper ${isOn ? 'is-on' : 'is-off'} ${this._popupDragging ? 'is-dragging' : ''}"
+                          style="--fill-pct: ${isOn ? pct : 0}%; --fill-scale: ${fillScale};"
+                        >
+                          <!-- Floating percentage tooltip on the left during drag -->
+                          <div
+                            class="drag-tooltip ${this._popupDragging ? 'visible' : ''}"
+                            aria-hidden="true"
+                          >
+                            ${pct}%
+                          </div>
 
-                    <!-- Vertical clipped-fill capsule slider -->
-                    <div
-                      class="capsule-slider"
-                      role="slider"
-                      tabindex="0"
-                      aria-label="${name} brightness"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                      aria-valuenow=${pct}
-                      aria-valuetext=${isOn ? `${pct}%` : 'Off'}
-                      @pointerdown=${this._onCapsulePointerDown}
-                      @pointermove=${this._onCapsulePointerMove}
-                      @pointerup=${this._onCapsulePointerUp}
-                      @pointercancel=${this._onCapsulePointerUp}
-                      @keydown=${this._onKeyDown}
-                    >
-                      <div class="capsule-fill"></div>
+                          <!-- Vertical clipped-fill capsule slider -->
+                          <div
+                            class="capsule-slider"
+                            role="slider"
+                            tabindex="0"
+                            aria-label="${name} brightness"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow=${pct}
+                            aria-valuetext=${isOn ? `${pct}%` : 'Off'}
+                            @pointerdown=${this._onCapsulePointerDown}
+                            @pointermove=${this._onCapsulePointerMove}
+                            @pointerup=${this._onCapsulePointerUp}
+                            @pointercancel=${this._onCapsulePointerUp}
+                            @keydown=${this._onKeyDown}
+                          >
+                            <div class="capsule-fill"></div>
 
-                      <!-- Base sun icon (light/muted on empty track) -->
-                      <div class="sun-layer sun-base" aria-hidden="true">
-                        ${this._renderSunIcon()}
-                      </div>
-
-                      <!-- Clipped sun icon (dark contrast on active fill, exact horizontal split) -->
-                      ${isOn
-                        ? html`
-                            <div class="sun-layer sun-filled" aria-hidden="true">
+                            <!-- Base sun icon (light/muted on empty track) -->
+                            <div class="sun-layer sun-base" aria-hidden="true">
                               ${this._renderSunIcon()}
                             </div>
-                          `
-                        : nothing}
-                    </div>
-                  </div>
 
-                  <div class="readout">
-                    <span class="readout-value">${isOn ? `${pct}%` : 'Off'}</span>
-                    <span class="readout-label ${isOn ? '' : 'hidden'}">Brightness</span>
-                  </div>
-                </div>
+                            <!-- Clipped sun icon (dark contrast on active fill, exact horizontal split) -->
+                            ${isOn
+                              ? html`
+                                  <div class="sun-layer sun-filled" aria-hidden="true">
+                                    ${this._renderSunIcon()}
+                                  </div>
+                                `
+                              : nothing}
+                          </div>
+                        </div>
+
+                        <div class="readout">
+                          <span class="readout-value">${isOn ? `${pct}%` : 'Off'}</span>
+                          <span class="readout-label ${isOn ? '' : 'hidden'}">Brightness</span>
+                        </div>
+                      </div>
+                    `
+                  : html`
+                      <div class="cover-stage">
+                        <div
+                          class="cover-pill-wrapper ${this._popupDragging ? 'is-dragging' : ''}"
+                          style="--fill-pct: ${fillScale * 100}%; --fill-scale: ${fillScale};"
+                        >
+                          <div
+                            class="cover-pill-slider ${supportsLevel ? '' : 'is-binary'}"
+                            role="slider"
+                            tabindex="0"
+                            aria-label=${name}
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow=${pct}
+                            aria-valuetext=${formattedVal}
+                            @pointerdown=${this._onCapsulePointerDown}
+                            @pointermove=${this._onCapsulePointerMove}
+                            @pointerup=${this._onCapsulePointerUp}
+                            @pointercancel=${this._onCapsulePointerUp}
+                            @click=${() => {
+                              if (!supportsLevel) this._toggleEntity();
+                            }}
+                            @keydown=${this._onKeyDown}
+                          >
+                            <div class="cover-pill-fill"></div>
+                            <div class="cover-pill-center" aria-hidden="true">
+                              <span class="cover-pill-icon">
+                                ${this._renderTileIcon(customIcon, isOn)}
+                              </span>
+                              <span class="cover-pill-val">
+                                ${supportsLevel ? formattedVal : baseSubtitle}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        ${(dom === 'cover' || dom === 'valve') && !supportsLevel
+                          ? html`
+                              <div class="cover-actions-row">
+                                <button
+                                  type="button"
+                                  class="cover-action-btn"
+                                  @click=${() =>
+                                    this.hass?.callService(
+                                      dom,
+                                      dom === 'cover' ? 'open_cover' : 'open_valve',
+                                      { entity_id: this._config!.entity },
+                                    )}
+                                >
+                                  ${isIt ? 'Apri' : 'Open'}
+                                </button>
+                                ${dom === 'cover'
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        class="cover-action-btn"
+                                        @click=${() =>
+                                          this.hass?.callService('cover', 'stop_cover', {
+                                            entity_id: this._config!.entity,
+                                          })}
+                                      >
+                                        Stop
+                                      </button>
+                                    `
+                                  : nothing}
+                                <button
+                                  type="button"
+                                  class="cover-action-btn"
+                                  @click=${() =>
+                                    this.hass?.callService(
+                                      dom,
+                                      dom === 'cover' ? 'close_cover' : 'close_valve',
+                                      { entity_id: this._config!.entity },
+                                    )}
+                                >
+                                  ${isIt ? 'Chiudi' : 'Close'}
+                                </button>
+                              </div>
+                            `
+                          : nothing}
+                      </div>
+                    `}
 
                 ${this._presets.length > 0 || scenes.length > 0
                   ? html`
@@ -1291,19 +1693,21 @@ export class M3ELightCard extends LitElement {
         pointer-events: none;
       }
 
-      /* Clean flat vertical dividing edge clipped by ha-card border-radius (no handle, no dot) */
+      /* Clean flat vertical dividing edge clipped by ha-card border-radius (GPU-composited scaleX) */
       .tile-fill {
         position: absolute;
-        inset-block: 0;
-        inset-inline-start: 0;
-        width: var(--fill-pct, 0%);
+        inset: 0;
+        width: 100%;
+        transform-origin: left center;
+        transform: scaleX(var(--fill-scale, 0));
+        will-change: transform;
         background: color-mix(
           in srgb,
           var(--m3e-light-accent) 30%,
           var(--ha-card-background, var(--md-sys-color-surface-container-low, #1f1f24))
         );
         transition:
-          width var(--m3e-spring-spatial-default),
+          transform 420ms cubic-bezier(0.05, 0.7, 0.1, 1.0),
           background-color var(--m3e-spring-effects-default);
       }
 
@@ -1777,13 +2181,15 @@ export class M3ELightCard extends LitElement {
 
       .capsule-fill {
         position: absolute;
-        inset-inline: 0;
-        bottom: 0;
-        height: var(--fill-pct, 0%);
+        inset: 0;
+        height: 100%;
+        transform-origin: bottom center;
+        transform: scaleY(var(--fill-scale, 0));
+        will-change: transform;
         background: var(--m3e-light-accent);
         opacity: 1;
         transition:
-          height var(--m3e-spring-spatial-default),
+          transform 420ms cubic-bezier(0.05, 0.7, 0.1, 1.0),
           opacity var(--m3e-spring-effects-fast),
           background-color var(--m3e-spring-effects-default);
       }
@@ -1795,6 +2201,131 @@ export class M3ELightCard extends LitElement {
       .capsule-wrapper.is-dragging .capsule-fill,
       .capsule-wrapper.is-dragging .sun-filled {
         transition: background-color var(--m3e-spring-effects-default);
+      }
+
+      /* =====================================================================
+         2b. NON-LIGHT VERTICAL PILL SLIDER (Cover / Blind / Garage / Fan / Number)
+         ===================================================================== */
+      .cover-stage {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 18px;
+        padding-block: 8px 12px;
+      }
+
+      .cover-pill-wrapper {
+        position: relative;
+        width: clamp(148px, 44vw, 180px);
+        height: clamp(300px, 50dvh, 410px);
+      }
+
+      .cover-pill-slider {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        border-radius: 9999px;
+        overflow: hidden;
+        cursor: ns-resize;
+        user-select: none;
+        touch-action: none;
+        outline: none;
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-primary, #4c5c92) 8%,
+          var(--md-sys-color-surface-container-low, #f4f3fa)
+        );
+        transition: transform var(--m3e-spring-spatial-fast);
+      }
+
+      .cover-pill-slider.is-binary {
+        cursor: pointer;
+      }
+
+      .cover-pill-slider:active {
+        transform: scale(0.985);
+      }
+
+      .cover-pill-slider:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary, #4c5c92);
+        outline-offset: 4px;
+      }
+
+      .cover-pill-fill {
+        position: absolute;
+        inset: 0;
+        height: 100%;
+        transform-origin: bottom center;
+        transform: scaleY(var(--fill-scale, 0));
+        will-change: transform;
+        background: var(--md-sys-color-surface-container-high, #e3e2ea);
+        transition: transform 420ms cubic-bezier(0.05, 0.7, 0.1, 1.0);
+      }
+
+      .cover-pill-wrapper.is-dragging .cover-pill-fill {
+        transition: none;
+      }
+
+      .cover-pill-center {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        pointer-events: none;
+        color: var(--md-sys-color-on-surface, #1b1b1f);
+      }
+
+      .cover-pill-icon {
+        width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+      }
+
+      .cover-pill-icon ha-icon,
+      .cover-pill-icon ha-state-icon,
+      .cover-pill-icon svg {
+        width: 26px;
+        height: 26px;
+        --mdc-icon-size: 26px;
+      }
+
+      .cover-pill-val {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 20px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cover-actions-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .cover-action-btn {
+        height: 40px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-high, #282930);
+        color: var(--md-sys-color-on-surface, #e3e2e6);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          background-color var(--m3e-spring-effects-fast);
+      }
+
+      .cover-action-btn:active {
+        transform: scale(0.95);
       }
 
       /* Anchored sun icon at bottom center with pixel-accurate dual contrast clipping */
@@ -1916,8 +2447,25 @@ export class M3ELightCard extends LitElement {
   ];
 }
 
+@customElement('m3e-slider-card')
+export class M3ESliderCard extends M3ELightCard {
+  public static getStubConfig(hass?: HomeAssistant): M3ELightCardConfig {
+    const domains = ['light.', 'cover.', 'fan.', 'valve.', 'humidifier.', 'number.', 'input_number.'];
+    const firstEnt = hass
+      ? Object.keys(hass.states).find((id) => domains.some((d) => id.startsWith(d)))
+      : undefined;
+    return {
+      type: 'custom:m3e-slider-card',
+      entity: firstEnt ?? 'light.living_room',
+      use_light_color: true,
+      allow_drag_off: true,
+    };
+  }
+}
+
 declare global {
   interface HTMLElementTagNameMap {
     'm3e-light-card': M3ELightCard;
+    'm3e-slider-card': M3ESliderCard;
   }
 }

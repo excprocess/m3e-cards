@@ -283,6 +283,7 @@ export class M3EHistoryChart extends LitElement {
   @property({ type: Boolean }) public compact = false;
   @property({ type: Boolean }) public genericLabels = false;
   @property({ type: String }) public metricLabel = '';
+  @property({ type: Boolean }) public collapsibleLegend = false;
 
   @state() private _range: HistoryRange = 'D';
   @state() private _offset = 0;
@@ -290,6 +291,7 @@ export class M3EHistoryChart extends LitElement {
   @state() private _showLoading = false;
   @state() private _series: SeriesData[] = [];
   @state() private _isolatedEntityId: string | null = null;
+  @state() private _legendExpanded = false;
   @state() private _spec?: WindowSpec;
   @state() private _plotWidth = 340;
   @state() private _scrubIdx: number | null = null;
@@ -1286,32 +1288,111 @@ export class M3EHistoryChart extends LitElement {
         </div>
 
         <!-- 4. Interactive Legend Footer -->
-        <div class="legend-row">
-          ${this._series.map((s, sIdx) => {
-            const sColor = isCumulative
-              ? theme.cumulative[sIdx % theme.cumulative.length]
-              : theme.singleLine;
-            const dimmed =
-              isCumulative &&
-              this._isolatedEntityId !== null &&
-              this._isolatedEntityId !== s.entityId;
-            return html`
-              <button
-                type="button"
-                class="legend-item ${isCumulative ? 'is-interactive' : ''} ${dimmed ? 'is-dimmed' : ''}"
-                @click=${() => {
-                  if (!isCumulative) return;
-                  navigator.vibrate?.(5);
-                  this._isolatedEntityId =
-                    this._isolatedEntityId === s.entityId ? null : s.entityId;
-                }}
-              >
-                <span class="legend-dot" style="background: ${sColor};"></span>
-                <span class="legend-lbl">${s.label}</span>
-              </button>
-            `;
-          })}
-        </div>
+        ${this.collapsibleLegend && this._series.length > 0
+          ? (() => {
+              const isolatedIdx =
+                isCumulative && this._isolatedEntityId !== null
+                  ? this._series.findIndex((s) => s.entityId === this._isolatedEntityId)
+                  : -1;
+              const isolatedSeries = isolatedIdx >= 0 ? this._series[isolatedIdx] : undefined;
+              const isolatedColor = isolatedSeries
+                ? theme.cumulative[isolatedIdx % theme.cumulative.length]
+                : theme.singleLine;
+              return html`
+                <div class="legend-collapsible">
+                  <button
+                    type="button"
+                    class="legend-toggle-btn ${this._legendExpanded ? 'is-expanded' : ''}"
+                    aria-expanded=${String(this._legendExpanded)}
+                    @click=${() => {
+                      navigator.vibrate?.(4);
+                      this._legendExpanded = !this._legendExpanded;
+                    }}
+                  >
+                    ${isolatedSeries
+                      ? html`
+                          <span class="legend-dot" style="background: ${isolatedColor};"></span>
+                          <span class="legend-toggle-lbl">${isolatedSeries.label}</span>
+                        `
+                      : html`
+                          <span class="legend-toggle-lbl">
+                            ${this._series.length}
+                            ${it
+                              ? 'entità'
+                              : this._series.length === 1
+                                ? 'entity'
+                                : 'entities'}
+                          </span>
+                        `}
+                    <svg viewBox="0 0 24 24" class="legend-toggle-chev" aria-hidden="true">
+                      <path
+                        fill="currentColor"
+                        d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41Z"
+                      />
+                    </svg>
+                  </button>
+
+                  <div class="legend-collapse ${this._legendExpanded ? 'is-open' : ''}">
+                    <div class="legend-collapse-inner">
+                      <div class="legend-row">
+                        ${this._series.map((s, sIdx) => {
+                          const sColor = isCumulative
+                            ? theme.cumulative[sIdx % theme.cumulative.length]
+                            : theme.singleLine;
+                          const dimmed =
+                            isCumulative &&
+                            this._isolatedEntityId !== null &&
+                            this._isolatedEntityId !== s.entityId;
+                          return html`
+                            <button
+                              type="button"
+                              class="legend-item ${isCumulative ? 'is-interactive' : ''} ${dimmed ? 'is-dimmed' : ''}"
+                              @click=${() => {
+                                if (!isCumulative) return;
+                                navigator.vibrate?.(5);
+                                this._isolatedEntityId =
+                                  this._isolatedEntityId === s.entityId ? null : s.entityId;
+                              }}
+                            >
+                              <span class="legend-dot" style="background: ${sColor};"></span>
+                              <span class="legend-lbl">${s.label}</span>
+                            </button>
+                          `;
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })()
+          : html`
+              <div class="legend-row">
+                ${this._series.map((s, sIdx) => {
+                  const sColor = isCumulative
+                    ? theme.cumulative[sIdx % theme.cumulative.length]
+                    : theme.singleLine;
+                  const dimmed =
+                    isCumulative &&
+                    this._isolatedEntityId !== null &&
+                    this._isolatedEntityId !== s.entityId;
+                  return html`
+                    <button
+                      type="button"
+                      class="legend-item ${isCumulative ? 'is-interactive' : ''} ${dimmed ? 'is-dimmed' : ''}"
+                      @click=${() => {
+                        if (!isCumulative) return;
+                        navigator.vibrate?.(5);
+                        this._isolatedEntityId =
+                          this._isolatedEntityId === s.entityId ? null : s.entityId;
+                      }}
+                    >
+                      <span class="legend-dot" style="background: ${sColor};"></span>
+                      <span class="legend-lbl">${s.label}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            `}
       </div>
     `;
   }
@@ -1618,6 +1699,83 @@ export class M3EHistoryChart extends LitElement {
     }
 
     /* 4. Interactive Legend Footer */
+    .legend-collapsible {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .legend-toggle-btn {
+      height: 32px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 9999px;
+      background: var(--md-sys-color-surface-container-high, #23262a);
+      color: var(--md-sys-color-on-surface-variant, #c4c6d0);
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      transition:
+        transform 180ms cubic-bezier(0.2, 0, 0, 1),
+        background-color 150ms ease;
+    }
+
+    .legend-toggle-btn:hover {
+      background: color-mix(
+        in srgb,
+        var(--md-sys-color-on-surface, #e3e2e6) 8%,
+        var(--md-sys-color-surface-container-high, #23262a)
+      );
+    }
+
+    .legend-toggle-btn:active {
+      transform: scale(0.95);
+    }
+
+    .legend-toggle-lbl {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 180px;
+    }
+
+    .legend-toggle-chev {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .legend-toggle-btn.is-expanded .legend-toggle-chev {
+      transform: rotate(180deg);
+    }
+
+    .legend-collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      width: 100%;
+      transition:
+        grid-template-rows 260ms cubic-bezier(0.05, 0.7, 0.1, 1),
+        opacity 180ms ease;
+    }
+
+    .legend-collapse.is-open {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+
+    .legend-collapse-inner {
+      overflow: hidden;
+    }
+
     .legend-row {
       display: flex;
       align-items: center;

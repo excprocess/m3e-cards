@@ -21,6 +21,7 @@ export interface PlantSensorOverrides {
   dli_entity?: string;
   vpd_entity?: string;
   battery_entity?: string;
+  next_watering_entity?: string;
 }
 
 export interface ResolvedPlantMetric {
@@ -49,6 +50,13 @@ export interface ExtraPlantMetric {
   isProblem: boolean;
 }
 
+export interface NextWateringInfo {
+  entity: HassEntity;
+  date: Date;
+  dateText: string;
+  isOverdue: boolean;
+}
+
 export interface DiscoveredPlantData {
   backend: 'olen' | 'native' | 'generic';
   primaryEntityId: string;
@@ -59,6 +67,7 @@ export interface DiscoveredPlantData {
   problemSummary: string;
   metrics: ResolvedPlantMetric[];
   extras: ExtraPlantMetric[];
+  nextWatering?: NextWateringInfo;
   watchedIds: string[];
 }
 
@@ -151,6 +160,7 @@ export function discoverPlantData(
     cfg.dli_entity,
     cfg.vpd_entity,
     cfg.battery_entity,
+    cfg.next_watering_entity,
   ]
     .map((x) => x?.trim())
     .filter(Boolean) as string[];
@@ -441,6 +451,66 @@ export function discoverPlantData(
     });
   }
 
+  let nextWatering: NextWateringInfo | undefined;
+  const slug = isPlantDomain ? primaryEntityId.replace(/^plant\./, '') : '';
+  const slugNextWateringId = slug ? `sensor.${slug}_next_watering` : '';
+  if (slugNextWateringId && hass?.states[slugNextWateringId]) {
+    watched.add(slugNextWateringId);
+  }
+  const nextWateringEnt =
+    (cfg.next_watering_entity?.trim() ? hass?.states[cfg.next_watering_entity.trim()] : undefined) ??
+    (isPlantDomain
+      ? findSibling(
+          'sensor',
+          (_e, hay) =>
+            hay.includes('next_watering') ||
+            hay.includes('next watering') ||
+            hay.includes('prossima_irrigazione') ||
+            hay.includes('prossima irrigazione') ||
+            hay.includes('watering'),
+        )
+      : undefined) ??
+    (slugNextWateringId ? hass?.states[slugNextWateringId] : undefined);
+
+  if (
+    nextWateringEnt &&
+    nextWateringEnt.state &&
+    !['unavailable', 'unknown', 'none', ''].includes(nextWateringEnt.state.toLowerCase())
+  ) {
+    const parsedDate = new Date(nextWateringEnt.state);
+    if (!Number.isNaN(parsedDate.getTime())) {
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const startOfTarget = new Date(
+        parsedDate.getFullYear(),
+        parsedDate.getMonth(),
+        parsedDate.getDate(),
+      );
+      const dayDiff = Math.round(
+        (startOfTarget.getTime() - startOfToday.getTime()) / (24 * 60 * 60 * 1000),
+      );
+      const locale = hass?.language || (isIt ? 'it-IT' : 'en-US');
+      const sameYear = parsedDate.getFullYear() === now.getFullYear();
+      const formatted = new Intl.DateTimeFormat(locale, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        ...(sameYear ? {} : { year: 'numeric' }),
+      }).format(parsedDate);
+
+      let prefix = '';
+      if (dayDiff === 0) prefix = isIt ? 'Oggi · ' : 'Today · ';
+      else if (dayDiff === 1) prefix = isIt ? 'Domani · ' : 'Tomorrow · ';
+
+      nextWatering = {
+        entity: nextWateringEnt,
+        date: parsedDate,
+        dateText: `${prefix}${formatted}`,
+        isOverdue: parsedDate.getTime() < startOfToday.getTime(),
+      };
+    }
+  }
+
   const primaryOffline = !primary || primary.state === 'unavailable' || primary.state === 'unknown';
   const isOffline = isPlantDomain
     ? primaryOffline
@@ -475,6 +545,7 @@ export function discoverPlantData(
       problemParts[0] || nativeProblemStr || (isIt ? 'Attenzione richiesta' : 'Attention needed'),
     metrics,
     extras,
+    nextWatering,
     watchedIds: Array.from(watched),
   };
 }
