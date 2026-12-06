@@ -3,3 +3,8 @@ node_modules/
 Thumbs.db
 *.log
 .vite/
+
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json

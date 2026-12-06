@@ -1696,10 +1696,10 @@ export class M3ELightCard extends LitElement {
     m3eBaseStyles,
     css`
       :host {
-        /* MediumBouncy, Low stiffness spring for M3 Expressive On <-> Off morphing */
-        --m3e-spring-bouncy: 560ms linear(
-          0, 0.168 7%, 0.618 18%, 0.962 31%, 1.072 43%,
-          1.038 56%, 0.992 71%, 1.005 86%, 1
+        /* Expressive spatial spring with visible rebound overshoot for On <-> Off & drag release */
+        --m3e-spring-bouncy: 480ms linear(
+          0, 0.24 7%, 0.78 17%, 1.12 28%, 1.16 34%,
+          1.07 46%, 0.98 59%, 0.99 72%, 1.01 84%, 1
         );
       }
 
@@ -1717,16 +1717,20 @@ export class M3ELightCard extends LitElement {
         border-radius: var(--m3e-card-border-radius, 28px);
         transition:
           border-radius var(--m3e-spring-bouncy),
-          transform var(--m3e-spring-spatial-fast),
+          transform var(--m3e-spring-bouncy),
           background-color var(--m3e-spring-effects-default),
           border-color var(--m3e-spring-effects-default),
           box-shadow var(--m3e-spring-effects-default);
       }
 
-      /* Google Home M3 Expressive shape morphing (use 42px instead of 9999px so CSS interpolates smoothly) */
+      /* Google Home M3 Expressive shape morphing (soft 32px pillow when ON; 42px reserved for explicit pill) */
       .tile-card.style-default.is-on,
       .tile-card.style-morph.is-on,
-      .tile-card.style-expressive.is-on,
+      .tile-card.style-expressive.is-on {
+        --ha-card-border-radius: 32px;
+        border-radius: 32px;
+      }
+
       .tile-card.style-pill {
         --ha-card-border-radius: 42px;
         border-radius: 42px;
@@ -1765,6 +1769,10 @@ export class M3ELightCard extends LitElement {
 
       .tile-card.is-pressed:not(.is-dragging) {
         transform: scale(var(--m3e-press-scale-tile, 0.965));
+      }
+
+      .tile-card.is-dragging:not(.is-unavailable) {
+        transform: scale(0.985);
       }
 
       .header-actions {
