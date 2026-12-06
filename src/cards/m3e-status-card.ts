@@ -49,6 +49,7 @@ import type { M3EPlantPopup } from '../components/m3e-plant-popup';
 import '../components/m3e-plant-popup';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
+import '../components/m3e-battery-chart';
 import '../components/m3e-timeline-track';
 import '../components/m3e-clock-picker';
 import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
@@ -1910,6 +1911,17 @@ export class M3EStatusCard extends LitElement {
     );
 
     if (!isBinaryLike) {
+      if (String(entity?.attributes.device_class ?? '').toLowerCase() === 'battery') {
+        return html`
+          <m3e-battery-chart
+            .hass=${this.hass}
+            .entityId=${entity!.entity_id}
+            .showHeader=${true}
+            .showLegend=${false}
+            .compact=${true}
+          ></m3e-battery-chart>
+        `;
+      }
       const resolved = this._resolveHistoryTarget();
       if (resolved) {
         return html`

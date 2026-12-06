@@ -6,6 +6,7 @@ import { buildM3BadgeTonalPalette } from '../utils/m3-color-harmony';
 import { resolveEntityName } from '../utils/entity-display';
 import type { HistoryMetricKind } from '../components/m3e-history-chart';
 import '../components/m3e-history-chart';
+import '../components/m3e-battery-chart';
 import '../components/m3e-loading-indicator';
 
 export type BarHistoryRange = 'W' | 'M';
@@ -283,7 +284,6 @@ export class M3EHistoryCard extends LitElement {
       this._offset = 0;
     }
     this._config = {
-      chart_style: 'bar',
       default_range: 'M',
       aggregation: 'auto',
       ...config,
@@ -354,6 +354,7 @@ export class M3EHistoryCard extends LitElement {
               options: [
                 { value: 'bar', label: 'Capsule Bars (Week / Month)' },
                 { value: 'line', label: 'Line & Dots (D / W / M / 3M / Y)' },
+                { value: 'battery', label: 'Battery Discharge (D / W / M / 3M / Y)' },
               ],
             },
           },
@@ -1638,13 +1639,47 @@ export class M3EHistoryCard extends LitElement {
     `;
   }
 
+  private _effectiveChartStyle(): 'bar' | 'line' | 'battery' {
+    const explicit = this._config?.chart_style;
+    if (explicit === 'bar' || explicit === 'line' || explicit === 'battery') {
+      return explicit;
+    }
+    const ent = this._config?.entity ? this.hass?.states[this._config.entity] : undefined;
+    if (String(ent?.attributes.device_class ?? '').toLowerCase() === 'battery') {
+      return 'battery';
+    }
+    return 'bar';
+  }
+
+  private _renderBatteryMode() {
+    if (!this.hass || !this._config?.entity) return nothing;
+    const primary = this._config.entity;
+    const ent = this.hass.states[primary];
+    const entityTitle = resolveEntityName(this.hass, ent, this._config?.name, primary);
+    return html`
+      <m3e-battery-chart
+        .hass=${this.hass}
+        .entityId=${primary}
+        .headerTitle=${entityTitle}
+        .compact=${Boolean(this._config?.compact)}
+        .showHeader=${true}
+        .showLegend=${true}
+      ></m3e-battery-chart>
+    `;
+  }
+
   protected render() {
     if (!this._config) return nothing;
+    const style = this._effectiveChartStyle();
     return html`
       <ha-card
         class="history-card ${this._config.transparent ? 'is-transparent' : ''} ${this._config.compact ? 'is-compact' : ''}"
       >
-        ${this._config.chart_style === 'line' ? this._renderLineMode() : this._renderBarMode()}
+        ${style === 'battery'
+          ? this._renderBatteryMode()
+          : style === 'line'
+            ? this._renderLineMode()
+            : this._renderBarMode()}
       </ha-card>
     `;
   }

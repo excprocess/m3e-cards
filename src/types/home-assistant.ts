@@ -651,7 +651,7 @@ export interface M3EHistoryCardConfig extends LovelaceCardConfig {
   name?: EntityNameConfig;
   transparent?: boolean;
   compact?: boolean;
-  chart_style?: 'bar' | 'line';
+  chart_style?: 'bar' | 'line' | 'battery';
   default_range?: 'W' | 'M';
   aggregation?: 'auto' | 'avg' | 'sum' | 'max';
   bar_color?: [number, number, number] | string;

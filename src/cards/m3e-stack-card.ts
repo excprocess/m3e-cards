@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import type {
   HassEntity,
   HomeAssistant,
@@ -7,12 +7,17 @@ import type {
   M3EStackItemConfig,
 } from '../types/home-assistant';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
+import './m3e-status-card';
+import type { M3EStatusCard } from './m3e-status-card';
 import '../editors/m3e-stack-card-editor';
 
 @customElement('m3e-stack-card')
 export class M3EStackCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
   @state() private _config?: M3EStackCardConfig;
+  @state() private _popupMounted = false;
+
+  @query('m3e-status-card') private _popupHost?: M3EStatusCard;
 
   public setConfig(config: M3EStackCardConfig): void {
     if (!config) {
@@ -68,8 +73,9 @@ export class M3EStackCard extends LitElement {
 
   protected shouldUpdate(changedProps: Map<string, unknown>): boolean {
     if (!this._config) return false;
-    if (changedProps.has('_config')) return true;
+    if (changedProps.has('_config') || changedProps.has('_popupMounted')) return true;
     if (changedProps.has('hass')) {
+      if (this._popupMounted) return true;
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
       if (!oldHass || !this.hass) return true;
       for (const item of this._config.items) {
@@ -139,6 +145,21 @@ export class M3EStackCard extends LitElement {
     `;
   }
 
+  private async _openEntityPopup(entityId: string, originEl?: HTMLElement): Promise<void> {
+    if (!this.hass || !entityId) return;
+    this._popupMounted = true;
+    await this.updateComplete;
+    const host = this._popupHost;
+    if (!host) return;
+    host.hass = this.hass;
+    host.setConfig({
+      type: 'custom:m3e-status-card',
+      entity: entityId,
+      popup_type: 'auto',
+    });
+    await host.openPopup(originEl?.getBoundingClientRect());
+  }
+
   protected render() {
     if (!this._config) return nothing;
     const title = this._config.title?.trim() || 'Indoor temperatures';
@@ -165,15 +186,37 @@ export class M3EStackCard extends LitElement {
                   const value = this._formatValue(item, entity);
 
                   return html`
-                    <div class="stack-row">
+                    <button
+                      type="button"
+                      class="stack-row ${item.entity ? 'is-clickable' : ''}"
+                      ?disabled=${!item.entity}
+                      @click=${(e: Event) => {
+                        if (item.entity) {
+                          void this._openEntityPopup(
+                            item.entity,
+                            e.currentTarget as HTMLElement,
+                          );
+                        }
+                      }}
+                    >
                       <span class="row-name">${label}</span>
                       <span class="row-value">${value}</span>
-                    </div>
+                    </button>
                   `;
                 })}
               </div>
             `}
       </ha-card>
+
+      ${this._popupMounted
+        ? html`
+            <m3e-status-card
+              .popupOnly=${true}
+              .hass=${this.hass}
+              style="display: contents;"
+            ></m3e-status-card>
+          `
+        : nothing}
     `;
   }
 
@@ -241,10 +284,38 @@ export class M3EStackCard extends LitElement {
       }
 
       .stack-row {
+        width: calc(100% + 16px);
+        margin: -6px -8px;
+        padding: 6px 8px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        font: inherit;
+        text-align: left;
         display: flex;
         align-items: baseline;
         justify-content: space-between;
         gap: 16px;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color var(--m3e-spring-effects-fast),
+          transform var(--m3e-spring-spatial-fast);
+      }
+
+      .stack-row.is-clickable {
+        cursor: pointer;
+      }
+
+      .stack-row.is-clickable:hover {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-surface, #e3e2e6) 7%,
+          transparent
+        );
+      }
+
+      .stack-row.is-clickable:active {
+        transform: scale(0.985);
       }
 
       .row-name {
