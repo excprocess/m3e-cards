@@ -36,6 +36,7 @@ import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { getLocale, t } from '../utils/i18n';
 import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 import '../components/m3e-loading-indicator';
+import '../components/m3e-custom-popup';
 import {
   remoteCustomControlStyles,
   type RemoteSelectorRequest,
@@ -1486,6 +1487,31 @@ export class M3EStatusCard extends LitElement {
       this._pendingClimateOpt = null;
     }, 6000);
     return true;
+  }
+
+  private _openRemoteSelectorSheet(req: RemoteSelectorRequest): void {
+    if (this._remoteSheetCloseTimer !== null) {
+      window.clearTimeout(this._remoteSheetCloseTimer);
+      this._remoteSheetCloseTimer = null;
+    }
+    this._remoteSheetClosing = false;
+    this._remoteSelectorSheet = req;
+    this._remoteSheetToken = pushSubSheet(() => this._closeRemoteSelectorSheet(true));
+  }
+
+  private _hasCustomPopupModules(): boolean {
+    const c = this._config?.custom_popup;
+    if (!c) return false;
+    return Boolean(
+      c.show_start_stop ||
+        c.show_volume ||
+        c.show_mute ||
+        c.show_state ||
+        c.show_on_off ||
+        c.show_player ||
+        c.show_single_selector ||
+        c.show_selectors,
+    );
   }
 
   private _closeRemoteSelectorSheet(fromBack = false): void {
@@ -4613,8 +4639,18 @@ export class M3EStatusCard extends LitElement {
                             ? this._renderInputDatetimePopup()
                             : popupType === 'selector'
                             ? this._renderSelectorPopup()
-                        : popupType === 'sensor' || popupType === 'custom'
-                          ? this._renderSensorPopup(icon)
+                        : popupType === 'custom' && this._hasCustomPopupModules()
+                          ? html`
+                              <m3e-custom-popup
+                                .hass=${this.hass}
+                                .entityId=${this._config?.entity}
+                                .config=${this._config?.custom_popup}
+                                @m3e-open-selector=${(e: CustomEvent<RemoteSelectorRequest>) =>
+                                  this._openRemoteSelectorSheet(e.detail)}
+                              ></m3e-custom-popup>
+                            `
+                          : popupType === 'sensor' || popupType === 'custom'
+                            ? this._renderSensorPopup(icon)
                           : popupType === 'update'
                             ? this._renderUpdatePopup(icon)
                             : popupType === 'climate'

@@ -12,7 +12,6 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - No decisions logged yet.
 
 ## Notes
-- feat: add option icons support to M3E status card and selector feature
 - feat: add battery chart support to history and stack cards
 - feat: add support for progress start based on entity's last_changed timestamp
 - Enhance M3E Battery Chart with Long-Term Statistics and Improved Data Handling
@@ -22,6 +21,7 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - Add color selector functionality to M3ELightCard
 - Refactor color selector and remote card editor components
 - New feature: feat: update project documentation and add CodeGraph configuration [dist/m3e-cards.js]
+- New feature: feat: update project documentation and adjust layout for plant card
 
 ## Key files
 - `dist/m3e-cards.js`
@@ -36,8 +36,8 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - `src/editors/m3e-remote-card-editor.ts`
 - `src/cards/m3e-train-card.ts`
 - `src/cards/m3e-timer-card.ts`
-- `src/cards/m3e-gallery-card.ts`
 - `src/cards/m3e-history-card.ts`
+- `src/cards/m3e-gallery-card.ts`
 - `src/features/m3e-selector-feature.ts`
 - `src/components/m3e-battery-chart.ts`
 - `src/components/m3e-color-selector.ts`

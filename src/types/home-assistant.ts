@@ -560,6 +560,103 @@ export interface M3EStatusBadgeConfig extends LovelaceCardConfig {
   progress_show_entity_state?: boolean;
 }
 
+export interface M3ECustomPopupSelectorItem {
+  entity: string;
+  name?: string;
+}
+
+export interface M3ECustomPopupIrItem {
+  label: string;
+  command: string;
+}
+
+export interface M3ECustomPopupConfig {
+  /** Shared IR remote entity & device for custom IR commands across sections */
+  remote_entity?: string;
+  remote_device?: string;
+
+  // 1. Start & Stop
+  show_start_stop?: boolean;
+  start_stop_entity?: string;
+  start_stop_on_entity?: string;
+  start_stop_on_service?: string;
+  start_stop_on_ir?: string;
+  start_stop_off_entity?: string;
+  start_stop_off_service?: string;
+  start_stop_off_ir?: string;
+  start_label?: string;
+  stop_label?: string;
+
+  // 2. Volume (Slider or Up/Down Rocker)
+  show_volume?: boolean;
+  volume_mode?: 'slider' | 'buttons';
+  volume_entity?: string;
+  volume_name?: string;
+  volume_icon?: string;
+  volume_up_entity?: string;
+  volume_up_service?: string;
+  volume_up_ir?: string;
+  volume_down_entity?: string;
+  volume_down_service?: string;
+  volume_down_ir?: string;
+
+  // 3. Mute / Custom Action Pill
+  show_mute?: boolean;
+  mute_label?: string;
+  mute_active_label?: string;
+  mute_icon?: string;
+  mute_mode?: 'toggle' | 'on' | 'off' | 'action';
+  mute_entity?: string;
+  mute_service?: string;
+  mute_ir?: string;
+
+  // 4. Status Text
+  show_state?: boolean;
+  state_entity?: string;
+  state_attribute?: string;
+  state_prefix?: string;
+
+  // 5. On / Off Segmented Control
+  show_on_off?: boolean;
+  power_entity?: string;
+  on_label?: string;
+  off_label?: string;
+  on_entity?: string;
+  on_service?: string;
+  on_ir?: string;
+  off_entity?: string;
+  off_service?: string;
+  off_ir?: string;
+
+  // 6. Media Transport Controls
+  show_player?: boolean;
+  media_player_entity?: string;
+  prev_entity?: string;
+  prev_service?: string;
+  prev_ir?: string;
+  play_entity?: string;
+  play_service?: string;
+  play_ir?: string;
+  pause_entity?: string;
+  pause_service?: string;
+  pause_ir?: string;
+  next_entity?: string;
+  next_service?: string;
+  next_ir?: string;
+
+  // 7. Single App / Scene / IR Selector
+  show_single_selector?: boolean;
+  single_selector_name?: string;
+  single_selector_mode?: 'entity' | 'scenes' | 'ir_commands';
+  single_selector_entity?: string;
+  single_selector_scenes?: string[];
+  single_selector_ir_items?: M3ECustomPopupIrItem[];
+
+  // 8. Multiple Selectors Grid (max 2 per row)
+  show_selectors?: boolean;
+  selectors?: M3ECustomPopupSelectorItem[];
+}
+
 export interface M3EStatusCardConfig extends LovelaceCardConfig {
   entity: string;
   name?: EntityNameConfig;
@@ -625,6 +722,8 @@ export interface M3EStatusCardConfig extends LovelaceCardConfig {
   remote_custom_controls?: M3ERemoteCustomControl[];
   /** Full embedded Remote Card configuration (synced with m3e-remote-card) */
   remote_config?: Record<string, unknown>;
+  /** Modular custom popup configuration for popup_type === 'custom' */
+  custom_popup?: M3ECustomPopupConfig;
   /** Action for "Media & Controls" button in Media popup: popup (default M3E Now Playing) or more-info (native HA) */
   media_controls_action?: 'popup' | 'more-info';
   /** Native Home Assistant & HACS Card Features rendered in a sub-row */

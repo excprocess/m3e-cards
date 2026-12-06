@@ -15,6 +15,7 @@ import {
 import { findSiblingEntityId } from '../utils/remote-commands';
 import '../utils/m3e-feature-sub-editor';
 import './m3e-remote-card-editor';
+import './m3e-custom-popup-editor';
 
 @customElement('m3e-status-card-editor')
 export class M3EStatusCardEditor extends LitElement {
@@ -892,6 +893,34 @@ export class M3EStatusCardEditor extends LitElement {
                         });
                       }}
                     ></m3e-remote-card-editor>
+                  </div>
+                </ha-expansion-panel>
+              `;
+            })()
+          : nothing}
+
+        ${this._resolvedType() === 'custom'
+          ? (() => {
+              const isIt = (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+              return html`
+                <ha-expansion-panel outlined>
+                  <ha-icon slot="leading-icon" icon="mdi:widgets-outline"></ha-icon>
+                  <span slot="header">
+                    ${isIt ? 'Moduli Popup Personalizzato (Google Home)' : 'Modular Custom Popup'}
+                  </span>
+                  <div class="panel-body">
+                    <m3e-custom-popup-editor
+                      .hass=${this.hass}
+                      .config=${this._config.custom_popup ?? {}}
+                      @config-changed=${(e: CustomEvent<{ config: Record<string, unknown> }>) => {
+                        e.stopPropagation();
+                        if (!this._config) return;
+                        this._emitConfig({
+                          ...this._config,
+                          custom_popup: e.detail.config,
+                        });
+                      }}
+                    ></m3e-custom-popup-editor>
                   </div>
                 </ha-expansion-panel>
               `;

@@ -653,7 +653,9 @@ export class M3ERemoteCard extends LitElement {
         <!-- Hero Zone: Touchpad / D-Pad + Vertical Volume Rocker -->
         ${showTouchpad || showVolume
           ? html`
-              <div class="hero-grid ${showTouchpad && showVolume ? '' : 'is-single'}">
+              <div
+                class="hero-grid ${showTouchpad && showVolume ? '' : 'is-single'} ${!showTouchpad && showVolume ? 'is-volume-only' : ''}"
+              >
                 ${showTouchpad
                   ? this._config.pad_mode === 'dpad'
                     ? html`
@@ -1523,6 +1525,30 @@ export class M3ERemoteCard extends LitElement {
 
       .hero-grid.is-single {
         grid-template-columns: 1fr;
+      }
+
+      .hero-grid.is-volume-only {
+        display: flex;
+        justify-content: center;
+        padding: 4px 0;
+      }
+
+      .hero-grid.is-volume-only .volume-rocker {
+        width: 112px;
+        height: 224px;
+        border-radius: 9999px;
+        overflow: hidden;
+        gap: 0;
+        background: var(--md-sys-color-surface-container-high, #282930);
+      }
+
+      .hero-grid.is-volume-only .vol-btn {
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .hero-grid.is-volume-only .vol-btn + .vol-btn {
+        border-top: 1px solid var(--md-sys-color-outline-variant, rgba(142, 144, 153, 0.32));
       }
 
       /* Gesture Touchpad */
