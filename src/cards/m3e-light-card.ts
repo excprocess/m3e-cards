@@ -17,6 +17,7 @@ import { getLocale, t } from '../utils/i18n';
 import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 import '../components/m3e-loading-indicator';
 import '../components/m3e-option-selector';
+import '../components/m3e-color-selector';
 
 const DRAG_THRESHOLD_PX = 8;
 const LONG_PRESS_MS = 420;
@@ -1535,9 +1536,13 @@ export class M3ELightCard extends LitElement {
                         <button
                           type="button"
                           class="palette-btn ${this._scenesSheetOpen ? 'is-open' : ''}"
-                          title=${scenes.length > 0 ? 'Scene' : 'More info'}
+                          title=${scenes.length > 0
+                            ? 'Scene'
+                            : isIt
+                              ? 'Colore luce'
+                              : 'Light color'}
                           @click=${() => {
-                            if (scenes.length > 0) {
+                            if (scenes.length > 0 || this._supportsRgb || this._supportsColorTemp) {
                               if (this._scenesSheetOpen && !this._scenesSheetClosing) {
                                 this._closeScenesSheet();
                               } else {
@@ -1557,7 +1562,11 @@ export class M3ELightCard extends LitElement {
                               );
                             }
                           }}
-                          aria-label=${scenes.length > 0 ? 'Scenes' : 'Color picker'}
+                          aria-label=${scenes.length > 0
+                            ? 'Scenes'
+                            : isIt
+                              ? 'Selettore colore'
+                              : 'Color picker'}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true">
                             <path
@@ -1586,7 +1595,8 @@ export class M3ELightCard extends LitElement {
                   : nothing}
               </div>
 
-              ${this._scenesSheetOpen && scenes.length > 0
+              ${this._scenesSheetOpen &&
+              (scenes.length > 0 || this._supportsRgb || this._supportsColorTemp)
                 ? (() => {
                     const currentEffect = String(this._entity?.attributes.effect ?? '').toLowerCase();
                     const selectedKey =
@@ -1595,6 +1605,15 @@ export class M3ELightCard extends LitElement {
                           ? currentEffect === item.effect.toLowerCase()
                           : this._activeSceneId === item.id,
                       )?.id ?? '';
+                    const minK = Number(this._entity?.attributes.min_color_temp_kelvin ?? 2000);
+                    const maxK = Number(this._entity?.attributes.max_color_temp_kelvin ?? 6500);
+                    const curK = Number(this._entity?.attributes.color_temp_kelvin ?? 2700);
+                    const curRgb = (
+                      Array.isArray(this._entity?.attributes.rgb_color) &&
+                      this._entity!.attributes.rgb_color.length === 3
+                        ? this._entity!.attributes.rgb_color
+                        : (this._activeRgb ?? [244, 91, 158])
+                    ) as [number, number, number];
                     return html`
                       <div
                         class="scenes-sheet-backdrop ${this._scenesSheetClosing ? 'is-closing' : ''}"
@@ -1604,21 +1623,64 @@ export class M3ELightCard extends LitElement {
                           class="scenes-sheet ${this._scenesSheetClosing ? 'is-closing' : ''}"
                           @click=${(e: Event) => e.stopPropagation()}
                         >
-                          <m3e-option-selector
-                            variant="standard"
-                            sheetTitle="Scene"
-                            .caseInsensitive=${false}
-                            .options=${scenes.map((item) => ({
-                              value: item.id,
-                              label: item.label,
-                            }))}
-                            .selectedValue=${selectedKey}
-                            @m3e-select=${(e: CustomEvent<{ value: string }>) => {
-                              const hit = scenes.find((s) => s.id === e.detail.value);
-                              if (hit) this._activateSceneItem(hit);
-                            }}
-                            @m3e-close=${() => this._closeScenesSheet()}
-                          ></m3e-option-selector>
+                          ${scenes.length > 0
+                            ? html`
+                                <m3e-option-selector
+                                  variant="standard"
+                                  sheetTitle="Scene"
+                                  .caseInsensitive=${false}
+                                  .options=${scenes.map((item) => ({
+                                    value: item.id,
+                                    label: item.label,
+                                  }))}
+                                  .selectedValue=${selectedKey}
+                                  @m3e-select=${(e: CustomEvent<{ value: string }>) => {
+                                    const hit = scenes.find((s) => s.id === e.detail.value);
+                                    if (hit) this._activateSceneItem(hit);
+                                  }}
+                                  @m3e-close=${() => this._closeScenesSheet()}
+                                ></m3e-option-selector>
+                              `
+                            : html`
+                                <m3e-color-selector
+                                  .supportsColor=${this._supportsRgb}
+                                  .supportsTemp=${this._supportsColorTemp}
+                                  .minKelvin=${minK}
+                                  .maxKelvin=${maxK}
+                                  .rgbColor=${curRgb}
+                                  .colorTempKelvin=${curK}
+                                  .language=${this.hass?.language ?? 'it'}
+                                  @m3e-color-change=${(
+                                    e: CustomEvent<{ rgb_color: [number, number, number] }>,
+                                  ) => {
+                                    if (!this.hass || !this._config) return;
+                                    const rgb = e.detail.rgb_color;
+                                    this._selectedPresetId = null;
+                                    const hex = rgbToHex(rgb);
+                                    saveRecentPreset(this._config.entity, {
+                                      id: `custom-${hex}`,
+                                      label: hex,
+                                      hex,
+                                      rgb,
+                                    });
+                                    this.hass.callService('light', 'turn_on', {
+                                      entity_id: this._config.entity,
+                                      rgb_color: rgb,
+                                    });
+                                  }}
+                                  @m3e-temp-change=${(
+                                    e: CustomEvent<{ color_temp_kelvin: number }>,
+                                  ) => {
+                                    if (!this.hass || !this._config) return;
+                                    this._selectedPresetId = null;
+                                    this.hass.callService('light', 'turn_on', {
+                                      entity_id: this._config.entity,
+                                      color_temp_kelvin: e.detail.color_temp_kelvin,
+                                    });
+                                  }}
+                                  @m3e-close=${() => this._closeScenesSheet()}
+                                ></m3e-color-selector>
+                              `}
                         </div>
                       </div>
                     `;
