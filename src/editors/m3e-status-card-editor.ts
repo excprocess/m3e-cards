@@ -767,6 +767,84 @@ export class M3EStatusCardEditor extends LitElement {
           </div>
         </ha-expansion-panel>
 
+        ${this._resolvedType() === 'selector'
+          ? (() => {
+              const isIt = (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+              return html`
+                <ha-expansion-panel outlined>
+                  <ha-icon slot="leading-icon" icon="mdi:format-list-bulleted"></ha-icon>
+                  <span slot="header">
+                    ${isIt ? 'Icone per opzioni' : 'Option icons'}
+                  </span>
+                  <div class="panel-body">
+                    <div class="opt-icons-section">
+                      <div class="opt-icons-head">
+                        <span>
+                          ${isIt ? 'Assegna un’icona a un’opzione' : 'Assign icon to option'}
+                        </span>
+                        <button
+                          type="button"
+                          class="opt-add-btn"
+                          @click=${() => {
+                            const list = [...(this._config?.option_icons ?? []), { option: '', icon: '' }];
+                            this._emitConfig({ ...this._config!, option_icons: list });
+                          }}
+                        >
+                          + ${isIt ? 'Aggiungi' : 'Add'}
+                        </button>
+                      </div>
+                      ${(this._config.option_icons ?? []).map(
+                        (item, idx) => html`
+                          <div class="opt-icon-row">
+                            <ha-textfield
+                              .label=${isIt ? 'Opzione' : 'Option'}
+                              .value=${item.option ?? ''}
+                              @input=${(e: Event) => {
+                                const list = [...(this._config?.option_icons ?? [])];
+                                list[idx] = {
+                                  ...(list[idx] ?? { option: '', icon: '' }),
+                                  option: (e.target as HTMLInputElement).value,
+                                };
+                                this._emitConfig({ ...this._config!, option_icons: list });
+                              }}
+                            ></ha-textfield>
+                            <ha-icon-picker
+                              .hass=${this.hass}
+                              .label=${isIt ? 'Icona' : 'Icon'}
+                              .value=${item.icon ?? ''}
+                              @value-changed=${(e: CustomEvent<{ value: string }>) => {
+                                const list = [...(this._config?.option_icons ?? [])];
+                                list[idx] = {
+                                  ...(list[idx] ?? { option: '', icon: '' }),
+                                  icon: e.detail.value ?? '',
+                                };
+                                this._emitConfig({ ...this._config!, option_icons: list });
+                              }}
+                            ></ha-icon-picker>
+                            <button
+                              type="button"
+                              class="opt-del-btn"
+                              aria-label=${isIt ? 'Rimuovi' : 'Remove'}
+                              @click=${() => {
+                                const list = [...(this._config?.option_icons ?? [])];
+                                list.splice(idx, 1);
+                                const next = { ...this._config!, option_icons: list };
+                                if (list.length === 0) delete (next as { option_icons?: unknown }).option_icons;
+                                this._emitConfig(next);
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        `,
+                      )}
+                    </div>
+                  </div>
+                </ha-expansion-panel>
+              `;
+            })()
+          : nothing}
+
         ${this._resolvedType() === 'remote'
           ? html`
               <ha-expansion-panel outlined>
@@ -834,6 +912,57 @@ export class M3EStatusCardEditor extends LitElement {
   static styles = css`
     :host {
       display: block;
+    }
+
+    .opt-icons-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .opt-icons-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--secondary-text-color);
+    }
+
+    .opt-add-btn {
+      border: 0;
+      border-radius: 9999px;
+      padding: 6px 12px;
+      background: var(--primary-color);
+      color: var(--text-primary-color, #fff);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .opt-icon-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .opt-del-btn {
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--secondary-text-color);
+      font-size: 20px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .opt-del-btn:hover {
+      background: color-mix(in srgb, currentColor 10%, transparent);
     }
 
     .editor-root {

@@ -105,6 +105,19 @@ export interface M3ELightCardConfig extends LovelaceCardConfig {
 
 export type M3ESliderCardConfig = M3ELightCardConfig;
 
+export interface M3EOptionIconConfig {
+  option: string;
+  icon: string;
+}
+
+export interface M3ESelectorFeatureConfig {
+  type: string;
+  entity?: string;
+  name?: string;
+  icon?: string;
+  option_icons?: M3EOptionIconConfig[];
+}
+
 export type M3EStatusPopupType =
   | 'auto'
   | 'selector'
@@ -562,6 +575,8 @@ export interface M3EStatusCardConfig extends LovelaceCardConfig {
   icon_active?: string;
   /** Icon shown when the entity is in an inactive state */
   icon_inactive?: string;
+  /** Custom icons mapped to specific selector/scene options */
+  option_icons?: M3EOptionIconConfig[];
   /** Comma-separated state values treated as active (e.g. "on,home,detected,playing,heat,cool") */
   active_state?: string;
   /** Optional custom label when active (e.g. "Motion", "In casa") */

@@ -25,6 +25,7 @@ import './cards/m3e-toggle-card';
 import './cards/m3e-train-card';
 import './cards/m3e-transit-card';
 import './features/m3e-timeline-feature';
+import './features/m3e-selector-feature';
 import { initM3ENavigationPickerBridge } from './utils/navigation-picker-bridge';
 
 initM3ENavigationPickerBridge();
@@ -61,6 +62,7 @@ export { M3EToggleCard } from './cards/m3e-toggle-card';
 export { M3eTrainCard } from './cards/m3e-train-card';
 export { M3eTransitCard } from './cards/m3e-transit-card';
 export { M3ETimelineFeature } from './features/m3e-timeline-feature';
+export { M3ESelectorFeature } from './features/m3e-selector-feature';
 export type {
   HomeAssistant,
   HassEntity,
@@ -655,6 +657,18 @@ if (typeof window !== 'undefined') {
     window.customCardFeatures.push({
       type: 'm3e-timeline-feature',
       name: 'M3E Timeline Track',
+      configurable: true,
+      isSupported: (arg1: unknown, arg2?: unknown) => {
+        const ctx = arg2 as { entity_id?: string } | undefined;
+        const st = arg1 as { entity_id?: string } | undefined;
+        return Boolean(ctx?.entity_id || st?.entity_id);
+      },
+    });
+  }
+  if (!window.customCardFeatures.some((f) => f.type === 'm3e-selector-feature')) {
+    window.customCardFeatures.push({
+      type: 'm3e-selector-feature',
+      name: 'M3E Selector',
       configurable: true,
       isSupported: (arg1: unknown, arg2?: unknown) => {
         const ctx = arg2 as { entity_id?: string } | undefined;

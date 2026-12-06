@@ -54,6 +54,7 @@ import '../components/m3e-clock-picker';
 import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
 import '../components/m3e-option-selector';
 import { startSheetDrag } from '../utils/sheet-drag';
+import { resolveOptionIcon } from '../features/m3e-selector-feature';
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
 const TIME_ONLY_RE = /^(\d{2}):(\d{2})(?::(\d{2}))?$/;
@@ -4715,7 +4716,14 @@ export class M3EStatusCard extends LitElement {
         variant="standard"
         ariaLabel="Seleziona opzione"
         .caseInsensitive=${false}
-        .options=${options.map((opt) => ({ value: opt, label: opt }))}
+        .options=${options.map((opt) => {
+          const optIcon = resolveOptionIcon(this._config?.option_icons, opt);
+          return {
+            value: opt,
+            label: opt,
+            icon: optIcon ? html`<ha-icon .icon=${optIcon}></ha-icon>` : nothing,
+          };
+        })}
         .selectedValue=${current}
         .pendingValue=${this._pendingSelectorOpt ?? ''}
         @m3e-select=${(e: CustomEvent<{ value: string }>) => this._selectOption(e.detail.value)}
