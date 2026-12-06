@@ -197,14 +197,6 @@ export class M3ESelectorFeatureEditor extends LitElement {
     return labels[schema.name] ?? schema.name;
   };
 
-  private _updateOptionIcon(idx: number, field: 'option' | 'icon', value: string): void {
-    if (!this._config) return;
-    const list = [...(this._config.option_icons ?? [])];
-    const cur = list[idx] ?? { option: '', icon: '' };
-    list[idx] = { ...cur, [field]: value };
-    this._emit({ ...this._config, option_icons: list });
-  }
-
   private _addOptionIcon(): void {
     if (!this._config) return;
     const list = [...(this._config.option_icons ?? []), { option: '', icon: '' }];
@@ -259,25 +251,41 @@ export class M3ESelectorFeatureEditor extends LitElement {
           ${optionIcons.map(
             (item, idx) => html`
               <div class="opt-icon-row">
-                <ha-textfield
-                  class="opt-input"
-                  .label=${isIt ? 'Opzione (es. Relax)' : 'Option (e.g. Relax)'}
-                  .value=${item.option ?? ''}
-                  @input=${(e: Event) =>
-                    this._updateOptionIcon(
-                      idx,
-                      'option',
-                      (e.target as HTMLInputElement).value,
-                    )}
-                ></ha-textfield>
-                <ha-icon-picker
-                  class="icon-input"
+                <ha-form
                   .hass=${this.hass}
-                  .label=${isIt ? 'Icona' : 'Icon'}
-                  .value=${item.icon ?? ''}
-                  @value-changed=${(e: CustomEvent<{ value: string }>) =>
-                    this._updateOptionIcon(idx, 'icon', e.detail.value ?? '')}
-                ></ha-icon-picker>
+                  .data=${{
+                    option: item.option ?? '',
+                    icon: item.icon ?? '',
+                  }}
+                  .schema=${[
+                    {
+                      type: 'grid',
+                      name: '',
+                      schema: [
+                        { name: 'option', selector: { text: {} } },
+                        { name: 'icon', selector: { icon: {} } },
+                      ],
+                    },
+                  ]}
+                  .computeLabel=${(s: { name: string }) =>
+                    s.name === 'option'
+                      ? isIt
+                        ? 'Opzione'
+                        : 'Option'
+                      : isIt
+                        ? 'Icona'
+                        : 'Icon'}
+                  @value-changed=${(e: CustomEvent<{ value: Record<string, unknown> }>) => {
+                    if (!this._config) return;
+                    const list = [...(this._config.option_icons ?? [])];
+                    const cur = list[idx] ?? { option: '', icon: '' };
+                    list[idx] = {
+                      option: String(e.detail.value.option ?? cur.option ?? ''),
+                      icon: String(e.detail.value.icon ?? cur.icon ?? ''),
+                    };
+                    this._emit({ ...this._config, option_icons: list });
+                  }}
+                ></ha-form>
                 <button
                   type="button"
                   class="del-btn"
@@ -331,7 +339,7 @@ export class M3ESelectorFeatureEditor extends LitElement {
 
     .opt-icon-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+      grid-template-columns: minmax(0, 1fr) 36px;
       gap: 8px;
       align-items: center;
     }

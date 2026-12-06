@@ -8218,29 +8218,31 @@ let Ze = class extends j {
                       ${(this._config.option_icons ?? []).map(
         (n, d) => p`
                           <div class="opt-icon-row">
-                            <ha-textfield
-                              .label=${l ? "Opzione" : "Option"}
-                              .value=${n.option ?? ""}
-                              @input=${(c) => {
-          const h = [...this._config?.option_icons ?? []];
-          h[d] = {
-            ...h[d] ?? { option: "", icon: "" },
-            option: c.target.value
-          }, this._emitConfig({ ...this._config, option_icons: h });
-        }}
-                            ></ha-textfield>
-                            <ha-icon-picker
+                            <ha-form
                               .hass=${this.hass}
-                              .label=${l ? "Icona" : "Icon"}
-                              .value=${n.icon ?? ""}
+                              .data=${{
+          option: n.option ?? "",
+          icon: n.icon ?? ""
+        }}
+                              .schema=${[
+          {
+            type: "grid",
+            name: "",
+            schema: [
+              { name: "option", selector: { text: {} } },
+              { name: "icon", selector: { icon: {} } }
+            ]
+          }
+        ]}
+                              .computeLabel=${(c) => c.name === "option" ? l ? "Opzione" : "Option" : l ? "Icona" : "Icon"}
                               @value-changed=${(c) => {
-          const h = [...this._config?.option_icons ?? []];
+          const h = [...this._config?.option_icons ?? []], u = h[d] ?? { option: "", icon: "" };
           h[d] = {
-            ...h[d] ?? { option: "", icon: "" },
-            icon: c.detail.value ?? ""
+            option: String(c.detail.value.option ?? u.option ?? ""),
+            icon: String(c.detail.value.icon ?? u.icon ?? "")
           }, this._emitConfig({ ...this._config, option_icons: h });
         }}
-                            ></ha-icon-picker>
+                            ></ha-form>
                             <button
                               type="button"
                               class="opt-del-btn"
@@ -8352,7 +8354,7 @@ Ze.styles = Z`
 
     .opt-icon-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+      grid-template-columns: minmax(0, 1fr) 36px;
       gap: 8px;
       align-items: center;
     }
@@ -16025,11 +16027,6 @@ let Es = class extends j {
       })
     );
   }
-  _updateOptionIcon(t, e, i) {
-    if (!this._config) return;
-    const s = [...this._config.option_icons ?? []], a = s[t] ?? { option: "", icon: "" };
-    s[t] = { ...a, [e]: i }, this._emit({ ...this._config, option_icons: s });
-  }
   _addOptionIcon() {
     if (!this._config) return;
     const t = [...this._config.option_icons ?? [], { option: "", icon: "" }];
@@ -16077,23 +16074,32 @@ let Es = class extends j {
           ${s.map(
       (a, r) => p`
               <div class="opt-icon-row">
-                <ha-textfield
-                  class="opt-input"
-                  .label=${t ? "Opzione (es. Relax)" : "Option (e.g. Relax)"}
-                  .value=${a.option ?? ""}
-                  @input=${(o) => this._updateOptionIcon(
-        r,
-        "option",
-        o.target.value
-      )}
-                ></ha-textfield>
-                <ha-icon-picker
-                  class="icon-input"
+                <ha-form
                   .hass=${this.hass}
-                  .label=${t ? "Icona" : "Icon"}
-                  .value=${a.icon ?? ""}
-                  @value-changed=${(o) => this._updateOptionIcon(r, "icon", o.detail.value ?? "")}
-                ></ha-icon-picker>
+                  .data=${{
+        option: a.option ?? "",
+        icon: a.icon ?? ""
+      }}
+                  .schema=${[
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "option", selector: { text: {} } },
+            { name: "icon", selector: { icon: {} } }
+          ]
+        }
+      ]}
+                  .computeLabel=${(o) => o.name === "option" ? t ? "Opzione" : "Option" : t ? "Icona" : "Icon"}
+                  @value-changed=${(o) => {
+        if (!this._config) return;
+        const l = [...this._config.option_icons ?? []], n = l[r] ?? { option: "", icon: "" };
+        l[r] = {
+          option: String(o.detail.value.option ?? n.option ?? ""),
+          icon: String(o.detail.value.icon ?? n.icon ?? "")
+        }, this._emit({ ...this._config, option_icons: l });
+      }}
+                ></ha-form>
                 <button
                   type="button"
                   class="del-btn"
@@ -16147,7 +16153,7 @@ Es.styles = Z`
 
     .opt-icon-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+      grid-template-columns: minmax(0, 1fr) 36px;
       gap: 8px;
       align-items: center;
     }

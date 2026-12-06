@@ -796,31 +796,40 @@ export class M3EStatusCardEditor extends LitElement {
                       ${(this._config.option_icons ?? []).map(
                         (item, idx) => html`
                           <div class="opt-icon-row">
-                            <ha-textfield
-                              .label=${isIt ? 'Opzione' : 'Option'}
-                              .value=${item.option ?? ''}
-                              @input=${(e: Event) => {
-                                const list = [...(this._config?.option_icons ?? [])];
-                                list[idx] = {
-                                  ...(list[idx] ?? { option: '', icon: '' }),
-                                  option: (e.target as HTMLInputElement).value,
-                                };
-                                this._emitConfig({ ...this._config!, option_icons: list });
-                              }}
-                            ></ha-textfield>
-                            <ha-icon-picker
+                            <ha-form
                               .hass=${this.hass}
-                              .label=${isIt ? 'Icona' : 'Icon'}
-                              .value=${item.icon ?? ''}
-                              @value-changed=${(e: CustomEvent<{ value: string }>) => {
+                              .data=${{
+                                option: item.option ?? '',
+                                icon: item.icon ?? '',
+                              }}
+                              .schema=${[
+                                {
+                                  type: 'grid',
+                                  name: '',
+                                  schema: [
+                                    { name: 'option', selector: { text: {} } },
+                                    { name: 'icon', selector: { icon: {} } },
+                                  ],
+                                },
+                              ]}
+                              .computeLabel=${(s: { name: string }) =>
+                                s.name === 'option'
+                                  ? isIt
+                                    ? 'Opzione'
+                                    : 'Option'
+                                  : isIt
+                                    ? 'Icona'
+                                    : 'Icon'}
+                              @value-changed=${(e: CustomEvent<{ value: Record<string, unknown> }>) => {
                                 const list = [...(this._config?.option_icons ?? [])];
+                                const cur = list[idx] ?? { option: '', icon: '' };
                                 list[idx] = {
-                                  ...(list[idx] ?? { option: '', icon: '' }),
-                                  icon: e.detail.value ?? '',
+                                  option: String(e.detail.value.option ?? cur.option ?? ''),
+                                  icon: String(e.detail.value.icon ?? cur.icon ?? ''),
                                 };
                                 this._emitConfig({ ...this._config!, option_icons: list });
                               }}
-                            ></ha-icon-picker>
+                            ></ha-form>
                             <button
                               type="button"
                               class="opt-del-btn"
@@ -943,7 +952,7 @@ export class M3EStatusCardEditor extends LitElement {
 
     .opt-icon-row {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+      grid-template-columns: minmax(0, 1fr) 36px;
       gap: 8px;
       align-items: center;
     }
