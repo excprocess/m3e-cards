@@ -21,6 +21,14 @@ interface ChartCoord {
   pct: number;
 }
 
+interface StatRow {
+  start: number | string;
+  mean?: number | null;
+  min?: number | null;
+  max?: number | null;
+  state?: number | null;
+}
+
 const RANGES: Array<{ key: BatteryRange; labelIt: string; labelEn: string }> = [
   { key: 'D', labelIt: '24h', labelEn: 'D' },
   { key: 'W', labelIt: '7g', labelEn: 'W' },
@@ -55,6 +63,26 @@ function pctToY(pct: number): number {
   return Y_BOT - (clamped / 100) * (Y_BOT - Y_TOP);
 }
 
+function formatPointLabel(t: number, range: BatteryRange, locale: string): string {
+  if (range === 'D') {
+    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(t);
+  }
+  if (range === 'Y') {
+    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(t);
+  }
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(t);
+}
+
+function formatAxisTick(t: number, range: BatteryRange, locale: string): string {
+  if (range === 'D') {
+    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(t);
+  }
+  if (range === 'Y') {
+    return new Intl.DateTimeFormat(locale, { month: 'short' }).format(t);
+  }
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(t);
+}
+
 @customElement('m3e-battery-chart')
 export class M3EBatteryChart extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -68,6 +96,8 @@ export class M3EBatteryChart extends LitElement {
   @state() private _range: BatteryRange = 'D';
   @state() private _offset = 0;
   @state() private _points: BatteryPoint[] = [];
+  @state() private _windowStart = Date.now() - 24 * 3600_000;
+  @state() private _windowEnd = Date.now();
   @state() private _loading = false;
   @state() private _scrubIdx: number | null = null;
 
@@ -95,6 +125,8 @@ export class M3EBatteryChart extends LitElement {
       changedProps.has('_range') ||
       changedProps.has('_offset') ||
       changedProps.has('_points') ||
+      changedProps.has('_windowStart') ||
+      changedProps.has('_windowEnd') ||
       changedProps.has('_loading') ||
       changedProps.has('_scrubIdx')
     ) {
@@ -108,7 +140,10 @@ export class M3EBatteryChart extends LitElement {
         return true;
       }
       const oldHass = changedProps.get('hass') as HomeAssistant | undefined;
-      if (oldHass?.language !== this.hass.language || oldHass?.themes?.darkMode !== this.hass.themes?.darkMode) {
+      if (
+        oldHass?.language !== this.hass.language ||
+        oldHass?.themes?.darkMode !== this.hass.themes?.darkMode
+      ) {
         return true;
       }
     }
@@ -139,33 +174,80 @@ export class M3EBatteryChart extends LitElement {
     const startMs = endMs - hours * 3600_000;
     const startIso = new Date(startMs).toISOString();
     const endIso = new Date(endMs).toISOString();
+    const isIt = getLocale(this.hass) === 'it';
+    const locale = isIt ? 'it-IT' : 'en-US';
 
     try {
-      const resp = await this.hass.callApi?.<Array<Array<{ state: string; last_changed: string }>>>(
-        'GET',
-        `history/period/${startIso}?filter_entity_id=${encodeURIComponent(this.entityId)}&end_time=${endIso}&minimal_response&no_attributes`,
-      );
-      if (reqId !== this._fetchId) return;
+      let parsed: BatteryPoint[] = [];
 
-      const raw = resp?.[0] ?? [];
-      const isIt = getLocale(this.hass) === 'it';
-      const locale = isIt ? 'it-IT' : 'en-US';
-      const parsed: BatteryPoint[] = [];
-
-      for (const row of raw) {
-        const val = Number(row.state);
-        if (!Number.isFinite(val)) continue;
-        const t = new Date(row.last_changed).getTime();
-        const label =
-          this._range === 'D'
-            ? new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(t)
-            : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(t);
-        parsed.push({ t, label, pct: Math.round(Math.max(0, Math.min(100, val))) });
+      // Use Long-Term Statistics for M / 3M / Y so months & years of battery cycles render accurately
+      if (this._range === 'M' || this._range === '3M' || this._range === 'Y') {
+        const period = this._range === 'M' ? 'hour' : 'day';
+        try {
+          const statsRes = await this.hass.callWS?.<Record<string, StatRow[]>>({
+            type: 'recorder/statistics_during_period',
+            start_time: startIso,
+            end_time: endIso,
+            statistic_ids: [this.entityId],
+            period,
+            types: ['mean', 'min', 'max', 'state'],
+          });
+          const rows = statsRes?.[this.entityId] ?? [];
+          for (const row of rows) {
+            const rawVal = row.state ?? row.mean ?? row.max ?? row.min;
+            if (rawVal === null || rawVal === undefined || !Number.isFinite(Number(rawVal))) {
+              continue;
+            }
+            const t =
+              typeof row.start === 'number'
+                ? row.start > 1e12
+                  ? row.start
+                  : row.start * 1000
+                : Date.parse(String(row.start));
+            if (!Number.isFinite(t)) continue;
+            parsed.push({
+              t,
+              label: formatPointLabel(t, this._range, locale),
+              pct: Math.round(Math.max(0, Math.min(100, Number(rawVal)))),
+            });
+          }
+        } catch {
+          // Fall through to short-term history API
+        }
       }
 
-      this._points = this._downsample(parsed, 36);
+      if (reqId !== this._fetchId) return;
+
+      // Short-term recorder history for D / W (or fallback if LTS unavailable)
+      if (parsed.length === 0) {
+        const resp = await this.hass.callApi?.<Array<Array<{ state: string; last_changed: string }>>>(
+          'GET',
+          `history/period/${startIso}?filter_entity_id=${encodeURIComponent(this.entityId)}&end_time=${endIso}&minimal_response&no_attributes`,
+        );
+        if (reqId !== this._fetchId) return;
+
+        const raw = resp?.[0] ?? [];
+        for (const row of raw) {
+          const val = Number(row.state);
+          if (!Number.isFinite(val)) continue;
+          const t = Date.parse(row.last_changed);
+          if (!Number.isFinite(t)) continue;
+          parsed.push({
+            t,
+            label: formatPointLabel(t, this._range, locale),
+            pct: Math.round(Math.max(0, Math.min(100, val))),
+          });
+        }
+      }
+
+      parsed.sort((a, b) => a.t - b.t);
+      this._windowStart = startMs;
+      this._windowEnd = endMs;
+      this._points = this._downsamplePreserveExtrema(parsed, 96);
     } catch {
       if (reqId === this._fetchId) {
+        this._windowStart = startMs;
+        this._windowEnd = endMs;
         this._points = [];
       }
     } finally {
@@ -175,13 +257,30 @@ export class M3EBatteryChart extends LitElement {
     }
   }
 
-  private _downsample(pts: BatteryPoint[], maxPts: number): BatteryPoint[] {
+  private _downsamplePreserveExtrema(pts: BatteryPoint[], maxPts: number): BatteryPoint[] {
     if (pts.length <= maxPts) return pts;
-    const out: BatteryPoint[] = [];
-    const step = (pts.length - 1) / (maxPts - 1);
-    for (let i = 0; i < maxPts; i++) {
-      out.push(pts[Math.round(i * step)]);
+    const out: BatteryPoint[] = [pts[0]];
+    const bucketCount = Math.floor((maxPts - 2) / 2);
+    const step = (pts.length - 2) / Math.max(1, bucketCount);
+    for (let b = 0; b < bucketCount; b++) {
+      const start = 1 + Math.floor(b * step);
+      const end = Math.min(pts.length - 1, 1 + Math.floor((b + 1) * step));
+      if (start >= end) continue;
+      let minPt = pts[start];
+      let maxPt = pts[start];
+      for (let i = start + 1; i < end; i++) {
+        if (pts[i].pct < minPt.pct) minPt = pts[i];
+        if (pts[i].pct > maxPt.pct) maxPt = pts[i];
+      }
+      if (minPt.t <= maxPt.t) {
+        out.push(minPt);
+        if (maxPt !== minPt) out.push(maxPt);
+      } else {
+        out.push(maxPt);
+        if (minPt !== maxPt) out.push(minPt);
+      }
     }
+    out.push(pts[pts.length - 1]);
     return out;
   }
 
@@ -212,18 +311,16 @@ export class M3EBatteryChart extends LitElement {
   private _buildCoords(): ChartCoord[] {
     const pts = this._points;
     if (pts.length === 0) return [];
-    if (pts.length === 1) {
-      return [
-        { x: X_MIN, y: pctToY(pts[0].pct), label: pts[0].label, pct: pts[0].pct },
-        { x: X_MAX, y: pctToY(pts[0].pct), label: pts[0].label, pct: pts[0].pct },
-      ];
-    }
-    return pts.map((p, idx) => ({
-      x: X_MIN + (idx / (pts.length - 1)) * (X_MAX - X_MIN),
-      y: pctToY(p.pct),
-      label: p.label,
-      pct: p.pct,
-    }));
+    const span = Math.max(1, this._windowEnd - this._windowStart);
+    return pts.map((p) => {
+      const ratio = Math.max(0, Math.min(1, (p.t - this._windowStart) / span));
+      return {
+        x: X_MIN + ratio * (X_MAX - X_MIN),
+        y: pctToY(p.pct),
+        label: p.label,
+        pct: p.pct,
+      };
+    });
   }
 
   private _onChartPointer = (e: PointerEvent): void => {
@@ -257,6 +354,7 @@ export class M3EBatteryChart extends LitElement {
 
   protected render() {
     const it = getLocale(this.hass) === 'it';
+    const locale = it ? 'it-IT' : 'en-US';
     const entity = this._entity;
     const title = this.headerTitle || resolveEntityName(this.hass, entity, undefined, this.entityId);
     const currentPct = Number(entity?.state);
@@ -278,8 +376,11 @@ export class M3EBatteryChart extends LitElement {
     const maxPct = pcts.length ? Math.max(...pcts) : null;
     const deltaPct =
       this._points.length >= 2 ? this._points[this._points.length - 1].pct - this._points[0].pct : 0;
-    const hours = Math.max(1, getRangeHours(this._range));
-    const ratePerHour = (deltaPct / hours).toFixed(1).replace('.', it ? ',' : '.');
+    const spanHours =
+      this._points.length >= 2
+        ? Math.max(1, (this._points[this._points.length - 1].t - this._points[0].t) / 3600_000)
+        : Math.max(1, getRangeHours(this._range));
+    const ratePerHour = (deltaPct / spanHours).toFixed(1).replace('.', it ? ',' : '.');
 
     const summaryText =
       minPct !== null && maxPct !== null
@@ -295,24 +396,20 @@ export class M3EBatteryChart extends LitElement {
     if (coords.length >= 2) {
       linePath = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
       for (let i = 1; i < coords.length; i++) {
-        const prev = coords[i - 1];
-        const curr = coords[i];
-        const cx = ((prev.x + curr.x) / 2).toFixed(1);
-        linePath += ` C ${cx} ${prev.y.toFixed(1)}, ${cx} ${curr.y.toFixed(1)}, ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`;
+        linePath += ` L ${coords[i].x.toFixed(1)} ${coords[i].y.toFixed(1)}`;
       }
       areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${Y_BOT} L ${coords[0].x.toFixed(1)} ${Y_BOT} Z`;
+    } else if (coords.length === 1) {
+      linePath = `M ${X_MIN} ${coords[0].y.toFixed(1)} L ${X_MAX} ${coords[0].y.toFixed(1)}`;
+      areaPath = `${linePath} L ${X_MAX} ${Y_BOT} L ${X_MIN} ${Y_BOT} Z`;
     }
 
-    const xTickIndices =
-      coords.length >= 5
-        ? [
-            0,
-            Math.floor(coords.length * 0.25),
-            Math.floor(coords.length * 0.5),
-            Math.floor(coords.length * 0.75),
-            coords.length - 1,
-          ]
-        : coords.map((_, i) => i);
+    const spanMs = Math.max(1, this._windowEnd - this._windowStart);
+    const axisTicks = [0, 0.25, 0.5, 0.75, 1].map((frac, pos) => ({
+      x: X_MIN + frac * (X_MAX - X_MIN),
+      label: formatAxisTick(this._windowStart + frac * spanMs, this._range, locale),
+      anchor: pos === 0 ? 'start' : pos === 4 ? 'end' : 'middle',
+    }));
 
     return html`
       <div class="battery-chart-root ${this.compact ? 'is-compact' : ''}">
@@ -465,17 +562,13 @@ export class M3EBatteryChart extends LitElement {
                       `
                     : nothing}
 
-                  ${xTickIndices.map((idx, pos) => {
-                    const c = coords[idx];
-                    if (!c) return nothing;
-                    const anchor =
-                      pos === 0 ? 'start' : pos === xTickIndices.length - 1 ? 'end' : 'middle';
-                    return svg`
-                      <text x=${c.x.toFixed(1)} y="160" text-anchor=${anchor} class="axis-label">
-                        ${c.label}
+                  ${axisTicks.map(
+                    (tick) => svg`
+                      <text x=${tick.x.toFixed(1)} y="160" text-anchor=${tick.anchor} class="axis-label">
+                        ${tick.label}
                       </text>
-                    `;
-                  })}
+                    `,
+                  )}
                 </svg>
               `}
         </div>
@@ -680,7 +773,7 @@ export class M3EBatteryChart extends LitElement {
       .chart-line {
         fill: none;
         stroke: var(--md-sys-color-primary, #b5c4ff);
-        stroke-width: 2.75;
+        stroke-width: 2.25;
         stroke-linecap: round;
         stroke-linejoin: round;
       }
