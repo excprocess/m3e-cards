@@ -25832,11 +25832,46 @@ wt.styles = [
         user-select: none;
         touch-action: pan-y;
         outline: none;
+        --ha-card-border-radius: var(--m3e-card-border-radius, 28px);
+        border-radius: var(--m3e-card-border-radius, 28px);
         transition:
+          border-radius var(--m3e-spring-bouncy),
           transform var(--m3e-spring-spatial-fast),
           background-color var(--m3e-spring-effects-default),
           border-color var(--m3e-spring-effects-default),
           box-shadow var(--m3e-spring-effects-default);
+      }
+
+      /* Google Home M3 Expressive shape morphing (use 42px instead of 9999px so CSS interpolates smoothly) */
+      .tile-card.style-default.is-on,
+      .tile-card.style-morph.is-on,
+      .tile-card.style-expressive.is-on,
+      .tile-card.style-pill {
+        --ha-card-border-radius: 42px;
+        border-radius: 42px;
+      }
+
+      .tile-card.style-compact.is-on {
+        --ha-card-border-radius: 28px;
+        border-radius: 28px;
+      }
+
+      .tile-card.is-pressed:not(.is-unavailable),
+      .tile-card.is-dragging:not(.is-unavailable) {
+        --ha-card-border-radius: 18px;
+        border-radius: 18px;
+      }
+
+      .tile-card.style-expressive.is-pressed:not(.is-unavailable),
+      .tile-card.style-expressive.is-dragging:not(.is-unavailable) {
+        --ha-card-border-radius: 14px;
+        border-radius: 14px;
+      }
+
+      .tile-card.style-compact.is-pressed:not(.is-unavailable),
+      .tile-card.style-compact.is-dragging:not(.is-unavailable) {
+        --ha-card-border-radius: 12px;
+        border-radius: 12px;
       }
 
       .tile-card.is-on {
