@@ -37,6 +37,7 @@ import { getLocale, t } from '../utils/i18n';
 import { PENDING_PROP, PendingActionController } from '../utils/pending-action';
 import '../components/m3e-loading-indicator';
 import '../components/m3e-custom-popup';
+import '../components/m3e-lock-popup';
 import {
   remoteCustomControlStyles,
   type RemoteSelectorRequest,
@@ -863,6 +864,7 @@ export class M3EStatusCard extends LitElement {
     if (id.startsWith('input_number.') || id.startsWith('number.')) return 'input_number';
     if (id.startsWith('input_datetime.') || id.startsWith('time.')) return 'input_datetime';
     if (id.startsWith('climate.')) return 'climate';
+    if (id.startsWith('lock.')) return 'lock';
     if (id.startsWith('plant.')) return 'plant';
     if (id.startsWith('update.')) return 'update';
     if (id.startsWith('media_player.')) return 'media';
@@ -1344,7 +1346,7 @@ export class M3EStatusCard extends LitElement {
       this._openMoreInfo(this._config.entity);
       return;
     }
-    if (action === 'toggle' && this.hass && this._config) {
+    if (action === 'toggle' && this.hass && this._config && this._resolvedPopupType !== 'lock') {
       const domain = this._config.entity.split('.')[0];
       this.hass.callService(domain, 'toggle', { entity_id: this._config.entity });
       return;
@@ -4639,7 +4641,15 @@ export class M3EStatusCard extends LitElement {
                             ? this._renderInputDatetimePopup()
                             : popupType === 'selector'
                             ? this._renderSelectorPopup()
-                        : popupType === 'custom' && this._hasCustomPopupModules()
+                        : popupType === 'lock'
+                          ? html`
+                              <m3e-lock-popup
+                                .hass=${this.hass}
+                                .entityId=${this._config?.entity}
+                                .doorSensorEntity=${this._config?.door_sensor_entity}
+                              ></m3e-lock-popup>
+                            `
+                          : popupType === 'custom' && this._hasCustomPopupModules()
                           ? html`
                               <m3e-custom-popup
                                 .hass=${this.hass}

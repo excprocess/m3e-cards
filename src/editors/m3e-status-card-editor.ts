@@ -141,6 +141,7 @@ export class M3EStatusCardEditor extends LitElement {
               { value: 'sensor', label: 'Sensore (Anello di stato + Storico)' },
               { value: 'update', label: 'Aggiornamento (Later / Update)' },
               { value: 'climate', label: 'Clima / Termostato (Dial + Mode)' },
+              { value: 'lock', label: 'Serratura / Lock (Sblocco sicuro)' },
               { value: 'plant', label: 'Pianta (Olen Plant / Sensori singoli)' },
               { value: 'remote', label: 'Telecomando / TV (Rocker + Pulsanti)' },
               { value: 'media', label: 'Media / Speaker (Player + Volume)' },
@@ -283,6 +284,11 @@ export class M3EStatusCardEditor extends LitElement {
           },
         );
       }
+    } else if (type === 'lock') {
+      schema.push({
+        name: 'door_sensor_entity',
+        selector: { entity: { domain: 'binary_sensor' } },
+      });
     } else if (type === 'custom') {
       schema.push(
         {
@@ -560,6 +566,7 @@ export class M3EStatusCardEditor extends LitElement {
           ? 'Prese della multipresa (vuoto = auto-rileva dallo stesso dispositivo)'
           : 'Pillole entità aggiuntive nel popup (max 10)',
       outdoor_entity: 'Temperatura esterna',
+      door_sensor_entity: 'Sensore porta/finestra collegato (opzionale)',
       timeline_hours: 'History window (ore)',
       timeline_track_height: 'Track thickness (px)',
       timeline_show_time_axis: 'Show labels (etichette orarie)',

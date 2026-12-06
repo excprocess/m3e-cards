@@ -132,6 +132,7 @@ export type M3EStatusPopupType =
   | 'remote'
   | 'media'
   | 'plant'
+  | 'lock'
   | 'custom'
   | 'none';
 
@@ -724,6 +725,8 @@ export interface M3EStatusCardConfig extends LovelaceCardConfig {
   remote_config?: Record<string, unknown>;
   /** Modular custom popup configuration for popup_type === 'custom' */
   custom_popup?: M3ECustomPopupConfig;
+  /** Optional linked door/window binary_sensor for Lock popup (keeps unlocked until closed) */
+  door_sensor_entity?: string;
   /** Action for "Media & Controls" button in Media popup: popup (default M3E Now Playing) or more-info (native HA) */
   media_controls_action?: 'popup' | 'more-info';
   /** Native Home Assistant & HACS Card Features rendered in a sub-row */
