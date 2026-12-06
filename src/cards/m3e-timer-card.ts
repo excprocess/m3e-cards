@@ -2505,17 +2505,11 @@ export class M3eTimerCard extends LitElement {
         background-color: transparent;
         color: var(--md-sys-color-on-surface);
         flex-shrink: 0;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+        transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .icon-circle-btn:hover {
         background-color: color-mix(in srgb, currentColor 8%, transparent);
-      }
-
-      .icon-circle-btn:active {
-        transform: scale(0.92);
       }
 
       .icon-circle-btn.tonal {

@@ -1,5 +1,6 @@
 import './cards/m3e-alarm-card';
 import './cards/m3e-assist-card';
+import './cards/m3e-calendar-card';
 import './cards/m3e-distribution-card';
 import './cards/m3e-glance-card';
 import './cards/m3e-history-card';
@@ -32,6 +33,7 @@ initM3ENavigationPickerBridge();
 
 export { M3EAlarmCard } from './cards/m3e-alarm-card';
 export { M3EAssistCard } from './cards/m3e-assist-card';
+export { M3ECalendarCard } from './cards/m3e-calendar-card';
 export { M3EDistributionCard } from './cards/m3e-distribution-card';
 export type {
   M3EDistributionCardConfig,
@@ -68,6 +70,7 @@ export type {
   HassEntity,
   M3EAlarmCardConfig,
   M3EAssistCardConfig,
+  M3ECalendarCardConfig,
   M3EGlanceCardConfig,
   M3EGlanceItemConfig,
   M3EHistoryCardConfig,
@@ -600,6 +603,26 @@ registerCard({
         entity: entityId,
         auto_detect: true,
         show_disabled: true,
+      },
+    };
+  },
+});
+
+registerCard({
+  type: 'm3e-calendar-card',
+  name: 'Calendar Card',
+  description:
+    'Material 3 Expressive multi-calendar range picker with expandable calendar groups, swipe quick actions, and native event create/edit/delete popup.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    if (!entityId.startsWith('calendar.')) return null;
+    return {
+      config: {
+        type: 'custom:m3e-calendar-card',
+        entities: [entityId],
+        default_view: 'calendar',
+        initial_days: 4,
+        show_create_button: true,
       },
     };
   },

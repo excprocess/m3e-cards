@@ -12,7 +12,6 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - No decisions logged yet.
 
 ## Notes
-- feat: add support for progress start based on entity's last_changed timestamp
 - Enhance M3E Battery Chart with Long-Term Statistics and Improved Data Handling
 - feat: refactor option icon handling to use ha-form for better data management
 - feat: enhance tile card styles with expressive shape morphing and border radius adjustments
@@ -22,13 +21,14 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - New feature: feat: update project documentation and add CodeGraph configuration [dist/m3e-cards.js]
 - New feature: feat: update project documentation and adjust layout for plant card
 - New feature: Add M3E Custom Popup Editor component with configuration options [dist/m3e-cards.js]
+- New feature: Add lock functionality to M3EStatusCard and related components [dist/m3e-cards.js]
 
 ## Key files
 - `dist/m3e-cards.js`
 - `src/types/home-assistant.ts`
 - `src/cards/m3e-status-card.ts`
-- `src/cards/m3e-transit-card.ts`
 - `src/editors/m3e-status-card-editor.ts`
+- `src/cards/m3e-transit-card.ts`
 - `src/cards/m3e-remote-card.ts`
 - `src/cards/m3e-light-card.ts`
 - `src/index.ts`
@@ -36,8 +36,8 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - `src/editors/m3e-remote-card-editor.ts`
 - `src/cards/m3e-train-card.ts`
 - `src/cards/m3e-timer-card.ts`
-- `src/cards/m3e-gallery-card.ts`
 - `src/cards/m3e-history-card.ts`
+- `src/cards/m3e-gallery-card.ts`
 - `src/features/m3e-selector-feature.ts`
 - `src/components/m3e-battery-chart.ts`
 - `src/components/m3e-color-selector.ts`

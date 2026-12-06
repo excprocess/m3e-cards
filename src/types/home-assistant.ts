@@ -1013,3 +1013,17 @@ export interface M3EGalleryCardConfig extends LovelaceCardConfig {
   /** Optional Frame Art sensor / image entity (auto-detected from target_entity if omitted) */
   current_artwork_entity?: string;
 }
+
+export interface M3ECalendarCardConfig extends LovelaceCardConfig {
+  type: 'custom:m3e-calendar-card';
+  /** Calendar entities to display (e.g. ['calendar.lavoro', 'calendar.casa']) */
+  entities?: string[];
+  /** Optional single-calendar fallback */
+  entity?: string;
+  /** Default list grouping mode: 'calendar' (default) or 'chronological' */
+  default_view?: 'calendar' | 'chronological';
+  /** Initial date range span in days starting from today (default: 4) */
+  initial_days?: number;
+  /** Show '+' create event button in header when at least one calendar supports CREATE_EVENT (default: true) */
+  show_create_button?: boolean;
+}
