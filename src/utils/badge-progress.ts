@@ -176,6 +176,31 @@ function isRemainingTimeEntity(entity?: HassEntity): boolean {
   return REMAINING_HINT_RE.test(idAndName);
 }
 
+const INACTIVE_DEVICE_STATES = new Set([
+  'off',
+  'idle',
+  'standby',
+  'closed',
+  'locked',
+  'unavailable',
+  'unknown',
+  'none',
+  '',
+]);
+
+function isEntityInactive(entity?: HassEntity): boolean {
+  if (!entity) return true;
+  return INACTIVE_DEVICE_STATES.has(String(entity.state ?? '').trim().toLowerCase());
+}
+
+function resolveEntityLastChangedMs(entity?: HassEntity): number | null {
+  if (!entity) return null;
+  const raw = entity.last_changed || entity.last_updated;
+  if (!raw) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 /**
  * Computes 0..100 progress for Status Badge across:
  * - HA `timer.*` entities (duration + remaining / finishes_at)
@@ -246,12 +271,34 @@ export function computeBadgeProgress(
   const startIsNow =
     Boolean(config.progress_start_now) ||
     String(config.progress_start_value ?? '').trim().toLowerCase() === 'now';
+  const startIsLastChanged =
+    Boolean(config.progress_start_last_changed) ||
+    String(config.progress_start_value ?? '').trim().toLowerCase() === 'last_changed';
 
-  const explicitStartTs = startEnt
-    ? parseTimestampMs(startEnt.state, startEnt)
-    : !startIsNow
-      ? parseTimestampMs(config.progress_start_value)
-      : null;
+  let explicitStartTs: number | null = null;
+  let usedDeviceLastChanged = false;
+  if (startIsLastChanged) {
+    const refEnt = startEnt ?? primary;
+    if (isEntityInactive(refEnt)) {
+      return finalize(0, false);
+    }
+    explicitStartTs = resolveEntityLastChangedMs(refEnt);
+    usedDeviceLastChanged = explicitStartTs !== null;
+  } else if (startEnt) {
+    const parsedStart = parseTimestampMs(startEnt.state, startEnt);
+    if (parsedStart !== null) {
+      explicitStartTs = parsedStart;
+    } else {
+      // Non-timestamp device entity (e.g. switch/climate/light): track from its last_changed while active
+      if (isEntityInactive(startEnt)) {
+        return finalize(0, false);
+      }
+      explicitStartTs = resolveEntityLastChangedMs(startEnt);
+      usedDeviceLastChanged = explicitStartTs !== null;
+    }
+  } else if (!startIsNow) {
+    explicitStartTs = parseTimestampMs(config.progress_start_value);
+  }
 
   const explicitEndTs = endEnt
     ? parseTimestampMs(endEnt.state, endEnt)
@@ -270,7 +317,10 @@ export function computeBadgeProgress(
       // If startIsNow (or no explicit start for a future alarm/charge timestamp):
       // check if end_value/start_value gave a numeric window in minutes, else snapshot "now"
       const windowMin =
-        !startIsNow && config.progress_start_value !== undefined && config.progress_start_value !== ''
+        !startIsNow &&
+        !startIsLastChanged &&
+        config.progress_start_value !== undefined &&
+        config.progress_start_value !== ''
           ? Number(config.progress_start_value)
           : NaN;
       if (Number.isFinite(windowMin) && windowMin > 0) {
@@ -282,7 +332,7 @@ export function computeBadgeProgress(
     }
 
     // Handle overnight time windows (e.g. 22:00 -> 07:00)
-    if (targetEndTs <= startTs) {
+    if (targetEndTs <= startTs && !usedDeviceLastChanged) {
       if (nowMs < targetEndTs) {
         startTs -= 86400000;
       } else {
@@ -297,7 +347,11 @@ export function computeBadgeProgress(
         ? primaryTs
         : nowMs;
     const pct = ((currentTs - startTs) / span) * 100;
-    return finalize(pct, true);
+    const remText =
+      usedDeviceLastChanged && targetEndTs > nowMs
+        ? formatCompactDuration(targetEndTs - nowMs)
+        : undefined;
+    return finalize(pct, true, remText);
   }
 
   // 3. Remaining-time duration string or numeric time-unit sensor (Companion App charging, appliances)

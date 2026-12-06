@@ -546,6 +546,8 @@ export interface M3EStatusBadgeConfig extends LovelaceCardConfig {
   progress_start_value?: string | number;
   /** Use current time ("now") as the start reference for alarms / remaining time / countdowns */
   progress_start_now?: boolean;
+  /** Use the entity's last_changed timestamp (when it turned on/active) as start reference up to the end timestamp */
+  progress_start_last_changed?: boolean;
   /** Entity providing the end / maximum value (number, counter, date, timestamp, input_datetime, timer) */
   progress_end_entity?: string;
   /** Static end / maximum value (number, HH:MM, ISO date, or max minutes for remaining time) */
