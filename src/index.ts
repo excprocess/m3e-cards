@@ -1,6 +1,7 @@
 import './cards/m3e-alarm-card';
 import './cards/m3e-assist-card';
 import './cards/m3e-calendar-card';
+import './cards/m3e-calendar-card';
 import './cards/m3e-distribution-card';
 import './cards/m3e-glance-card';
 import './cards/m3e-history-card';
@@ -22,6 +23,7 @@ import './cards/m3e-tabs-card';
 import './cards/m3e-thermostat-card';
 import './cards/m3e-timeline-card';
 import './cards/m3e-timer-card';
+import './cards/m3e-todo-card';
 import './cards/m3e-toggle-card';
 import './cards/m3e-train-card';
 import './cards/m3e-transit-card';
@@ -60,6 +62,7 @@ export { M3ETabsCard } from './cards/m3e-tabs-card';
 export { M3EThermostatCard } from './cards/m3e-thermostat-card';
 export { M3ETimelineCard } from './cards/m3e-timeline-card';
 export { M3eTimerCard } from './cards/m3e-timer-card';
+export { M3ETodoCard } from './cards/m3e-todo-card';
 export { M3EToggleCard } from './cards/m3e-toggle-card';
 export { M3eTrainCard } from './cards/m3e-train-card';
 export { M3eTransitCard } from './cards/m3e-transit-card';
@@ -97,6 +100,7 @@ export type {
   M3ETimelineCardConfig,
   M3ETimelineFeatureConfig,
   M3ETimerCardConfig,
+  M3ETodoCardConfig,
   M3EToggleCardConfig,
   M3ETrainCardConfig,
   M3ETransitCardConfig,
@@ -250,6 +254,30 @@ const SLIDER_DOMAINS = new Set([
   'number',
   'input_number',
 ]);
+
+registerCard({
+  type: 'm3e-todo-card',
+  name: 'M3E To-do Card',
+  description:
+    'Material 3 Expressive to-do card with expandable source groups, swipe quick actions, M3 completion checkboxes, and task editor popup.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    if (getDomain(entityId) !== 'todo') return null;
+    return { config: { type: 'custom:m3e-todo-card', entities: [entityId] } };
+  },
+});
+
+registerCard({
+  type: 'm3e-calendar-card',
+  name: 'M3E Calendar Card',
+  description:
+    'Material 3 Expressive calendar card with date range picker, expandable calendar groups, swipe quick actions, and native event editor popup.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    if (getDomain(entityId) !== 'calendar') return null;
+    return { config: { type: 'custom:m3e-calendar-card', entities: [entityId] } };
+  },
+});
 
 registerCard({
   type: 'm3e-slider-card',
@@ -605,6 +633,18 @@ registerCard({
         show_disabled: true,
       },
     };
+  },
+});
+
+registerCard({
+  type: 'm3e-todo-card',
+  name: 'M3E To-do Card',
+  description:
+    'Material 3 Expressive to-do card with expandable source groups, swipe quick actions, M3 completion checkboxes, and task editor popup.',
+  preview: true,
+  getEntitySuggestion: (_hass, entityId) => {
+    if (getDomain(entityId) !== 'todo') return null;
+    return { config: { type: 'custom:m3e-todo-card', entities: [entityId] } };
   },
 });
 

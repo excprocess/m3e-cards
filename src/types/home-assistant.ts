@@ -1027,3 +1027,15 @@ export interface M3ECalendarCardConfig extends LovelaceCardConfig {
   /** Show '+' create event button in header when at least one calendar supports CREATE_EVENT (default: true) */
   show_create_button?: boolean;
 }
+
+export interface M3ETodoCardConfig extends LovelaceCardConfig {
+  type: 'custom:m3e-todo-card';
+  /** Optional custom card title (default: 'Attività' / 'To-do') */
+  title?: string;
+  /** To-do list entities (e.g. ['todo.spesa', 'todo.casa']). Empty = auto-detect all todo.* */
+  entities?: string[];
+  /** Optional single-entity fallback */
+  entity?: string;
+  /** Show '+' button in header to add a new task (default: true) */
+  show_add_button?: boolean;
+}

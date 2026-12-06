@@ -667,16 +667,33 @@ export class M3ECalendarCard extends LitElement {
           });
         }
       } else {
+        const meta = this._getCalendarMetas().find((m) => m.entityId === this._draft!.entityId);
         if (!this._draft.uid || typeof this.hass.callWS !== 'function') {
           throw new Error(it ? 'Questo calendario non supporta la modifica' : 'This calendar does not support editing');
         }
-        await this.hass.callWS({
-          type: 'calendar/event/update',
-          entity_id: this._draft.entityId,
-          uid: this._draft.uid,
-          ...(this._draft.recurrenceId ? { recurrence_id: this._draft.recurrenceId } : {}),
-          event: eventPayload,
-        });
+        if (meta?.canUpdate) {
+          await this.hass.callWS({
+            type: 'calendar/event/update',
+            entity_id: this._draft.entityId,
+            uid: this._draft.uid,
+            ...(this._draft.recurrenceId ? { recurrence_id: this._draft.recurrenceId } : {}),
+            event: eventPayload,
+          });
+        } else if (meta?.canDelete && meta?.canCreate) {
+          await this.hass.callWS({
+            type: 'calendar/event/delete',
+            entity_id: this._draft.entityId,
+            uid: this._draft.uid,
+            ...(this._draft.recurrenceId ? { recurrence_id: this._draft.recurrenceId } : {}),
+          });
+          await this.hass.callWS({
+            type: 'calendar/event/create',
+            entity_id: this._draft.entityId,
+            event: eventPayload,
+          });
+        } else {
+          throw new Error(it ? 'Questo calendario non supporta la modifica' : 'This calendar does not support editing');
+        }
       }
 
       await this._ensureEventsFetched(true);
@@ -1078,7 +1095,6 @@ export class M3ECalendarCard extends LitElement {
     const draft = this._draft;
     const meta = metas.find((m) => m.entityId === draft.entityId);
     const writableMetas = metas.filter((m) => m.canCreate);
-    const canSave = draft.mode === 'create' ? Boolean(meta?.canCreate) : Boolean(meta?.canUpdate && draft.uid);
     const canDelete = draft.mode === 'edit' && Boolean(meta?.canDelete && draft.uid);
 
     const dtSchema = draft.allDay
@@ -1131,24 +1147,20 @@ export class M3ECalendarCard extends LitElement {
               </h2>
             </div>
 
-            ${canSave
-              ? html`
-                  <button
-                    type="button"
-                    class="popup-save-btn"
-                    ?disabled=${this._saving}
-                    @click=${() => this._saveDraft()}
-                  >
-                    ${this._saving
-                      ? it
-                        ? 'Salvo...'
-                        : 'Saving...'
-                      : it
-                        ? 'Salva'
-                        : 'Save'}
-                  </button>
-                `
-              : nothing}
+            <button
+              type="button"
+              class="popup-save-btn"
+              ?disabled=${this._saving}
+              @click=${() => this._saveDraft()}
+            >
+              ${this._saving
+                ? it
+                  ? 'Salvo...'
+                  : 'Saving...'
+                : it
+                  ? 'Salva'
+                  : 'Save'}
+            </button>
           </header>
 
           ${draft.mode === 'create' && writableMetas.length > 1
