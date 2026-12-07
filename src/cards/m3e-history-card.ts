@@ -1180,6 +1180,7 @@ export class M3EHistoryCard extends LitElement {
     const it = isItalian(this.hass);
     const nowMs = Date.now();
     const customLabel = this._config?.metric_label?.trim();
+    const { agg } = this._getEffectiveMode(this._entity);
 
     if (isAdditive) {
       let total = 0;
@@ -1202,9 +1203,9 @@ export class M3EHistoryCard extends LitElement {
       const hasPositiveBars = maxVal > 0;
 
       const heroText = isDuration
-        ? formatHeroDuration(avgPerDay)
-        : formatNumericWithUnit(avgPerDay, unit, this.hass);
-      const heroLabel = customLabel || (it ? 'al giorno (media)' : 'per day (avg)');
+        ? formatHeroDuration(total)
+        : formatNumericWithUnit(total, unit, this.hass);
+      const heroLabel = customLabel || (it ? 'totale' : 'total');
 
       let subtitleText: string;
       if (!hasPositiveBars) {
@@ -1212,17 +1213,17 @@ export class M3EHistoryCard extends LitElement {
           ? 'Nessun dato registrato in questo periodo'
           : 'No data tracked in this period';
       } else {
-        const totalStr = isDuration
-          ? formatSubtitleDuration(total, it)
-          : formatNumericWithUnit(total, unit, this.hass);
+        const avgStr = isDuration
+          ? formatSubtitleDuration(avgPerDay, it)
+          : formatNumericWithUnit(avgPerDay, unit, this.hass);
         if (spec.offset === 0) {
           subtitleText = it
-            ? `Totale di ${totalStr} negli ultimi ${spec.range === 'M' ? '30 giorni' : '7 giorni'}`
-            : `Total of ${totalStr} in the last ${spec.range === 'M' ? '30 days' : '7 days'}`;
+            ? `Media di ${avgStr} al giorno negli ultimi ${spec.range === 'M' ? '30 giorni' : '7 giorni'}`
+            : `Average of ${avgStr} per day in the last ${spec.range === 'M' ? '30 days' : '7 days'}`;
         } else {
           subtitleText = it
-            ? `Totale di ${totalStr} in questo periodo`
-            : `Total of ${totalStr} in this period`;
+            ? `Media di ${avgStr} al giorno in questo periodo`
+            : `Average of ${avgStr} per day in this period`;
         }
       }
 
@@ -1248,10 +1249,20 @@ export class M3EHistoryCard extends LitElement {
     const maxVal = Math.max(...valid);
     const hasPositiveBars = maxVal > 0;
 
-    const heroText = formatNumericWithUnit(avg, unit, this.hass);
-    const heroLabel = customLabel || (it ? 'al giorno (media)' : 'per day (avg)');
-    const minStr = formatNumericWithUnit(minVal, unit, this.hass);
-    const maxStr = formatNumericWithUnit(maxVal, unit, this.hass);
+    const isPeak = agg === 'max';
+    const heroNum = isPeak ? maxVal : avg;
+    const heroText = isDuration
+      ? formatHeroDuration(heroNum)
+      : formatNumericWithUnit(heroNum, unit, this.hass);
+    const heroLabel =
+      customLabel ||
+      (isPeak ? (it ? 'picco (max)' : 'peak (max)') : it ? 'al giorno (media)' : 'per day (avg)');
+    const minStr = isDuration
+      ? formatHeroDuration(minVal)
+      : formatNumericWithUnit(minVal, unit, this.hass);
+    const maxStr = isDuration
+      ? formatHeroDuration(maxVal)
+      : formatNumericWithUnit(maxVal, unit, this.hass);
     const subtitleText = it
       ? `Escursione da ${minStr} a ${maxStr} nel periodo`
       : `Range from ${minStr} to ${maxStr} in this period`;

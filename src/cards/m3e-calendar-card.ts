@@ -49,6 +49,7 @@ interface CalendarEventItem {
   startDateKey: string;
   endDateKey: string; // inclusive YYYY-MM-DD
   timeLabel: string;
+  endTimeLabel: string;
   sortMinutes: number;
 }
 
@@ -332,6 +333,7 @@ export class M3ECalendarCard extends LitElement {
     let startDateKey = '';
     let endDateKey = '';
     let timeLabel = '';
+    let endTimeLabel = '';
     let sortMinutes = 0;
 
     if (allDay) {
@@ -352,6 +354,7 @@ export class M3ECalendarCard extends LitElement {
         endDateKey = addDaysKey(endDateKey, -1);
       }
       timeLabel = `${pad2(sd.getHours())}:${pad2(sd.getMinutes())}`;
+      endTimeLabel = !Number.isNaN(ed.getTime()) ? `${pad2(ed.getHours())}:${pad2(ed.getMinutes())}` : '';
       sortMinutes = sd.getHours() * 60 + sd.getMinutes();
     }
 
@@ -370,6 +373,7 @@ export class M3ECalendarCard extends LitElement {
       startDateKey,
       endDateKey,
       timeLabel,
+      endTimeLabel,
       sortMinutes,
     };
   }
@@ -395,12 +399,15 @@ export class M3ECalendarCard extends LitElement {
     const start = this._rangeStart;
     const end = this._rangeEnd || this._rangeStart;
     const result: Array<CalendarEventItem & { dateKey: string }> = [];
+    const seen = new Set<string>();
 
     let cursor = start;
     let guard = 0;
     while (cursor <= end && guard < 62) {
       const items = this._eventsByDate[cursor] || [];
       for (const ev of items) {
+        if (seen.has(ev.key)) continue;
+        seen.add(ev.key);
         result.push({ ...ev, dateKey: cursor });
       }
       cursor = addDaysKey(cursor, 1);
@@ -1035,9 +1042,14 @@ export class M3ECalendarCard extends LitElement {
     const isSwiped = this._openSwipeKey === rowKey;
     const canDelete = Boolean(meta?.canDelete && ev.uid);
     const openX = canDelete ? SWIPE_OPEN_X : SWIPE_OPEN_SINGLE_X;
-    const timeText = showDatePrefix
-      ? `${this._formatShortDate(ev.dateKey)} • ${ev.timeLabel}`
-      : ev.timeLabel;
+    const isMultiDayEvent = ev.startDateKey !== ev.endDateKey;
+    const timeText = isMultiDayEvent
+      ? ev.allDay
+        ? `${this._formatShortDate(ev.startDateKey)} – ${this._formatShortDate(ev.endDateKey)}`
+        : `${this._formatShortDate(ev.startDateKey)} ${ev.timeLabel} – ${this._formatShortDate(ev.endDateKey)} ${ev.endTimeLabel}`
+      : showDatePrefix
+        ? `${this._formatShortDate(ev.dateKey)} • ${ev.timeLabel}`
+        : ev.timeLabel;
 
     return html`
       <li

@@ -1,6 +1,6 @@
 # projectmem - Material 3 expressive components
 
-_Last updated: 2026-12-06_
+_Last updated: 2026-12-07_
 
 ## Project purpose
 Material Native — Lightweight Material 3 Expressive & Google Home–native Lovelace cards for Home Assistant, built with Lit and integrated with Nerwyn/material-you-utilities.
@@ -9,7 +9,7 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - No issues logged yet.
 
 ## Decisions
-- No decisions logged yet.
+- Refactor: Refactor calendar and todo card swipe functionality; update initial days configuration [dist/m3e-cards.js]
 
 ## Notes
 - feat: enhance tile card styles with expressive shape morphing and border radius adjustments
@@ -33,17 +33,17 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - `src/cards/m3e-remote-card.ts`
 - `src/cards/m3e-light-card.ts`
 - `src/cards/m3e-timer-card.ts`
-- `src/cards/m3e-alarm-card.ts`
+- `src/cards/m3e-calendar-card.ts`
 - `src/cards/m3e-distribution-card.ts`
+- `src/cards/m3e-alarm-card.ts`
 - `src/editors/m3e-remote-card-editor.ts`
 - `src/cards/m3e-train-card.ts`
+- `src/utils/plant-data.ts`
 - `src/cards/m3e-history-card.ts`
 - `src/cards/m3e-gallery-card.ts`
 - `src/features/m3e-selector-feature.ts`
 - `src/components/m3e-battery-chart.ts`
 - `src/components/m3e-color-selector.ts`
-- `src/cards/m3e-calendar-card.ts`
-- `src/editors/m3e-distribution-card-editor.ts`
 
 ## Open questions
 - None logged yet.

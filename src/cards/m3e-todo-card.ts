@@ -1277,8 +1277,8 @@ export class M3ETodoCard extends LitElement {
       }
 
       .m3-check-svg {
-        width: 18px;
-        height: 18px;
+        width: 14px;
+        height: 14px;
         display: block;
       }
 

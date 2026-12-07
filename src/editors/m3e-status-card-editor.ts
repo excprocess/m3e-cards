@@ -330,9 +330,22 @@ export class M3EStatusCardEditor extends LitElement {
           type: 'expandable',
           name: '',
           flatten: true,
-          title: 'Sottotitolo avanzato (attributi / orari relativi)',
+          title: 'Sottotitolo avanzato (altra entità / attributi / orari relativi)',
           icon: 'mdi:clock-outline',
-          schema: [attributeSelector, visibilitySelector, formatSelector],
+          schema: [
+            { name: 'subtitle_entity', selector: { entity: {} } },
+            attributeSelector,
+            visibilitySelector,
+            formatSelector,
+            {
+              type: 'grid',
+              name: '',
+              schema: [
+                { name: 'subtitle_prefix', selector: { text: {} } },
+                { name: 'subtitle_suffix', selector: { text: {} } },
+              ],
+            },
+          ],
         },
         { name: 'active_state', selector: { text: {} } },
         {

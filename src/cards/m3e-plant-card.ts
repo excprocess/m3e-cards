@@ -356,7 +356,6 @@ export class M3EPlantCard extends LitElement {
         padding: 14px 16px;
         display: flex;
         flex-direction: column;
-        gap: 12px;
         cursor: pointer;
         outline: none;
       }
@@ -488,6 +487,7 @@ export class M3EPlantCard extends LitElement {
       .pg-watering {
         position: relative;
         z-index: 1;
+        margin-top: 10px;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -538,14 +538,17 @@ export class M3EPlantCard extends LitElement {
         display: grid;
         grid-template-rows: 0fr;
         opacity: 0;
+        margin-top: 0;
         transition:
           grid-template-rows var(--m3e-spring-spatial-default),
-          opacity var(--m3e-spring-effects-default);
+          opacity var(--m3e-spring-effects-default),
+          margin-top var(--m3e-spring-spatial-default);
       }
 
       .pg-collapse.is-open {
         grid-template-rows: 1fr;
         opacity: 1;
+        margin-top: 10px;
       }
 
       .pg-collapse-inner {
