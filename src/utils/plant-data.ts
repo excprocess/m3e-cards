@@ -217,9 +217,18 @@ export function discoverPlantData(
     });
   };
 
+  const MIN_BOUND_RE = /(?:^|[_\s-])min(?:$|[_\s-]|im)/i;
+  const MAX_BOUND_RE = /(?:^|[_\s-])max(?:$|[_\s-]|im)|massim/i;
+
   const findThreshold = (bound: 'min' | 'max', keywords: string[]): HassEntity | undefined =>
     isPlantDomain
-      ? findSibling('number', (_e, hay) => hay.includes(bound) && keywords.some((k) => hay.includes(k)))
+      ? findSibling('number', (_e, hay) => {
+          const matchesBound =
+            bound === 'min'
+              ? MIN_BOUND_RE.test(hay) && !MAX_BOUND_RE.test(hay)
+              : MAX_BOUND_RE.test(hay) && !MIN_BOUND_RE.test(hay);
+          return matchesBound && keywords.some((k) => hay.includes(k));
+        })
       : undefined;
 
   const findTrigger = (keywords: string[]): HassEntity | undefined =>
@@ -329,6 +338,9 @@ export function discoverPlantData(
     if (isPlantDomain) {
       minEnt = findThreshold('min', spec.threshKeys);
       maxEnt = findThreshold('max', spec.threshKeys);
+      if (minEnt && maxEnt && minEnt.entity_id === maxEnt.entity_id) {
+        maxEnt = undefined;
+      }
       trigEnt = findTrigger(spec.threshKeys);
 
       minVal =

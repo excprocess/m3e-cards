@@ -13,7 +13,7 @@ const TODO_FEATURE_DELETE = 2;
 const TODO_FEATURE_UPDATE = 4;
 
 const SWIPE_OPEN_X = -108;
-const SWIPE_SNAP_THRESHOLD = -48;
+const SWIPE_OPEN_SINGLE_X = -56;
 
 interface HaTodoItemRaw {
   uid?: string;
@@ -63,9 +63,11 @@ export class M3ETodoCard extends LitElement {
   @state() private _config?: M3ETodoCardConfig;
 
   @state() private _itemsByList: Record<string, TodoItem[]> = {};
+  @state() private _completedByList: Record<string, TodoItem[]> = {};
   @state() private _expandedLists: Record<string, boolean> = {};
+  @state() private _expandedCompleted: Record<string, boolean> = {};
   @state() private _openSwipeKey: string | null = null;
-  @state() private _completingKey: string | null = null;
+  @state() private _togglingKey: string | null = null;
   @state() private _loading = false;
 
   @state() private _popupOpen = false;
@@ -83,6 +85,7 @@ export class M3ETodoCard extends LitElement {
   private _completeTimer: number | null = null;
   private _swipeDrag: {
     key: string;
+    openX: number;
     startX: number;
     baseX: number;
     currentX: number;
@@ -216,30 +219,35 @@ export class M3ETodoCard extends LitElement {
               entity_id: meta.entityId,
             });
             const rawItems = Array.isArray(res?.items) ? res.items : [];
-            const active = rawItems
-              .filter((it) => !it.status || it.status === 'needs_action')
-              .map((raw, idx): TodoItem => {
-                const summary = String(raw.summary ?? '').trim();
-                return {
-                  key: `${meta.entityId}::${raw.uid || idx}::${summary}`,
-                  uid: raw.uid,
-                  entityId: meta.entityId,
-                  summary,
-                  dueLabel: this._formatDue(raw.due),
-                };
-              });
-            return { entityId: meta.entityId, items: active };
+            const active: TodoItem[] = [];
+            const completed: TodoItem[] = [];
+            rawItems.forEach((raw, idx) => {
+              const summary = String(raw.summary ?? '').trim();
+              const item: TodoItem = {
+                key: `${meta.entityId}::${raw.uid || idx}::${summary}`,
+                uid: raw.uid,
+                entityId: meta.entityId,
+                summary,
+                dueLabel: this._formatDue(raw.due),
+              };
+              if (raw.status === 'completed') completed.push(item);
+              else active.push(item);
+            });
+            return { entityId: meta.entityId, active, completed };
           } catch {
-            return { entityId: meta.entityId, items: [] as TodoItem[] };
+            return { entityId: meta.entityId, active: [] as TodoItem[], completed: [] as TodoItem[] };
           }
         }),
       );
 
-      const next: Record<string, TodoItem[]> = {};
-      for (const { entityId, items } of results) {
-        next[entityId] = items;
+      const nextActive: Record<string, TodoItem[]> = {};
+      const nextCompleted: Record<string, TodoItem[]> = {};
+      for (const { entityId, active, completed } of results) {
+        nextActive[entityId] = active;
+        nextCompleted[entityId] = completed;
       }
-      this._itemsByList = next;
+      this._itemsByList = nextActive;
+      this._completedByList = nextCompleted;
     } finally {
       this._loading = false;
       this._fetchInFlight = false;
@@ -277,11 +285,19 @@ export class M3ETodoCard extends LitElement {
     };
   }
 
-  // --- Complete / Delete / Save ---
+  private _toggleCompletedGroup(entityId: string): void {
+    const current = Boolean(this._expandedCompleted[entityId]);
+    this._expandedCompleted = {
+      ...this._expandedCompleted,
+      [entityId]: !current,
+    };
+  }
 
-  private _completeItem(item: TodoItem): void {
-    if (!this.hass || this._completingKey) return;
-    this._completingKey = item.key;
+  // --- Complete / Restore / Delete / Save ---
+
+  private _toggleItemStatus(item: TodoItem, toCompleted: boolean): void {
+    if (!this.hass || this._togglingKey) return;
+    this._togglingKey = item.key;
     this._openSwipeKey = null;
 
     this._completeTimer = window.setTimeout(async () => {
@@ -290,13 +306,13 @@ export class M3ETodoCard extends LitElement {
         await this.hass!.callService('todo', 'update_item', {
           entity_id: item.entityId,
           item: item.uid || item.summary,
-          status: 'completed',
+          status: toCompleted ? 'completed' : 'needs_action',
         });
         await this._maybeRefreshLists(true);
       } finally {
-        this._completingKey = null;
+        this._togglingKey = null;
       }
-    }, 280);
+    }, 300);
   }
 
   private async _deleteItem(item: TodoItem): Promise<void> {
@@ -347,19 +363,20 @@ export class M3ETodoCard extends LitElement {
 
   // --- Swipe Quick Actions (60fps direct transform + spring release) ---
 
-  private _onRowPointerDown(e: PointerEvent, rowKey: string): void {
+  private _onRowPointerDown(e: PointerEvent, rowKey: string, openX: number): void {
     if (e.button !== 0) return;
     const rowEl = e.currentTarget as HTMLElement;
     const liEl = rowEl.parentElement as HTMLElement | null;
     if (!liEl) return;
 
     const isOpen = this._openSwipeKey === rowKey;
-    const baseX = isOpen ? SWIPE_OPEN_X : 0;
+    const baseX = isOpen ? openX : 0;
     rowEl.style.transition = 'none';
     rowEl.setPointerCapture(e.pointerId);
 
     this._swipeDrag = {
       key: rowKey,
+      openX,
       startX: e.clientX,
       baseX,
       currentX: baseX,
@@ -387,14 +404,14 @@ export class M3ETodoCard extends LitElement {
     let nextX = drag.baseX + dx;
     if (nextX > 0) {
       nextX = nextX * 0.15;
-    } else if (nextX < SWIPE_OPEN_X) {
-      const overshot = nextX - SWIPE_OPEN_X;
-      nextX = SWIPE_OPEN_X + overshot * 0.25;
+    } else if (nextX < drag.openX) {
+      const overshot = nextX - drag.openX;
+      nextX = drag.openX + overshot * 0.25;
     }
 
     drag.currentX = nextX;
     drag.rowEl.style.transform = `translate3d(${nextX.toFixed(1)}px, 0, 0)`;
-    const progress = Math.max(0, Math.min(1, -nextX / Math.abs(SWIPE_OPEN_X)));
+    const progress = Math.max(0, Math.min(1, -nextX / Math.abs(drag.openX)));
     drag.liEl.style.setProperty('--swipe-progress', progress.toFixed(3));
   }
 
@@ -414,9 +431,9 @@ export class M3ETodoCard extends LitElement {
       return;
     }
 
-    const shouldOpen = drag.currentX < SWIPE_SNAP_THRESHOLD || drag.velocityX < -0.35;
+    const shouldOpen = drag.currentX < drag.openX * 0.45 || drag.velocityX < -0.35;
     this._openSwipeKey = shouldOpen ? drag.key : null;
-    const targetX = shouldOpen ? SWIPE_OPEN_X : 0;
+    const targetX = shouldOpen ? drag.openX : 0;
     drag.rowEl.style.transform = `translate3d(${targetX}px, 0, 0)`;
     drag.liEl.style.setProperty('--swipe-progress', shouldOpen ? '1' : '0');
   }
@@ -427,7 +444,7 @@ export class M3ETodoCard extends LitElement {
     this._swipeDrag = null;
     drag.rowEl.style.transition = '';
     const isOpen = this._openSwipeKey === drag.key;
-    drag.rowEl.style.transform = `translate3d(${isOpen ? SWIPE_OPEN_X : 0}px, 0, 0)`;
+    drag.rowEl.style.transform = `translate3d(${isOpen ? drag.openX : 0}px, 0, 0)`;
     drag.liEl.style.setProperty('--swipe-progress', isOpen ? '1' : '0');
   }
 
@@ -492,7 +509,12 @@ export class M3ETodoCard extends LitElement {
     if (!this.hass || !this._config) return nothing;
     const it = this._isIt;
     const metas = this._getListMetas();
-    const nonEmpty = metas.filter((m) => (this._itemsByList[m.entityId]?.length ?? 0) > 0);
+    const nonEmpty = metas.filter(
+      (m) =>
+        (this._itemsByList[m.entityId]?.length ?? 0) +
+          (this._completedByList[m.entityId]?.length ?? 0) >
+        0,
+    );
     const totalCount = nonEmpty.reduce(
       (sum, m) => sum + (this._itemsByList[m.entityId]?.length ?? 0),
       0,
@@ -556,8 +578,12 @@ export class M3ETodoCard extends LitElement {
   }
 
   private _renderListGroup(meta: TodoListMeta) {
+    const it = this._isIt;
     const items = this._itemsByList[meta.entityId] || [];
+    const completed = this._completedByList[meta.entityId] || [];
     const isExpanded = this._expandedLists[meta.entityId] !== false;
+    const isCompletedOpen = Boolean(this._expandedCompleted[meta.entityId]);
+    const hasCompleted = completed.length > 0;
 
     return html`
       <div class="todo-group">
@@ -579,25 +605,73 @@ export class M3ETodoCard extends LitElement {
 
         <div class="todo-group-collapse ${isExpanded ? 'expanded' : ''}">
           <div class="todo-group-collapse-inner">
-            <ul class="todo-items-ul">
-              ${items.map((item, idx) =>
-                this._renderTodoRow(
-                  meta,
-                  item,
-                  idx === items.length - 1 ? 'radius-bottom' : 'radius-mid',
-                ),
-              )}
-            </ul>
+            ${items.length > 0
+              ? html`
+                  <ul class="todo-items-ul">
+                    ${items.map((item, idx) =>
+                      this._renderTodoRow(
+                        meta,
+                        item,
+                        !hasCompleted && idx === items.length - 1 ? 'radius-bottom' : 'radius-mid',
+                        false,
+                      ),
+                    )}
+                  </ul>
+                `
+              : nothing}
+            ${hasCompleted
+              ? html`
+                  <div class="completed-sub">
+                    <button
+                      type="button"
+                      class="completed-header ${isCompletedOpen ? 'radius-mid' : 'radius-bottom'}"
+                      aria-expanded=${String(isCompletedOpen)}
+                      @click=${() => this._toggleCompletedGroup(meta.entityId)}
+                    >
+                      <span class="completed-header-label">
+                        <ha-icon icon="mdi:check-circle-outline"></ha-icon>
+                        <span>${it ? 'Completate' : 'Completed'}</span>
+                        <span class="todo-group-count">(${completed.length})</span>
+                      </span>
+                      <ha-icon
+                        class="todo-chevron ${isCompletedOpen ? 'rotated' : ''}"
+                        icon="mdi:chevron-down"
+                      ></ha-icon>
+                    </button>
+                    <div class="todo-group-collapse ${isCompletedOpen ? 'expanded' : ''}">
+                      <div class="todo-group-collapse-inner">
+                        <ul class="todo-items-ul">
+                          ${completed.map((item, idx) =>
+                            this._renderTodoRow(
+                              meta,
+                              item,
+                              idx === completed.length - 1 ? 'radius-bottom' : 'radius-mid',
+                              true,
+                            ),
+                          )}
+                        </ul>
+                      </div>
+                    </div>
+                  </div>
+                `
+              : nothing}
           </div>
         </div>
       </div>
     `;
   }
 
-  private _renderTodoRow(meta: TodoListMeta, item: TodoItem, radiusClass: string) {
+  private _renderTodoRow(
+    meta: TodoListMeta,
+    item: TodoItem,
+    radiusClass: string,
+    isCompletedRow: boolean,
+  ) {
     const it = this._isIt;
     const isSwiped = this._openSwipeKey === item.key;
-    const isCompleting = this._completingKey === item.key;
+    const isToggling = this._togglingKey === item.key;
+    const isChecked = isCompletedRow ? !isToggling : isToggling;
+    const openX = meta.canDelete ? SWIPE_OPEN_X : SWIPE_OPEN_SINGLE_X;
 
     return html`
       <li
@@ -635,32 +709,41 @@ export class M3ETodoCard extends LitElement {
         </div>
 
         <div
-          class="swipe-row ${radiusClass} ${isCompleting ? 'completing' : ''}"
-          style="transform: translate3d(${isSwiped ? SWIPE_OPEN_X : 0}px, 0, 0)"
-          @pointerdown=${(e: PointerEvent) => this._onRowPointerDown(e, item.key)}
+          class="swipe-row ${radiusClass} ${isChecked ? 'is-checked-row' : ''} ${isCompletedRow ? 'is-completed-item' : ''}"
+          style="transform: translate3d(${isSwiped ? openX : 0}px, 0, 0)"
+          @pointerdown=${(e: PointerEvent) => this._onRowPointerDown(e, item.key, openX)}
           @pointermove=${(e: PointerEvent) => this._onRowPointerMove(e)}
           @pointerup=${(e: PointerEvent) => this._onRowPointerUp(e, item)}
           @pointercancel=${() => this._onRowPointerCancel()}
         >
           <div class="row-text-col">
-            <span class="row-title ${isCompleting ? 'line-through' : ''}">${item.summary}</span>
+            <span class="row-title ${isChecked ? 'line-through' : ''}">${item.summary}</span>
             ${item.dueLabel ? html`<span class="row-meta">${item.dueLabel}</span>` : nothing}
           </div>
 
           <button
             type="button"
             role="checkbox"
-            class="check-btn"
-            aria-checked=${String(isCompleting)}
-            aria-label=${it ? `Completa ${item.summary}` : `Complete ${item.summary}`}
+            class="m3-check-btn ${isChecked ? 'is-checked' : ''}"
+            aria-checked=${String(isChecked)}
+            aria-label=${isCompletedRow
+              ? it
+                ? `Ripristina ${item.summary}`
+                : `Restore ${item.summary}`
+              : it
+                ? `Completa ${item.summary}`
+                : `Complete ${item.summary}`}
             @pointerdown=${(e: PointerEvent) => e.stopPropagation()}
             @click=${(e: MouseEvent) => {
               e.stopPropagation();
-              this._completeItem(item);
+              this._toggleItemStatus(item, !isCompletedRow);
             }}
           >
-            <span class="check-box ${isCompleting ? 'checked' : ''}">
-              ${isCompleting ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}
+            <span class="m3-check-state-layer" aria-hidden="true"></span>
+            <span class="m3-check-box">
+              <svg class="m3-check-svg" viewBox="0 0 18 18" aria-hidden="true">
+                <path class="m3-check-path" d="M3.8 9.2L7.3 12.7L14.2 5.5" />
+              </svg>
             </span>
           </button>
         </div>
@@ -1030,9 +1113,55 @@ export class M3ETodoCard extends LitElement {
         background: var(--md-sys-color-surface-container-highest, #343438);
       }
 
-      .swipe-row.completing {
+      .swipe-row.is-checked-row {
         background: var(--md-sys-color-secondary-container, #40465c);
         color: var(--md-sys-color-on-secondary-container, #afb4ce);
+      }
+
+      .swipe-row.is-completed-item {
+        background: var(--md-sys-color-surface-container, #1f1f23);
+        color: var(--md-sys-color-on-surface-variant, #c5c6d1);
+      }
+
+      .swipe-row.is-completed-item:hover {
+        background: var(--md-sys-color-surface-container-high, #292a2e);
+      }
+
+      .completed-sub {
+        display: flex;
+        flex-direction: column;
+        margin-top: 2px;
+      }
+
+      .completed-header {
+        appearance: none;
+        border: none;
+        width: 100%;
+        min-height: 44px;
+        padding: 6px 16px;
+        background: var(--md-sys-color-surface-container, #1f1f23);
+        color: var(--md-sys-color-on-surface-variant, #c5c6d1);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 500;
+        transition:
+          border-radius 320ms cubic-bezier(0.2, 0, 0, 1),
+          background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .completed-header:hover {
+        background: var(--md-sys-color-surface-container-high, #292a2e);
+      }
+
+      .completed-header-label {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        --mdc-icon-size: 18px;
       }
 
       .radius-mid {
@@ -1069,9 +1198,26 @@ export class M3ETodoCard extends LitElement {
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
       }
 
-      .check-btn {
+      /* Material 3 Checkbox */
+      @keyframes m3-check-bounce {
+        0% {
+          transform: scale(1);
+        }
+        35% {
+          transform: scale(0.84);
+        }
+        75% {
+          transform: scale(1.08);
+        }
+        100% {
+          transform: scale(1);
+        }
+      }
+
+      .m3-check-btn {
         appearance: none;
         border: none;
+        position: relative;
         width: 44px;
         height: 44px;
         border-radius: 9999px;
@@ -1080,26 +1226,75 @@ export class M3ETodoCard extends LitElement {
         place-items: center;
         flex-shrink: 0;
         cursor: pointer;
+        padding: 0;
       }
 
-      .check-box {
+      .m3-check-state-layer {
+        position: absolute;
+        width: 40px;
+        height: 40px;
+        border-radius: 9999px;
+        background: transparent;
+        pointer-events: none;
+        transition:
+          background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .m3-check-btn:hover .m3-check-state-layer {
+        background: color-mix(in srgb, var(--md-sys-color-on-surface, #e4e2e7) 8%, transparent);
+      }
+
+      .m3-check-btn.is-checked:hover .m3-check-state-layer {
+        background: color-mix(in srgb, var(--md-sys-color-primary, #b5c4ff) 12%, transparent);
+      }
+
+      .m3-check-btn:active .m3-check-state-layer {
+        background: color-mix(in srgb, var(--md-sys-color-primary, #b5c4ff) 20%, transparent);
+        transform: scale(1.06);
+      }
+
+      .m3-check-box {
+        position: relative;
+        z-index: 1;
         width: 18px;
         height: 18px;
-        border-radius: 4px;
+        border-radius: 2px;
         border: 2px solid var(--md-sys-color-on-surface-variant, #c5c6d1);
+        background: transparent;
         display: grid;
         place-items: center;
         box-sizing: border-box;
         transition:
-          background-color 150ms cubic-bezier(0.2, 0, 0, 1),
-          border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+          background-color 160ms cubic-bezier(0.2, 0, 0, 1),
+          border-color 160ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .check-box.checked {
+      .m3-check-btn.is-checked .m3-check-box {
         background: var(--md-sys-color-primary, #b5c4ff);
         border-color: var(--md-sys-color-primary, #b5c4ff);
-        color: var(--md-sys-color-on-primary, #1c2d60);
-        --mdc-icon-size: 14px;
+        animation: m3-check-bounce 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+
+      .m3-check-svg {
+        width: 18px;
+        height: 18px;
+        display: block;
+      }
+
+      .m3-check-path {
+        fill: none;
+        stroke: var(--md-sys-color-on-primary, #1c2d60);
+        stroke-width: 2.2;
+        stroke-linecap: square;
+        stroke-linejoin: miter;
+        stroke-dasharray: 18;
+        stroke-dashoffset: 18;
+        transition: stroke-dashoffset 220ms cubic-bezier(0.2, 0, 0, 1) 40ms;
+      }
+
+      .m3-check-btn.is-checked .m3-check-path {
+        stroke-dashoffset: 0;
       }
 
       .empty-state {

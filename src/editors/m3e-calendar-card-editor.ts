@@ -11,7 +11,7 @@ export class M3ECalendarCardEditor extends LitElement {
   public setConfig(config: M3ECalendarCardConfig): void {
     this._config = {
       default_view: 'calendar',
-      initial_days: 4,
+      initial_days: 1,
       show_create_button: true,
       ...config,
       type: 'custom:m3e-calendar-card',

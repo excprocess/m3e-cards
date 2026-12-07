@@ -43,14 +43,18 @@ export class M3EPlantPopup extends LitElement {
   @state() private _selectedMetricKey: PlantMetricKey = 'moisture';
   @state() private _subSheetKey: PlantMetricKey | null = null;
   @state() private _subSheetClosing = false;
+  @state() private _activeDrag: 'min' | 'max' | null = null;
   @state() private _dragMinVal: number | null = null;
   @state() private _dragMaxVal: number | null = null;
+  @state() private _pendingMin: { entityId: string; value: number; expiresAt: number } | null = null;
+  @state() private _pendingMax: { entityId: string; value: number; expiresAt: number } | null = null;
 
   @query('dialog.m3e-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.m3e-dialog-surface') private _surfaceEl?: HTMLElement;
 
   private _subSheetTimer: number | null = null;
   private _subSheetToken: number | null = null;
+  private _activePointerId: number | null = null;
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -118,8 +122,12 @@ export class M3EPlantPopup extends LitElement {
     this._isClosing = false;
     this._subSheetKey = null;
     this._subSheetClosing = false;
+    this._activeDrag = null;
+    this._activePointerId = null;
     this._dragMinVal = null;
     this._dragMaxVal = null;
+    this._pendingMin = null;
+    this._pendingMax = null;
   }
 
   private _openSubSheet(key: PlantMetricKey): void {
@@ -128,6 +136,12 @@ export class M3EPlantPopup extends LitElement {
       this._subSheetTimer = null;
     }
     this._subSheetClosing = false;
+    this._activeDrag = null;
+    this._activePointerId = null;
+    this._dragMinVal = null;
+    this._dragMaxVal = null;
+    this._pendingMin = null;
+    this._pendingMax = null;
     if (!this._subSheetKey) {
       clearSubSheet(this._subSheetToken);
       this._subSheetToken = pushSubSheet(() => this._closeSubSheet(true));
@@ -175,6 +189,25 @@ export class M3EPlantPopup extends LitElement {
     });
   }
 
+  private _resolveThresholdDisplay(
+    ent: HassEntity,
+    currentVal: number,
+    isMin: boolean,
+  ): number {
+    const dragVal = isMin ? this._dragMinVal : this._dragMaxVal;
+    if (dragVal !== null) return dragVal;
+    const pending = isMin ? this._pendingMin : this._pendingMax;
+    if (pending && pending.entityId === ent.entity_id) {
+      if (Math.abs(currentVal - pending.value) < 1e-6 || Date.now() > pending.expiresAt) {
+        if (isMin) this._pendingMin = null;
+        else this._pendingMax = null;
+      } else {
+        return pending.value;
+      }
+    }
+    return currentVal;
+  }
+
   private _renderThresholdSlider(
     label: string,
     ent: HassEntity,
@@ -183,17 +216,61 @@ export class M3EPlantPopup extends LitElement {
     absMax: number,
     unit: string,
     isMin: boolean,
+    peerVal: number | null,
   ) {
-    const step = parsePlantNumber(ent.attributes.step) ?? (absMax > 500 ? 50 : 1);
-    const span = Math.max(1, absMax - absMin);
-    const liveVal = isMin ? (this._dragMinVal ?? currentVal) : (this._dragMaxVal ?? currentVal);
-    const pct = Math.max(0, Math.min(100, ((liveVal - absMin) / span) * 100));
+    const entMin = parsePlantNumber(ent.attributes.min) ?? absMin;
+    const entMax = parsePlantNumber(ent.attributes.max) ?? absMax;
+    const scaleMin = Math.min(absMin, entMin);
+    const scaleMax = Math.max(absMax, entMax);
+    const step = parsePlantNumber(ent.attributes.step) ?? (scaleMax > 500 ? 50 : 1);
+    const span = Math.max(1, scaleMax - scaleMin);
+    const liveVal = this._resolveThresholdDisplay(ent, currentVal, isMin);
+    const pct = Math.max(0, Math.min(100, ((liveVal - scaleMin) / span) * 100));
+    const roleKey: 'min' | 'max' = isMin ? 'min' : 'max';
+    const isDraggingThis = this._activeDrag === roleKey;
 
     const computeVal = (clientX: number, el: HTMLElement): number => {
       const rect = el.getBoundingClientRect();
       const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
-      const raw = absMin + ratio * span;
-      return Math.max(absMin, Math.min(absMax, Math.round(raw / step) * step));
+      const raw = scaleMin + ratio * span;
+      let val = Math.round(raw / step) * step;
+      let minAllowed = entMin;
+      let maxAllowed = entMax;
+      if (peerVal !== null) {
+        if (isMin) {
+          maxAllowed = Math.min(maxAllowed, peerVal - step);
+        } else {
+          minAllowed = Math.max(minAllowed, peerVal + step);
+        }
+      }
+      if (minAllowed > maxAllowed) {
+        minAllowed = entMin;
+        maxAllowed = entMax;
+      }
+      val = Math.max(minAllowed, Math.min(maxAllowed, val));
+      return Number(val.toFixed(4));
+    };
+
+    const finishDrag = (e: PointerEvent, commit: boolean) => {
+      if (this._activeDrag !== roleKey || e.pointerId !== this._activePointerId) return;
+      e.stopPropagation();
+      const el = e.currentTarget as HTMLElement;
+      try {
+        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      const val = isMin ? this._dragMinVal : this._dragMaxVal;
+      this._activeDrag = null;
+      this._activePointerId = null;
+      if (isMin) this._dragMinVal = null;
+      else this._dragMaxVal = null;
+      if (commit && val !== null) {
+        const pending = { entityId: ent.entity_id, value: val, expiresAt: Date.now() + 2500 };
+        if (isMin) this._pendingMin = pending;
+        else this._pendingMax = pending;
+        this._commitNumber(ent.entity_id, val);
+      }
     };
 
     return html`
@@ -203,43 +280,40 @@ export class M3EPlantPopup extends LitElement {
           <strong>${formatPlantValue(liveVal, unit)}</strong>
         </div>
         <div
-          class="m3e-num-slider ${(isMin ? this._dragMinVal !== null : this._dragMaxVal !== null) ? 'is-dragging' : ''}"
+          class="m3e-num-slider ${isDraggingThis ? 'is-dragging' : ''}"
           role="slider"
           tabindex="0"
           aria-label=${label}
-          aria-valuemin=${absMin}
-          aria-valuemax=${absMax}
+          aria-valuemin=${entMin}
+          aria-valuemax=${entMax}
           aria-valuenow=${liveVal}
+          @touchmove=${(e: TouchEvent) => e.stopPropagation()}
           @pointerdown=${(e: PointerEvent) => {
             if (e.button !== 0) return;
+            e.stopPropagation();
             const el = e.currentTarget as HTMLElement;
-            el.setPointerCapture(e.pointerId);
+            try {
+              el.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore
+            }
+            this._activeDrag = roleKey;
+            this._activePointerId = e.pointerId;
             const next = computeVal(e.clientX, el);
             if (isMin) this._dragMinVal = next;
             else this._dragMaxVal = next;
           }}
           @pointermove=${(e: PointerEvent) => {
-            const dragging = isMin ? this._dragMinVal !== null : this._dragMaxVal !== null;
-            if (!dragging) return;
+            if (this._activeDrag !== roleKey || e.pointerId !== this._activePointerId) return;
+            e.stopPropagation();
             const next = computeVal(e.clientX, e.currentTarget as HTMLElement);
             if (isMin) this._dragMinVal = next;
             else this._dragMaxVal = next;
           }}
-          @pointerup=${(e: PointerEvent) => {
-            const val = isMin ? this._dragMinVal : this._dragMaxVal;
-            if (val === null) return;
-            const el = e.currentTarget as HTMLElement;
-            if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-            if (isMin) this._dragMinVal = null;
-            else this._dragMaxVal = null;
-            this._commitNumber(ent.entity_id, val);
-          }}
-          @pointercancel=${() => {
-            if (isMin) this._dragMinVal = null;
-            else this._dragMaxVal = null;
-          }}
+          @pointerup=${(e: PointerEvent) => finishDrag(e, true)}
+          @pointercancel=${(e: PointerEvent) => finishDrag(e, false)}
         >
-          <div class="m3e-num-track-active" style="width: ${pct.toFixed(1)}%;"></div>
+          <div class="m3e-num-track-active" style="width: clamp(0px, calc(${pct.toFixed(2)}% - 8px), calc(100% - 16px));"></div>
           <div class="m3e-num-handle" aria-hidden="true"></div>
           <div class="m3e-num-track-inactive">
             <span class="m3e-num-stop" aria-hidden="true"></span>
@@ -522,29 +596,43 @@ export class M3EPlantPopup extends LitElement {
                     </span>
                   </div>
 
-                  ${subMetric.minEntity && subMetric.min !== null
-                    ? this._renderThresholdSlider(
-                        isIt ? 'Minimo ottimale' : 'Optimal minimum',
-                        subMetric.minEntity,
-                        subMetric.min,
-                        subMetric.absMin,
-                        subMetric.absMax,
-                        subMetric.unit,
-                        true,
-                      )
-                    : nothing}
+                  ${(() => {
+                    const liveMaxPeer =
+                      subMetric.maxEntity && subMetric.max !== null
+                        ? this._resolveThresholdDisplay(subMetric.maxEntity, subMetric.max, false)
+                        : subMetric.max;
+                    const liveMinPeer =
+                      subMetric.minEntity && subMetric.min !== null
+                        ? this._resolveThresholdDisplay(subMetric.minEntity, subMetric.min, true)
+                        : subMetric.min;
+                    return html`
+                      ${subMetric.minEntity && subMetric.min !== null
+                        ? this._renderThresholdSlider(
+                            isIt ? 'Minimo ottimale' : 'Optimal minimum',
+                            subMetric.minEntity,
+                            subMetric.min,
+                            subMetric.absMin,
+                            subMetric.absMax,
+                            subMetric.unit,
+                            true,
+                            liveMaxPeer,
+                          )
+                        : nothing}
 
-                  ${subMetric.maxEntity && subMetric.max !== null
-                    ? this._renderThresholdSlider(
-                        isIt ? 'Massimo ottimale' : 'Optimal maximum',
-                        subMetric.maxEntity,
-                        subMetric.max,
-                        subMetric.absMin,
-                        subMetric.absMax,
-                        subMetric.unit,
-                        false,
-                      )
-                    : nothing}
+                      ${subMetric.maxEntity && subMetric.max !== null
+                        ? this._renderThresholdSlider(
+                            isIt ? 'Massimo ottimale' : 'Optimal maximum',
+                            subMetric.maxEntity,
+                            subMetric.max,
+                            subMetric.absMin,
+                            subMetric.absMax,
+                            subMetric.unit,
+                            false,
+                            liveMinPeer,
+                          )
+                        : nothing}
+                    `;
+                  })()}
 
                   ${subMetric.triggerEntity
                     ? html`
@@ -1061,8 +1149,9 @@ export class M3EPlantPopup extends LitElement {
       }
 
       .m3e-num-track-active {
+        flex: 0 0 auto;
         height: 16px;
-        min-width: 6px;
+        min-width: 0;
         border-radius: 12px 2px 2px 12px;
         background: var(--md-sys-color-primary);
         transition: width var(--m3e-spring-effects-fast);

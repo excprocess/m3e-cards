@@ -13,7 +13,7 @@ const CAL_FEATURE_DELETE = 2;
 const CAL_FEATURE_UPDATE = 4;
 
 const SWIPE_OPEN_X = -108;
-const SWIPE_SNAP_THRESHOLD = -48;
+const SWIPE_OPEN_SINGLE_X = -56;
 
 const CALENDAR_DOT_COLORS = [
   'var(--md-sys-color-primary, #B5C4FF)',
@@ -110,7 +110,7 @@ export class M3ECalendarCard extends LitElement {
   @state() private _viewYear = new Date().getFullYear();
   @state() private _viewMonth = new Date().getMonth();
   @state() private _rangeStart = toDateKey(new Date());
-  @state() private _rangeEnd = addDaysKey(toDateKey(new Date()), 3);
+  @state() private _rangeEnd = toDateKey(new Date());
   @state() private _pickingEnd = false;
   @state() private _groupByCalendar = true;
   @state() private _expandedCalendars: Record<string, boolean> = {};
@@ -133,6 +133,7 @@ export class M3ECalendarCard extends LitElement {
   private _fetchPromise: Promise<void> | null = null;
   private _swipeDrag: {
     key: string;
+    openX: number;
     startX: number;
     baseX: number;
     currentX: number;
@@ -156,13 +157,13 @@ export class M3ECalendarCard extends LitElement {
       type: 'custom:m3e-calendar-card',
       entities: calendars,
       default_view: 'calendar',
-      initial_days: 4,
+      initial_days: 1,
       show_create_button: true,
     };
   }
 
   public setConfig(config: M3ECalendarCardConfig): void {
-    const span = Math.max(1, Math.min(31, Number(config.initial_days ?? 4)));
+    const span = Math.max(1, Math.min(31, Number(config.initial_days ?? 1)));
     const today = toDateKey(new Date());
     this._config = {
       default_view: 'calendar',
@@ -450,19 +451,20 @@ export class M3ECalendarCard extends LitElement {
 
   // --- Swipe Quick Actions (60fps direct transform + spring release) ---
 
-  private _onRowPointerDown(e: PointerEvent, rowKey: string): void {
+  private _onRowPointerDown(e: PointerEvent, rowKey: string, openX: number): void {
     if (e.button !== 0) return;
     const rowEl = e.currentTarget as HTMLElement;
     const liEl = rowEl.parentElement as HTMLElement | null;
     if (!liEl) return;
 
     const isOpen = this._openSwipeKey === rowKey;
-    const baseX = isOpen ? SWIPE_OPEN_X : 0;
+    const baseX = isOpen ? openX : 0;
     rowEl.style.transition = 'none';
     rowEl.setPointerCapture(e.pointerId);
 
     this._swipeDrag = {
       key: rowKey,
+      openX,
       startX: e.clientX,
       baseX,
       currentX: baseX,
@@ -490,14 +492,14 @@ export class M3ECalendarCard extends LitElement {
     let nextX = drag.baseX + dx;
     if (nextX > 0) {
       nextX = nextX * 0.15; // slight rubber-band resistance right
-    } else if (nextX < SWIPE_OPEN_X) {
-      const overshot = nextX - SWIPE_OPEN_X;
-      nextX = SWIPE_OPEN_X + overshot * 0.25;
+    } else if (nextX < drag.openX) {
+      const overshot = nextX - drag.openX;
+      nextX = drag.openX + overshot * 0.25;
     }
 
     drag.currentX = nextX;
     drag.rowEl.style.transform = `translate3d(${nextX.toFixed(1)}px, 0, 0)`;
-    const progress = Math.max(0, Math.min(1, -nextX / Math.abs(SWIPE_OPEN_X)));
+    const progress = Math.max(0, Math.min(1, -nextX / Math.abs(drag.openX)));
     drag.liEl.style.setProperty('--swipe-progress', progress.toFixed(3));
   }
 
@@ -517,9 +519,9 @@ export class M3ECalendarCard extends LitElement {
       return;
     }
 
-    const shouldOpen = drag.currentX < SWIPE_SNAP_THRESHOLD || drag.velocityX < -0.35;
+    const shouldOpen = drag.currentX < drag.openX * 0.45 || drag.velocityX < -0.35;
     this._openSwipeKey = shouldOpen ? drag.key : null;
-    const targetX = shouldOpen ? SWIPE_OPEN_X : 0;
+    const targetX = shouldOpen ? drag.openX : 0;
     drag.rowEl.style.transform = `translate3d(${targetX}px, 0, 0)`;
     drag.liEl.style.setProperty('--swipe-progress', shouldOpen ? '1' : '0');
   }
@@ -530,7 +532,7 @@ export class M3ECalendarCard extends LitElement {
     this._swipeDrag = null;
     drag.rowEl.style.transition = '';
     const isOpen = this._openSwipeKey === drag.key;
-    drag.rowEl.style.transform = `translate3d(${isOpen ? SWIPE_OPEN_X : 0}px, 0, 0)`;
+    drag.rowEl.style.transform = `translate3d(${isOpen ? drag.openX : 0}px, 0, 0)`;
     drag.liEl.style.setProperty('--swipe-progress', isOpen ? '1' : '0');
   }
 
@@ -1031,6 +1033,8 @@ export class M3ECalendarCard extends LitElement {
     const it = this._isIt;
     const rowKey = `${ev.dateKey}::${ev.key}`;
     const isSwiped = this._openSwipeKey === rowKey;
+    const canDelete = Boolean(meta?.canDelete && ev.uid);
+    const openX = canDelete ? SWIPE_OPEN_X : SWIPE_OPEN_SINGLE_X;
     const timeText = showDatePrefix
       ? `${this._formatShortDate(ev.dateKey)} • ${ev.timeLabel}`
       : ev.timeLabel;
@@ -1053,7 +1057,7 @@ export class M3ECalendarCard extends LitElement {
           >
             <ha-icon icon="mdi:pencil"></ha-icon>
           </button>
-          ${meta?.canDelete && ev.uid
+          ${canDelete
             ? html`
                 <button
                   type="button"
@@ -1072,8 +1076,8 @@ export class M3ECalendarCard extends LitElement {
 
         <div
           class="swipe-row ${radiusClass}"
-          style="transform: translate3d(${isSwiped ? SWIPE_OPEN_X : 0}px, 0, 0)"
-          @pointerdown=${(e: PointerEvent) => this._onRowPointerDown(e, rowKey)}
+          style="transform: translate3d(${isSwiped ? openX : 0}px, 0, 0)"
+          @pointerdown=${(e: PointerEvent) => this._onRowPointerDown(e, rowKey, openX)}
           @pointermove=${(e: PointerEvent) => this._onRowPointerMove(e)}
           @pointerup=${(e: PointerEvent) => this._onRowPointerUp(e, ev)}
           @pointercancel=${() => this._onRowPointerCancel()}
