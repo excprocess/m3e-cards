@@ -89,6 +89,9 @@ Before writing or modifying **any** card, popup, sheet, or control in this repos
       - **Stateless actions** (`scene.turn_on`, `button.press`, `script.*`): use `triggerStateless(key, 650)` for a brief tactile confirmation pulse.
       - **Intentional Exclusions:** NEVER show loading indicators during continuous 1:1 pointer dragging (sliders, dials, scrubbers) or rapid-fire directional remote keys (touchpad swipes, `Back`, `Home`, `Vol +`/`−`).
       - **Hass Gate:** Always include `changedProps.has(PENDING_PROP)` in `shouldUpdate(changedProps)` on every card using `PendingActionController`.
+11. **Slider Commit-on-Release & 10s Optimistic Hold (ALL Sliders, Volume Pills, Scrubbers, Thresholds):**
+    - **NEVER** fire Home Assistant service calls (`volume_set`, `set_value`, `set_cover_position`, `set_percentage`, `turn_on`, `media_seek`) during `pointermove` / dragging. Keep dragging 100% local and 60fps.
+    - Dispatch the service call **ONLY on release (`pointerup`)** (or `keydown`), and hold the released position optimistically for **`10000ms`** (`10s`) — clearing the hold early as soon as `hass.states` confirms the updated attribute/state from its pre-release baseline, and always clearing timers in `disconnectedCallback()`. This prevents volume/number/seek/brightness sliders from snapping back to the old value on slow integrations.
 
 ---
 

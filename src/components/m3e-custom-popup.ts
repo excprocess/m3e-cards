@@ -19,10 +19,36 @@ export class M3ECustomPopup extends LitElement {
 
   @state() private _draggingVolume = false;
   @state() private _dragVolumePct = 0;
+  @state() private _pendingVolumePct: number | null = null;
   @state() private _optimisticRunning = false;
   @state() private _optimisticPowerOn = false;
   @state() private _optimisticMuteActive = false;
   @state() private _lastSingleLabel = '';
+
+  private _pendingVolumeTimer: number | null = null;
+  private _pendingVolumeBaseline = '';
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this._pendingVolumeTimer !== null) {
+      window.clearTimeout(this._pendingVolumeTimer);
+      this._pendingVolumeTimer = null;
+    }
+  }
+
+  protected updated(): void {
+    if (!this._draggingVolume && this._pendingVolumePct !== null) {
+      const ent = this._getStateObj(this.config?.volume_entity);
+      const sig = `${ent?.state ?? ''}|${String(ent?.attributes?.volume_level ?? '')}|${String(ent?.attributes?.brightness ?? '')}|${String(ent?.attributes?.percentage ?? '')}|${String(ent?.attributes?.current_position ?? '')}`;
+      if (sig !== this._pendingVolumeBaseline) {
+        if (this._pendingVolumeTimer !== null) {
+          window.clearTimeout(this._pendingVolumeTimer);
+          this._pendingVolumeTimer = null;
+        }
+        this._pendingVolumePct = null;
+      }
+    }
+  }
 
   private get _isIt(): boolean {
     return String(this.hass?.language ?? 'it').toLowerCase().startsWith('it');
@@ -213,6 +239,11 @@ export class M3ECustomPopup extends LitElement {
   private _onVolumePointerDown(e: PointerEvent): void {
     const target = e.currentTarget as HTMLElement;
     target.setPointerCapture(e.pointerId);
+    if (this._pendingVolumeTimer !== null) {
+      window.clearTimeout(this._pendingVolumeTimer);
+      this._pendingVolumeTimer = null;
+    }
+    this._pendingVolumePct = null;
     this._draggingVolume = true;
     this._updateDragVolume(e.clientY, target);
   }
@@ -225,7 +256,18 @@ export class M3ECustomPopup extends LitElement {
   private _onVolumePointerUp(): void {
     if (!this._draggingVolume) return;
     this._draggingVolume = false;
-    void this._commitSliderPct(this._dragVolumePct);
+    const pct = this._dragVolumePct;
+    const ent = this._getStateObj(this.config?.volume_entity);
+    this._pendingVolumeBaseline = `${ent?.state ?? ''}|${String(ent?.attributes?.volume_level ?? '')}|${String(ent?.attributes?.brightness ?? '')}|${String(ent?.attributes?.percentage ?? '')}|${String(ent?.attributes?.current_position ?? '')}`;
+    this._pendingVolumePct = pct;
+    if (this._pendingVolumeTimer !== null) {
+      window.clearTimeout(this._pendingVolumeTimer);
+    }
+    this._pendingVolumeTimer = window.setTimeout(() => {
+      this._pendingVolumePct = null;
+      this._pendingVolumeTimer = null;
+    }, 10000);
+    void this._commitSliderPct(pct);
   }
 
   private _updateDragVolume(clientY: number, el: HTMLElement): void {
@@ -570,7 +612,13 @@ export class M3ECustomPopup extends LitElement {
     const isMediaMuted =
       volEnt?.entity_id.startsWith('media_player.') && Boolean(volEnt.attributes.is_volume_muted);
     const liveVol = this._readSliderPct(volEnt);
-    const volumePct = this._draggingVolume ? this._dragVolumePct : isMediaMuted ? 0 : liveVol;
+    const volumePct = this._draggingVolume
+      ? this._dragVolumePct
+      : this._pendingVolumePct !== null
+        ? this._pendingVolumePct
+        : isMediaMuted
+          ? 0
+          : liveVol;
     const volumeMode = cfg.volume_mode ?? 'slider';
 
     const mutePressed = this._isMutePressed();

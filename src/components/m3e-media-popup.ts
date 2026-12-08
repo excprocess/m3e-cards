@@ -60,9 +60,11 @@ export class M3EMediaPopup extends LitElement {
 
   private _tickTimer: number | null = null;
   private _volPendingTimer: number | null = null;
+  private _seekPendingTimer: number | null = null;
   private _castSheetCloseTimer: number | null = null;
   private _pendingSourceTimer: number | null = null;
-  private _lastVolSentAt = 0;
+  private _volBaseline: unknown = undefined;
+  private _seekBaseline: unknown = undefined;
   private _lastArtworkUrl = '';
   private _lastTrackKey = '';
   private _pendingTrackDir: 'next' | 'prev' = 'next';
@@ -190,6 +192,10 @@ export class M3EMediaPopup extends LitElement {
       window.clearTimeout(this._volPendingTimer);
       this._volPendingTimer = null;
     }
+    if (this._seekPendingTimer !== null) {
+      window.clearTimeout(this._seekPendingTimer);
+      this._seekPendingTimer = null;
+    }
   }
 
   protected updated(_changedProps: PropertyValues): void {
@@ -202,6 +208,26 @@ export class M3EMediaPopup extends LitElement {
       this._pending.sync('source', String(entity.attributes.source ?? ''));
       if (this._pendingSource !== null && String(entity.attributes.source ?? '') === this._pendingSource) {
         this._clearPendingSource();
+      }
+      if (!this._volDragging && this._volPct !== null) {
+        const curVol = entity.attributes.volume_level;
+        if (curVol !== this._volBaseline) {
+          if (this._volPendingTimer !== null) {
+            window.clearTimeout(this._volPendingTimer);
+            this._volPendingTimer = null;
+          }
+          this._volPct = null;
+        }
+      }
+      if (!this._scrubbing && this._scrubPct !== null) {
+        const curPos = `${entity.attributes.media_position ?? ''}|${entity.attributes.media_position_updated_at ?? ''}`;
+        if (curPos !== this._seekBaseline) {
+          if (this._seekPendingTimer !== null) {
+            window.clearTimeout(this._seekPendingTimer);
+            this._seekPendingTimer = null;
+          }
+          this._scrubPct = null;
+        }
       }
     }
     const isPlaying = this._open && entity?.state === 'playing';
@@ -363,6 +389,10 @@ export class M3EMediaPopup extends LitElement {
   private _onSeekDown = (e: PointerEvent): void => {
     if (this._duration <= 0 || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
+    if (this._seekPendingTimer !== null) {
+      window.clearTimeout(this._seekPendingTimer);
+      this._seekPendingTimer = null;
+    }
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     this._scrubbing = true;
@@ -381,9 +411,19 @@ export class M3EMediaPopup extends LitElement {
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     const pct = this._scrubPct;
     this._scrubbing = false;
-    this._scrubPct = null;
     if (pct !== null && this._duration > 0) {
+      const entity = this._entity;
+      this._seekBaseline = `${entity?.attributes.media_position ?? ''}|${entity?.attributes.media_position_updated_at ?? ''}`;
       this._call('media_seek', { seek_position: Math.round((pct / 100) * this._duration) });
+      if (this._seekPendingTimer !== null) {
+        window.clearTimeout(this._seekPendingTimer);
+      }
+      this._seekPendingTimer = window.setTimeout(() => {
+        this._scrubPct = null;
+        this._seekPendingTimer = null;
+      }, 10000);
+    } else {
+      this._scrubPct = null;
     }
   };
 
@@ -404,13 +444,7 @@ export class M3EMediaPopup extends LitElement {
   private _onVolMove = (e: PointerEvent): void => {
     if (!this._volDragging) return;
     e.preventDefault();
-    const nextPct = Math.round(this._pctFromX(e.clientX, e.currentTarget as HTMLElement));
-    this._volPct = nextPct;
-    const now = Date.now();
-    if (now - this._lastVolSentAt >= 120) {
-      this._lastVolSentAt = now;
-      this._call('volume_set', { volume_level: Number((nextPct / 100).toFixed(2)) });
-    }
+    this._volPct = Math.round(this._pctFromX(e.clientX, e.currentTarget as HTMLElement));
   };
 
   private _onVolUp = (e: PointerEvent): void => {
@@ -419,11 +453,15 @@ export class M3EMediaPopup extends LitElement {
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     const pct = this._volPct ?? this._volumePct;
     this._volDragging = false;
+    this._volBaseline = this._entity?.attributes.volume_level;
     this._call('volume_set', { volume_level: Number((pct / 100).toFixed(2)) });
+    if (this._volPendingTimer !== null) {
+      window.clearTimeout(this._volPendingTimer);
+    }
     this._volPendingTimer = window.setTimeout(() => {
       this._volPct = null;
       this._volPendingTimer = null;
-    }, 800);
+    }, 10000);
   };
 
   private _selectPlayer(id: string): void {

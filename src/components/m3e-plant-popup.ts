@@ -275,7 +275,7 @@ export class M3EPlantPopup extends LitElement {
       if (isMin) this._dragMinVal = null;
       else this._dragMaxVal = null;
       if (commit && val !== null) {
-        const pending = { entityId: ent.entity_id, value: val, expiresAt: Date.now() + 2500 };
+        const pending = { entityId: ent.entity_id, value: val, expiresAt: Date.now() + 10000 };
         if (isMin) this._pendingMin = pending;
         else this._pendingMax = pending;
         this._commitNumber(ent.entity_id, val);

@@ -369,7 +369,7 @@ export class M3ELightCard extends LitElement {
     this._optimisticTimer = window.setTimeout(() => {
       this._optimisticTimer = null;
       this._optimisticPct = null;
-    }, 900);
+    }, 10000);
   }
 
   private get _isOn(): boolean {

@@ -23,6 +23,7 @@ export class M3ELightGroupCard extends LitElement {
   @state() private _dragPct: number | null = null;
   @state() private _popupDragging = false;
   @state() private _popupDragPct: number | null = null;
+  @state() private _optimisticPct: number | null = null;
 
   @query('dialog.group-dialog') private _dialogEl?: HTMLDialogElement;
   @query('.dialog-surface') private _dialogSurfaceEl?: HTMLElement;
@@ -33,6 +34,7 @@ export class M3ELightGroupCard extends LitElement {
   private _pointerStartY = 0;
   private _hasMoved = false;
   private _prevStates: Record<string, HassEntity | undefined> = {};
+  private _optimisticTimer: number | null = null;
   private readonly _pending = new PendingActionController(this);
 
   public static getStubConfig(hass?: HomeAssistant): M3ELightGroupCardConfig {
@@ -179,6 +181,7 @@ export class M3ELightGroupCard extends LitElement {
       changedProps.has('_dragPct') ||
       changedProps.has('_popupDragging') ||
       changedProps.has('_popupDragPct') ||
+      changedProps.has('_optimisticPct') ||
       changedProps.has(PENDING_PROP)
     ) {
       return true;
@@ -193,6 +196,9 @@ export class M3ELightGroupCard extends LitElement {
           this._prevStates[id] = next;
           changed = true;
         }
+      }
+      if (changed) {
+        this._clearOptimisticHold();
       }
       return changed;
     }
@@ -215,6 +221,8 @@ export class M3ELightGroupCard extends LitElement {
       avgPct = this._popupDragPct;
     } else if (this._dragging && this._dragPct !== null) {
       avgPct = this._dragPct;
+    } else if (this._optimisticPct !== null) {
+      avgPct = this._optimisticPct;
     } else if (onChildren.length > 0) {
       const pcts = onChildren.map((e) =>
         typeof e.attributes.brightness === 'number'
@@ -261,8 +269,28 @@ export class M3ELightGroupCard extends LitElement {
     return Math.round(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * 100);
   }
 
+  private _clearOptimisticHold(): void {
+    if (this._optimisticTimer !== null) {
+      window.clearTimeout(this._optimisticTimer);
+      this._optimisticTimer = null;
+    }
+    this._optimisticPct = null;
+  }
+
+  private _setOptimisticHold(pct: number): void {
+    if (this._optimisticTimer !== null) {
+      window.clearTimeout(this._optimisticTimer);
+    }
+    this._optimisticPct = pct;
+    this._optimisticTimer = window.setTimeout(() => {
+      this._optimisticTimer = null;
+      this._optimisticPct = null;
+    }, 10000);
+  }
+
   private _emitGroupBrightness(pct: number): void {
     if (!this.hass || !this._config) return;
+    this._setOptimisticHold(pct);
     if (pct <= 0) {
       this.hass.callService('light', 'turn_off', { entity_id: this._config.entity });
     } else {
@@ -339,6 +367,7 @@ export class M3ELightGroupCard extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._clearOptimisticHold();
     const surface =
       this._dialogSurfaceEl ??
       (this.shadowRoot?.querySelector('.dialog-surface') as HTMLElement | null);

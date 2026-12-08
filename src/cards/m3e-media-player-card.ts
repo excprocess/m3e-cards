@@ -204,11 +204,28 @@ export class M3EMediaPlayerCard extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._stopTicker();
+    if (this._seekPendingTimer !== null) {
+      window.clearTimeout(this._seekPendingTimer);
+      this._seekPendingTimer = null;
+    }
     this._popupEl?.forceClose();
   }
 
+  private _seekPendingTimer: number | null = null;
+  private _seekBaseline = '';
+
   protected updated(): void {
     const entity = this._entity;
+    if (entity && !this._scrubbing && this._scrubPct !== null) {
+      const curPos = `${entity.attributes.media_position ?? ''}|${entity.attributes.media_position_updated_at ?? ''}`;
+      if (curPos !== this._seekBaseline) {
+        if (this._seekPendingTimer !== null) {
+          window.clearTimeout(this._seekPendingTimer);
+          this._seekPendingTimer = null;
+        }
+        this._scrubPct = null;
+      }
+    }
     const isPlaying = entity?.state === 'playing';
     const hasDuration = typeof entity?.attributes.media_duration === 'number' &&
       (entity.attributes.media_duration as number) > 0;
@@ -342,6 +359,10 @@ export class M3EMediaPlayerCard extends LitElement {
     if (this._duration <= 0) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    if (this._seekPendingTimer !== null) {
+      window.clearTimeout(this._seekPendingTimer);
+      this._seekPendingTimer = null;
+    }
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     this._scrubbing = true;
@@ -364,11 +385,21 @@ export class M3EMediaPlayerCard extends LitElement {
     }
     const pct = this._scrubPct;
     this._scrubbing = false;
-    this._scrubPct = null;
 
     if (pct !== null && this._duration > 0) {
+      const entity = this._entity;
+      this._seekBaseline = `${entity?.attributes.media_position ?? ''}|${entity?.attributes.media_position_updated_at ?? ''}`;
       const targetSec = Math.round((pct / 100) * this._duration);
       this._callService('media_seek', { seek_position: targetSec });
+      if (this._seekPendingTimer !== null) {
+        window.clearTimeout(this._seekPendingTimer);
+      }
+      this._seekPendingTimer = window.setTimeout(() => {
+        this._scrubPct = null;
+        this._seekPendingTimer = null;
+      }, 10000);
+    } else {
+      this._scrubPct = null;
     }
   };
 

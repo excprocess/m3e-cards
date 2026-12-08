@@ -266,11 +266,13 @@ export class M3EStatusCard extends LitElement {
   @state() private _volDragging = false;
   @state() private _volPct: number | null = null;
   private _volPendingTimer: number | null = null;
+  private _volBaseline: unknown = undefined;
 
   // Input number native M3 slider interaction state
   @state() private _numDragging = false;
   @state() private _numVal: number | null = null;
-  private _numThrottleTimer: number | null = null;
+  private _numPendingTimer: number | null = null;
+  private _numBaseline: unknown = undefined;
   private _lastAnimatedNumVal: string | null = null;
   private _pendingNumAnimDir: 'up' | 'down' | 'reset' | null = null;
 
@@ -1634,11 +1636,12 @@ export class M3EStatusCard extends LitElement {
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     this._updateVolFromPointer(e.clientX, el, true);
     this._volDragging = false;
-    // Keep optimistic percentage briefly until HA pushes updated volume_level
+    this._volBaseline = this._mediaEntity?.attributes.volume_level;
+    // Keep optimistic percentage for up to 10s until HA pushes updated volume_level
     this._volPendingTimer = window.setTimeout(() => {
       this._volPct = null;
       this._volPendingTimer = null;
-    }, 900);
+    }, 10000);
   };
 
   private _updateVolFromPointer(clientX: number, el: HTMLElement, commit: boolean): void {
@@ -2167,32 +2170,13 @@ export class M3EStatusCard extends LitElement {
     return Number(Math.max(min, Math.min(max, snapped)).toFixed(decimals));
   }
 
-  private _commitInputNumber(val: number, immediate = false): void {
+  private _commitInputNumber(val: number): void {
     if (!this.hass || !this._config) return;
     const domain = this._config.entity.startsWith('number.') ? 'number' : 'input_number';
-    const send = () => {
-      if (!this.hass || !this._config) return;
-      void this.hass.callService(domain, 'set_value', {
-        entity_id: this._config.entity,
-        value: val,
-      });
-    };
-    if (immediate) {
-      if (this._numThrottleTimer !== null) {
-        window.clearTimeout(this._numThrottleTimer);
-        this._numThrottleTimer = null;
-      }
-      send();
-      return;
-    }
-    if (this._numThrottleTimer === null) {
-      this._numThrottleTimer = window.setTimeout(() => {
-        this._numThrottleTimer = null;
-        if (this._numVal !== null) {
-          this._commitInputNumber(this._numVal, true);
-        }
-      }, 100);
-    }
+    void this.hass.callService(domain, 'set_value', {
+      entity_id: this._config.entity,
+      value: val,
+    });
   }
 
   private _updateInputNumberFromPointer(
@@ -2219,7 +2203,7 @@ export class M3EStatusCard extends LitElement {
 
     const entityVal = Number(ent?.state ?? min);
     const currentVal =
-      this._numDragging && this._numVal !== null
+      this._numVal !== null
         ? this._numVal
         : Number.isFinite(entityVal)
           ? entityVal
@@ -2251,15 +2235,17 @@ export class M3EStatusCard extends LitElement {
             if (isUnavailable || e.button !== 0) return;
             const target = e.currentTarget as HTMLElement;
             target.setPointerCapture(e.pointerId);
+            if (this._numPendingTimer !== null) {
+              window.clearTimeout(this._numPendingTimer);
+              this._numPendingTimer = null;
+            }
             this._numDragging = true;
-            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
-            this._commitInputNumber(next, false);
+            this._updateInputNumberFromPointer(e, target, min, max, step);
           }}
           @pointermove=${(e: PointerEvent) => {
             if (!this._numDragging) return;
             const target = e.currentTarget as HTMLElement;
-            const next = this._updateInputNumberFromPointer(e, target, min, max, step);
-            this._commitInputNumber(next, false);
+            this._updateInputNumberFromPointer(e, target, min, max, step);
           }}
           @pointerup=${(e: PointerEvent) => {
             if (!this._numDragging) return;
@@ -2271,8 +2257,16 @@ export class M3EStatusCard extends LitElement {
             }
             const next = this._updateInputNumberFromPointer(e, target, min, max, step);
             this._numDragging = false;
-            this._numVal = null;
-            this._commitInputNumber(next, true);
+            this._numVal = next;
+            this._numBaseline = this._entity?.state;
+            this._commitInputNumber(next);
+            if (this._numPendingTimer !== null) {
+              window.clearTimeout(this._numPendingTimer);
+            }
+            this._numPendingTimer = window.setTimeout(() => {
+              this._numVal = null;
+              this._numPendingTimer = null;
+            }, 10000);
           }}
           @pointercancel=${() => {
             this._numDragging = false;
@@ -2287,7 +2281,15 @@ export class M3EStatusCard extends LitElement {
             else if (e.key === 'End') next = max;
             if (next !== null) {
               e.preventDefault();
-              this._commitInputNumber(this._snapInputNumber(next, min, max, step), true);
+              const snapped = this._snapInputNumber(next, min, max, step);
+              this._numVal = snapped;
+              this._numBaseline = this._entity?.state;
+              this._commitInputNumber(snapped);
+              if (this._numPendingTimer !== null) window.clearTimeout(this._numPendingTimer);
+              this._numPendingTimer = window.setTimeout(() => {
+                this._numVal = null;
+                this._numPendingTimer = null;
+              }, 10000);
             }
           }}
         >
@@ -4330,11 +4332,30 @@ export class M3EStatusCard extends LitElement {
       }
     }
 
+    if (!this._volDragging && this._volPct !== null && this._mediaEntity) {
+      if (this._mediaEntity.attributes.volume_level !== this._volBaseline) {
+        if (this._volPendingTimer !== null) {
+          window.clearTimeout(this._volPendingTimer);
+          this._volPendingTimer = null;
+        }
+        this._volPct = null;
+      }
+    }
+    if (!this._numDragging && this._numVal !== null && this._entity) {
+      if (this._entity.state !== this._numBaseline) {
+        if (this._numPendingTimer !== null) {
+          window.clearTimeout(this._numPendingTimer);
+          this._numPendingTimer = null;
+        }
+        this._numVal = null;
+      }
+    }
+
     // Trigger directional M3 Expressive WAAPI number-change animation on Counter & Input Number popups
     const popupType = this._resolvedPopupType;
     if (this._popupOpen && (popupType === 'counter' || popupType === 'input_number')) {
       const currentRaw =
-        popupType === 'input_number' && this._numDragging && this._numVal !== null
+        popupType === 'input_number' && this._numVal !== null
           ? String(this._numVal)
           : String(this._entity?.state ?? '');
       if (this._lastAnimatedNumVal !== null && currentRaw !== this._lastAnimatedNumVal) {
