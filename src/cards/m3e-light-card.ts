@@ -11,6 +11,7 @@ import {
   openModalDialog,
   popSubSheet,
   pushSubSheet,
+  handoffToNativeDialog,
 } from '../utils/dialog-motion';
 import { resolveEntityName, resolveStateContent } from '../utils/entity-display';
 import { getLocale, t } from '../utils/i18n';
@@ -1318,16 +1319,22 @@ export class M3ELightCard extends LitElement {
                             @click=${() => {
                               const eid = this._config?.entity;
                               if (!eid) return;
-                              forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
-                                this._popupOpen = false;
-                                this._scenesSheetOpen = false;
-                              });
-                              this.dispatchEvent(
-                                new CustomEvent('hass-more-info', {
-                                  bubbles: true,
-                                  composed: true,
-                                  detail: { entityId: eid, view: 'history' },
-                                }),
+                              handoffToNativeDialog(
+                                this._dialogEl,
+                                this._dialogSurfaceEl,
+                                () => {
+                                  this._popupOpen = false;
+                                  this._scenesSheetOpen = false;
+                                },
+                                () => {
+                                  this.dispatchEvent(
+                                    new CustomEvent('hass-more-info', {
+                                      bubbles: true,
+                                      composed: true,
+                                      detail: { entityId: eid, view: 'history' },
+                                    }),
+                                  );
+                                },
                               );
                             }}
                           >
@@ -1344,21 +1351,27 @@ export class M3ELightCard extends LitElement {
                             type="button"
                             class="icon-btn"
                             aria-label="More info"
-                            @click=${() => {
-                              const eid = this._config?.entity;
-                              if (!eid) return;
-                              forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
-                                this._popupOpen = false;
-                                this._scenesSheetOpen = false;
-                              });
-                              this.dispatchEvent(
-                                new CustomEvent('hass-more-info', {
-                                  bubbles: true,
-                                  composed: true,
-                                  detail: { entityId: eid },
-                                }),
-                              );
-                            }}
+                              @click=${() => {
+                                const eid = this._config?.entity;
+                                if (!eid) return;
+                                handoffToNativeDialog(
+                                  this._dialogEl,
+                                  this._dialogSurfaceEl,
+                                  () => {
+                                    this._popupOpen = false;
+                                    this._scenesSheetOpen = false;
+                                  },
+                                  () => {
+                                    this.dispatchEvent(
+                                      new CustomEvent('hass-more-info', {
+                                        bubbles: true,
+                                        composed: true,
+                                        detail: { entityId: eid },
+                                      }),
+                                    );
+                                  },
+                                );
+                              }}
                           >
                             <svg viewBox="0 0 24 24" aria-hidden="true">
                               <path
@@ -1549,16 +1562,23 @@ export class M3ELightCard extends LitElement {
                                 this._openScenesSheet();
                               }
                             } else if (this._config) {
-                              forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
-                                this._popupOpen = false;
-                                this._scenesSheetOpen = false;
-                              });
-                              this.dispatchEvent(
-                                new CustomEvent('hass-more-info', {
-                                  bubbles: true,
-                                  composed: true,
-                                  detail: { entityId: this._config.entity },
-                                }),
+                              const eid = this._config.entity;
+                              handoffToNativeDialog(
+                                this._dialogEl,
+                                this._dialogSurfaceEl,
+                                () => {
+                                  this._popupOpen = false;
+                                  this._scenesSheetOpen = false;
+                                },
+                                () => {
+                                  this.dispatchEvent(
+                                    new CustomEvent('hass-more-info', {
+                                      bubbles: true,
+                                      composed: true,
+                                      detail: { entityId: eid },
+                                    }),
+                                  );
+                                },
                               );
                             }
                           }}

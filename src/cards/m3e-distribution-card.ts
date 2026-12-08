@@ -3,7 +3,12 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant, LovelaceCardConfig } from '../types/home-assistant';
-import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/dialog-motion';
+import {
+  openModalDialog,
+  closeModalDialog,
+  forceCloseDialog,
+  handoffToNativeDialog,
+} from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
 import '../editors/m3e-distribution-card-editor';
@@ -438,17 +443,23 @@ export class M3EDistributionCard extends LitElement {
   }
 
   private _dispatchMoreInfo(entityId: string): void {
-    forceCloseDialog(this._dialogEl, this._surfaceEl ?? null, () => {
-      this._popupOpen = false;
-      this._isClosing = false;
-      this._activeSegKey = null;
-    });
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        bubbles: true,
-        composed: true,
-        detail: { entityId },
-      }),
+    handoffToNativeDialog(
+      this._dialogEl,
+      this._surfaceEl ?? null,
+      () => {
+        this._popupOpen = false;
+        this._isClosing = false;
+        this._activeSegKey = null;
+      },
+      () => {
+        this.dispatchEvent(
+          new CustomEvent('hass-more-info', {
+            bubbles: true,
+            composed: true,
+            detail: { entityId },
+          }),
+        );
+      },
     );
   }
 

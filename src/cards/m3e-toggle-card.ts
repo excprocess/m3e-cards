@@ -6,7 +6,12 @@ import { renderM3EntityIcon } from '../utils/icons';
 import { executeNavigationTarget } from '../utils/navigation';
 import { formatLastChanged } from '../utils/time';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
-import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
+import {
+  closeModalDialog,
+  forceCloseDialog,
+  handoffToNativeDialog,
+  openModalDialog,
+} from '../utils/dialog-motion';
 import {
   ensureCardFeaturesLoaded,
   stopFeatureEventPropagation,
@@ -528,15 +533,21 @@ export class M3EToggleCard extends LitElement {
                     @click=${() => {
                       const eid = this._config?.entity;
                       if (!eid) return;
-                      forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
-                        this._popupOpen = false;
-                      });
-                      this.dispatchEvent(
-                        new CustomEvent('hass-more-info', {
-                          bubbles: true,
-                          composed: true,
-                          detail: { entityId: eid, view: 'history' },
-                        }),
+                      handoffToNativeDialog(
+                        this._dialogEl,
+                        this._dialogSurfaceEl,
+                        () => {
+                          this._popupOpen = false;
+                        },
+                        () => {
+                          this.dispatchEvent(
+                            new CustomEvent('hass-more-info', {
+                              bubbles: true,
+                              composed: true,
+                              detail: { entityId: eid, view: 'history' },
+                            }),
+                          );
+                        },
                       );
                     }}
                   >

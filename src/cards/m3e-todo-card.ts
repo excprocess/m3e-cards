@@ -83,6 +83,7 @@ export class M3ETodoCard extends LitElement {
   private _lastStateSignature = '';
   private _fetchInFlight = false;
   private _completeTimer: number | null = null;
+  private _suppressNextClick = false;
   private _swipeDrag: {
     key: string;
     openX: number;
@@ -415,7 +416,7 @@ export class M3ETodoCard extends LitElement {
     drag.liEl.style.setProperty('--swipe-progress', progress.toFixed(3));
   }
 
-  private _onRowPointerUp(_e: PointerEvent, item: TodoItem): void {
+  private _onRowPointerUp(_e: PointerEvent): void {
     const drag = this._swipeDrag;
     if (!drag) return;
     this._swipeDrag = null;
@@ -425,12 +426,12 @@ export class M3ETodoCard extends LitElement {
     if (!drag.moved) {
       if (wasOpen) {
         this._openSwipeKey = null;
-      } else {
-        this._openEditPopup(item, drag.rowEl.getBoundingClientRect());
+        this._suppressNextClick = true;
       }
       return;
     }
 
+    this._suppressNextClick = true;
     const shouldOpen = drag.currentX < drag.openX * 0.45 || drag.velocityX < -0.35;
     this._openSwipeKey = shouldOpen ? drag.key : null;
     const targetX = shouldOpen ? drag.openX : 0;
@@ -713,8 +714,19 @@ export class M3ETodoCard extends LitElement {
           style="transform: translate3d(${isSwiped ? openX : 0}px, 0, 0)"
           @pointerdown=${(e: PointerEvent) => this._onRowPointerDown(e, item.key, openX)}
           @pointermove=${(e: PointerEvent) => this._onRowPointerMove(e)}
-          @pointerup=${(e: PointerEvent) => this._onRowPointerUp(e, item)}
+          @pointerup=${(e: PointerEvent) => this._onRowPointerUp(e)}
           @pointercancel=${() => this._onRowPointerCancel()}
+          @click=${(e: MouseEvent) => {
+            if (this._suppressNextClick) {
+              this._suppressNextClick = false;
+              return;
+            }
+            if (this._openSwipeKey === item.key) {
+              this._openSwipeKey = null;
+              return;
+            }
+            this._openEditPopup(item, (e.currentTarget as HTMLElement).getBoundingClientRect());
+          }}
         >
           <div class="row-text-col">
             <span class="row-title ${isChecked ? 'line-through' : ''}">${item.summary}</span>
@@ -1311,8 +1323,6 @@ export class M3ETodoCard extends LitElement {
 
       /* Edit / Create To-do Popup */
       .todo-dialog-surface {
-        max-width: 440px;
-        width: 100%;
         padding: 20px 20px 24px;
         display: flex;
         flex-direction: column;

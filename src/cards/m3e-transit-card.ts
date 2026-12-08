@@ -13,6 +13,7 @@ import {
   openModalDialog,
   closeModalDialog,
   forceCloseDialog,
+  handoffToNativeDialog,
 } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
@@ -2463,20 +2464,26 @@ export class M3eTransitCard extends LitElement {
 
   private _openMoreInfo(entityId: string): void {
     this._clearHaMapState();
-    forceCloseDialog(this._dialogEl, this._surfaceEl, () => {
-      this._popupOpen = false;
-      this._isClosing = false;
-      this._activeDep = null;
-      this._activeDepId = null;
-      this._activeJourney = null;
-      this._scrolledDepKey = null;
-    });
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        bubbles: true,
-        composed: true,
-        detail: { entityId },
-      }),
+    handoffToNativeDialog(
+      this._dialogEl,
+      this._surfaceEl,
+      () => {
+        this._popupOpen = false;
+        this._isClosing = false;
+        this._activeDep = null;
+        this._activeDepId = null;
+        this._activeJourney = null;
+        this._scrolledDepKey = null;
+      },
+      () => {
+        this.dispatchEvent(
+          new CustomEvent('hass-more-info', {
+            bubbles: true,
+            composed: true,
+            detail: { entityId },
+          }),
+        );
+      },
     );
   }
 

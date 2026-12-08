@@ -6,6 +6,7 @@ import {
   clearSubSheet,
   closeModalDialog,
   forceCloseDialog,
+  handoffToNativeDialog,
   openModalDialog,
   popSubSheet,
   pushSubSheet,
@@ -321,13 +322,21 @@ export class M3EMediaPopup extends LitElement {
   private _openMoreInfo(view?: 'info' | 'history' | 'settings'): void {
     const eid = this.entityId;
     if (!eid) return;
-    this.forceClose();
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        detail: view ? { entityId: eid, view } : { entityId: eid },
-        bubbles: true,
-        composed: true,
-      }),
+    handoffToNativeDialog(
+      this._dialogEl,
+      this._dialogSurfaceEl ?? null,
+      () => {
+        this.forceClose();
+      },
+      () => {
+        this.dispatchEvent(
+          new CustomEvent('hass-more-info', {
+            detail: view ? { entityId: eid, view } : { entityId: eid },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
     );
   }
 

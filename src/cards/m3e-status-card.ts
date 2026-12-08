@@ -17,6 +17,7 @@ import {
   clearSubSheet,
   closeModalDialog,
   forceCloseDialog,
+  handoffToNativeDialog,
   openModalDialog,
   popSubSheet,
   pushSubSheet,
@@ -1664,13 +1665,23 @@ export class M3EStatusCard extends LitElement {
   }
 
   private _openMoreInfo(entityId: string, view?: 'info' | 'history' | 'settings'): void {
-    this.closePopup();
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        bubbles: true,
-        composed: true,
-        detail: view ? { entityId, view } : { entityId },
-      }),
+    handoffToNativeDialog(
+      this._dialogEl,
+      this._dialogSurfaceEl,
+      () => {
+        this._popupOpen = false;
+        this._activeSheet = null;
+        this._remoteSelectorSheet = null;
+      },
+      () => {
+        this.dispatchEvent(
+          new CustomEvent('hass-more-info', {
+            bubbles: true,
+            composed: true,
+            detail: view ? { entityId, view } : { entityId },
+          }),
+        );
+      },
     );
   }
 
@@ -2033,17 +2044,23 @@ export class M3EStatusCard extends LitElement {
   }
 
   private _openEntityMoreInfo(entityId: string): void {
-    forceCloseDialog(this._dialogEl, this._dialogSurfaceEl, () => {
-      this._popupOpen = false;
-      this._activeSheet = null;
-      this._remoteSelectorSheet = null;
-    });
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        detail: { entityId },
-        bubbles: true,
-        composed: true,
-      }),
+    handoffToNativeDialog(
+      this._dialogEl,
+      this._dialogSurfaceEl,
+      () => {
+        this._popupOpen = false;
+        this._activeSheet = null;
+        this._remoteSelectorSheet = null;
+      },
+      () => {
+        this.dispatchEvent(
+          new CustomEvent('hass-more-info', {
+            detail: { entityId },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
     );
   }
 
@@ -4657,6 +4674,12 @@ export class M3EStatusCard extends LitElement {
                                 .config=${this._config?.custom_popup}
                                 @m3e-open-selector=${(e: CustomEvent<RemoteSelectorRequest>) =>
                                   this._openRemoteSelectorSheet(e.detail)}
+                                @hass-more-info=${(e: CustomEvent<{ entityId?: string }>) => {
+                                  if (e.detail?.entityId) {
+                                    e.stopPropagation();
+                                    this._openEntityMoreInfo(e.detail.entityId);
+                                  }
+                                }}
                               ></m3e-custom-popup>
                             `
                           : popupType === 'sensor' || popupType === 'custom'

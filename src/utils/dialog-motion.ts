@@ -24,6 +24,7 @@ interface ActiveDialogEntry {
   onRequestClose: () => void;
   onForceReset: () => void;
   closeListener: () => void;
+  ghostClickGuard: (e: MouseEvent) => void;
 }
 
 interface ActiveSubSheetEntry {
@@ -186,6 +187,7 @@ function popEntryByDialog(dialog: HTMLDialogElement): ActiveDialogEntry | undefi
   if (idx === -1) return undefined;
   const [entry] = activeDialogs.splice(idx, 1);
   dialog.removeEventListener('close', entry.closeListener);
+  dialog.removeEventListener('click', entry.ghostClickGuard, true);
   entry.resizeObserver?.disconnect();
   entry.resizeObserver = undefined;
   dialog.classList.remove('is-fullscreen-sheet');
@@ -458,8 +460,15 @@ export function openModalDialog(
     }
   }
 
+  const openedAt = performance.now();
   const closeListener = () => {
     forceCloseDialog(dialog, surface, options.onForceReset);
+  };
+  const ghostClickGuard = (e: MouseEvent) => {
+    if (e.target === dialog && performance.now() - openedAt < 320) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
   };
 
   const entry: ActiveDialogEntry = {
@@ -473,10 +482,12 @@ export function openModalDialog(
     onRequestClose: options.onRequestClose,
     onForceReset: options.onForceReset,
     closeListener,
+    ghostClickGuard,
   };
 
   activeDialogs.push(entry);
   dialog.addEventListener('close', closeListener);
+  dialog.addEventListener('click', ghostClickGuard, true);
   animateDialogOpen(surface, options.originRect);
 
   if (surface && typeof ResizeObserver !== 'undefined') {
@@ -549,6 +560,31 @@ export function forceCloseDialog(
   }
 
   onReset?.();
+}
+
+/**
+ * Safely hands off from an open M3E `<dialog>` to a native Home Assistant dialog
+ * (e.g. `hass-more-info`). Synchronously tears down our `<dialog>` and any active
+ * sub-sheets via `replaceState` (never `window.history.back()`), then defers
+ * `dispatchNative()` to `requestAnimationFrame` so Chromium's `CloseWatcher` and
+ * Home Assistant's `makeDialogManager` history stack settle cleanly without closing both.
+ */
+export function handoffToNativeDialog(
+  dialog: HTMLDialogElement | undefined | null,
+  surface: HTMLElement | undefined | null,
+  onReset: (() => void) | undefined,
+  dispatchNative: () => void,
+): void {
+  while (activeSubSheets.length > 0) {
+    const sub = activeSubSheets.pop();
+    if (sub?.pushedHistory && !sub.historyPopped) {
+      stripHistorySentinel(sub.id);
+    }
+  }
+  forceCloseDialog(dialog, surface, onReset);
+  window.requestAnimationFrame(() => {
+    dispatchNative();
+  });
 }
 
 /**

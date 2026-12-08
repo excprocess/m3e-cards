@@ -8,6 +8,7 @@ import {
   clearSubSheet,
   closeModalDialog,
   forceCloseDialog,
+  handoffToNativeDialog,
   openModalDialog,
   popSubSheet,
   pushSubSheet,
@@ -163,13 +164,21 @@ export class M3EPlantPopup extends LitElement {
 
   private _openMoreInfo(entityId: string): void {
     if (!entityId) return;
-    this.forceClose();
-    this.dispatchEvent(
-      new CustomEvent('hass-more-info', {
-        bubbles: true,
-        composed: true,
-        detail: { entityId },
-      }),
+    handoffToNativeDialog(
+      this._dialogEl,
+      this._surfaceEl ?? null,
+      () => {
+        this.forceClose();
+      },
+      () => {
+        this.dispatchEvent(
+          new CustomEvent('hass-more-info', {
+            bubbles: true,
+            composed: true,
+            detail: { entityId },
+          }),
+        );
+      },
     );
   }
 
