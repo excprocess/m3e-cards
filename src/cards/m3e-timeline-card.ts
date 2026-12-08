@@ -7,43 +7,86 @@ import type {
 } from '../types/home-assistant';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import { resolveEntityName } from '../utils/entity-display';
-import {
-  formatDurationShort,
-  type TimelineScrubDetail,
-  type TimelineSummaryDetail,
-} from '../components/m3e-timeline-track';
-import '../components/m3e-timeline-track';
 import '../editors/m3e-timeline-card-editor';
 
-const ACTIVE_SET = new Set([
+interface TimelineSegment {
+  id: number;
+  startMs: number;
+  endMs: number;
+  startLabel: string;
+  endLabel: string;
+  durationLabel: string;
+  weight: number;
+  active: boolean;
+}
+
+interface HistoryEntry {
+  s?: string;
+  state?: string;
+  lu?: number;
+  last_changed?: string;
+  last_updated?: string;
+}
+
+const DEFAULT_ACTIVE_STATES = [
   'on',
+  'true',
+  'home',
   'open',
   'opening',
-  'detected',
-  'home',
   'playing',
+  'detected',
+  'occupied',
   'heat',
   'heating',
   'cool',
   'cooling',
   'auto',
   'unlocked',
-  'occupied',
   'wet',
   'problem',
   'running',
-  'true',
   'active',
   'charging',
-]);
+];
+
+function isItalian(hass?: HomeAssistant): boolean {
+  return String(hass?.language ?? 'it').toLowerCase().startsWith('it');
+}
+
+function formatTime(ms: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(ms));
+}
+
+function formatDayShort(ms: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang, {
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(ms));
+}
+
+function formatDuration(ms: number): string {
+  const totalMinutes = Math.max(1, Math.round(ms / 60000));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0 && minutes > 0) return `${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h`;
+  return `${minutes}m`;
+}
 
 @customElement('m3e-timeline-card')
 export class M3ETimelineCard extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
-  @state() private _config?: M3ETimelineCardConfig;
-  @state() private _pressed = false;
-  @state() private _summary: TimelineSummaryDetail | null = null;
-  @state() private _scrub: TimelineScrubDetail | null = null;
+  @state() private _config?: M3ETimelineCardConfig & { hours?: number };
+  @state() private _segments: TimelineSegment[] = [];
+  @state() private _selectedId: number | null = null;
+  @state() private _loading = false;
+
+  private _lastFetchMs = 0;
 
   public static getStubConfig(hass?: HomeAssistant): M3ETimelineCardConfig {
     const entity = hass
@@ -60,7 +103,7 @@ export class M3ETimelineCard extends LitElement {
       entity: entity ?? 'binary_sensor.motion',
       hours_to_show: 24,
       compact: false,
-      track_height: 14,
+      track_height: 20,
       show_time_axis: true,
       show_legend: true,
       tap_action: 'more-info',
@@ -72,24 +115,25 @@ export class M3ETimelineCard extends LitElement {
     return document.createElement('m3e-timeline-card-editor');
   }
 
-  public setConfig(config: M3ETimelineCardConfig): void {
+  public setConfig(config: M3ETimelineCardConfig & { hours?: number }): void {
     if (!config || !config.entity) {
       throw new Error('m3e-timeline-card: you must define an entity');
     }
     this._config = {
-      hours_to_show: 24,
+      hours_to_show: config.hours_to_show ?? config.hours ?? 24,
       compact: false,
-      track_height: 14,
+      track_height: 20,
       show_time_axis: true,
       show_legend: true,
       tap_action: 'more-info',
       transparent: false,
       ...config,
     };
+    this._lastFetchMs = 0;
   }
 
   public getCardSize(): number {
-    return this._config?.compact ? 1 : 2;
+    return this._config?.compact ? 2 : 3;
   }
 
   public getGridOptions() {
@@ -105,9 +149,9 @@ export class M3ETimelineCard extends LitElement {
     if (!this._config) return false;
     if (
       changedProps.has('_config') ||
-      changedProps.has('_pressed') ||
-      changedProps.has('_summary') ||
-      changedProps.has('_scrub')
+      changedProps.has('_segments') ||
+      changedProps.has('_selectedId') ||
+      changedProps.has('_loading')
     ) {
       return true;
     }
@@ -116,42 +160,44 @@ export class M3ETimelineCard extends LitElement {
       if (!oldHass || !this.hass) return true;
       return (
         oldHass.states[this._config.entity] !== this.hass.states[this._config.entity] ||
+        oldHass.language !== this.hass.language ||
         oldHass.themes?.darkMode !== this.hass.themes?.darkMode
       );
     }
-    return true;
+    return false;
   }
 
-  private get _isIt(): boolean {
-    return (this.hass?.language ?? 'it').toLowerCase().startsWith('it');
+  protected updated(changedProps: PropertyValues): void {
+    super.updated(changedProps);
+    if (changedProps.has('_config') || changedProps.has('hass')) {
+      const now = Date.now();
+      if (this.hass && this._config?.entity && now - this._lastFetchMs > 60_000) {
+        void this._fetchHistory();
+      }
+    }
   }
 
-  private get _entity(): HassEntity | undefined {
-    return this._config?.entity ? this.hass?.states[this._config.entity] : undefined;
+  private get _hours(): number {
+    return this._config?.hours_to_show ?? this._config?.hours ?? 24;
   }
 
-  private _parseActiveStates(): string[] | undefined {
+  private _parseActiveStates(): string[] {
     const raw = this._config?.active_states;
     if (Array.isArray(raw)) {
-      const clean = raw.map((s) => String(s).trim()).filter(Boolean);
-      return clean.length > 0 ? clean : undefined;
-    }
-    if (typeof raw === 'string' && raw.trim()) {
+      const clean = raw.map((s) => String(s).trim().toLowerCase()).filter(Boolean);
+      if (clean.length > 0) return clean;
+    } else if (typeof raw === 'string' && raw.trim()) {
       const clean = raw
         .split(',')
-        .map((s) => s.trim())
+        .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
-      return clean.length > 0 ? clean : undefined;
+      if (clean.length > 0) return clean;
     }
-    return undefined;
+    return DEFAULT_ACTIVE_STATES;
   }
 
-  private _isEntityActive(ent?: HassEntity): boolean {
-    if (!ent) return false;
-    const low = String(ent.state ?? '').trim().toLowerCase();
-    const custom = this._parseActiveStates();
-    if (custom) return custom.some((s) => s.toLowerCase() === low);
-    return ACTIVE_SET.has(low);
+  private _isStateActive(rawState: string): boolean {
+    return this._parseActiveStates().includes(String(rawState ?? '').trim().toLowerCase());
   }
 
   private _handleHeaderTap(): void {
@@ -174,107 +220,225 @@ export class M3ETimelineCard extends LitElement {
     );
   }
 
-  private _onSummary = (e: CustomEvent<TimelineSummaryDetail>): void => {
-    this._summary = e.detail;
-  };
+  private async _fetchHistory(): Promise<void> {
+    if (!this.hass || !this._config?.entity || this._loading || typeof this.hass.callWS !== 'function') {
+      return;
+    }
+    this._loading = true;
+    this._lastFetchMs = Date.now();
 
-  private _onScrub = (e: CustomEvent<TimelineScrubDetail | null>): void => {
-    this._scrub = e.detail;
-  };
+    const hours = this._hours;
+    const endMs = Date.now();
+    const startMs = endMs - hours * 3600_000;
+    const lang = isItalian(this.hass) ? 'it-IT' : 'en-US';
+
+    try {
+      const result = await this.hass.callWS<Record<string, HistoryEntry[]>>({
+        type: 'history/history_during_period',
+        start_time: new Date(startMs).toISOString(),
+        end_time: new Date(endMs).toISOString(),
+        entity_ids: [this._config.entity],
+        minimal_response: true,
+        significant_changes_only: true,
+      });
+
+      const entries = result?.[this._config.entity] ?? [];
+      this._segments = this._buildSegments(entries, startMs, endMs, lang);
+      if (this._segments.length > 0 && this._selectedId === null) {
+        const lastActive = [...this._segments].reverse().find((s) => s.active);
+        this._selectedId = (lastActive ?? this._segments[this._segments.length - 1]).id;
+      }
+    } catch {
+      // keep existing segments if history fetch fails
+    } finally {
+      this._loading = false;
+    }
+  }
+
+  private _buildSegments(
+    entries: HistoryEntry[],
+    startMs: number,
+    endMs: number,
+    lang: string,
+  ): TimelineSegment[] {
+    if (!entries.length) {
+      const currentRaw = this.hass?.states[this._config!.entity]?.state ?? 'off';
+      return [
+        {
+          id: 0,
+          startMs,
+          endMs,
+          startLabel: formatTime(startMs, lang),
+          endLabel: formatTime(endMs, lang),
+          durationLabel: formatDuration(endMs - startMs),
+          weight: Math.max(1, endMs - startMs),
+          active: this._isStateActive(currentRaw),
+        },
+      ];
+    }
+
+    const parsed = entries
+      .map((e) => {
+        const ts = e.lu
+          ? e.lu * 1000
+          : Date.parse(e.last_changed ?? e.last_updated ?? '');
+        const raw = e.s ?? e.state ?? 'off';
+        return { ts: Math.max(startMs, Math.min(endMs, ts)), active: this._isStateActive(raw) };
+      })
+      .filter((e) => !Number.isNaN(e.ts))
+      .sort((a, b) => a.ts - b.ts);
+
+    const merged: Array<{ startMs: number; endMs: number; active: boolean }> = [];
+    for (let i = 0; i < parsed.length; i++) {
+      const segStart = i === 0 ? startMs : parsed[i].ts;
+      const segEnd = i < parsed.length - 1 ? parsed[i + 1].ts : endMs;
+      if (segEnd <= segStart) continue;
+
+      const prev = merged[merged.length - 1];
+      if (prev && prev.active === parsed[i].active) {
+        prev.endMs = segEnd;
+      } else {
+        merged.push({ startMs: segStart, endMs: segEnd, active: parsed[i].active });
+      }
+    }
+
+    return merged.map((seg, idx) => ({
+      id: idx,
+      startMs: seg.startMs,
+      endMs: seg.endMs,
+      startLabel: formatTime(seg.startMs, lang),
+      endLabel: formatTime(seg.endMs, lang),
+      durationLabel: formatDuration(seg.endMs - seg.startMs),
+      weight: Math.max(1, Math.round((seg.endMs - seg.startMs) / 60000)),
+      active: seg.active,
+    }));
+  }
+
+  private _selectSegment(id: number): void {
+    this._selectedId = id;
+  }
 
   protected render() {
-    if (!this._config) return nothing;
-    const ent = this._entity;
-    const isIt = this._isIt;
-    const isActive = this._isEntityActive(ent);
-    const compact = this._config.compact === true;
-    const title = resolveEntityName(this.hass, ent, this._config.name) || this._config.entity;
-    const formattedState =
-      this.hass && ent && typeof this.hass.formatEntityState === 'function'
-        ? this.hass.formatEntityState(ent)
-        : String(ent?.state ?? (isIt ? 'Sconosciuto' : 'Unknown'));
-    const activeDur =
-      this._summary && this._summary.activeMs > 0
-        ? formatDurationShort(this._summary.activeMs, isIt)
-        : null;
-    const defaultSubtitle = activeDur
-      ? `${formattedState} · ${activeDur} ${isIt ? 'attivo' : 'active'}`
-      : formattedState;
-    const subtitle = this._scrub
-      ? `${this._scrub.stateLabel} · ${this._scrub.timeRange} (${this._scrub.duration})`
-      : defaultSubtitle;
-    const clickable = (this._config.tap_action ?? 'more-info') !== 'none';
-    const trackThickness = compact
-      ? Math.min(Number(this._config.track_height) || 10, 12)
-      : Number(this._config.track_height) || 14;
+    if (!this.hass || !this._config) return nothing;
+
+    const entityObj: HassEntity | undefined = this.hass.states[this._config.entity];
+    const it = isItalian(this.hass);
+    const lang = it ? 'it-IT' : 'en-US';
+    const title = resolveEntityName(
+      this.hass,
+      entityObj,
+      this._config.name,
+      this._config.entity,
+    );
+    const rawState = entityObj?.state ?? 'off';
+    const isActive = this._isStateActive(rawState);
+    const stateLabel =
+      entityObj && typeof this.hass.formatEntityState === 'function'
+        ? this.hass.formatEntityState(entityObj)
+        : isActive
+          ? it
+            ? 'Attivo'
+            : 'On'
+          : 'Off';
+    const icon = this._config.icon ?? (entityObj?.attributes.icon as string | undefined) ?? 'mdi:timeline-clock-outline';
+
+    const hours = this._hours;
+    const endMs = Date.now();
+    const startMs = endMs - hours * 3600_000;
+    const axisTicks = [
+      formatDayShort(startMs, lang),
+      formatTime(startMs + (endMs - startMs) * 0.25, lang),
+      formatTime(startMs + (endMs - startMs) * 0.5, lang),
+      formatTime(startMs + (endMs - startMs) * 0.75, lang),
+      it ? 'Ora' : 'Now',
+    ];
+
+    const selected =
+      this._segments.find((s) => s.id === this._selectedId) ??
+      this._segments[this._segments.length - 1];
+
+    const isCompact = Boolean(this._config.compact);
+    const isTransparent = Boolean(this._config.transparent);
+    const showAxis = this._config.show_time_axis !== false;
+    const baseHeight = Math.max(8, Math.min(28, Number(this._config.track_height ?? 20)));
+    const selectedHeight = Math.min(34, baseHeight + 8);
+    const hoverHeight = Math.min(30, baseHeight + 4);
+    const tapAction = this._config.tap_action ?? 'more-info';
 
     return html`
       <ha-card
-        class="timeline-card is-horizontal ${compact ? 'is-compact' : ''} ${this._config.transparent ? 'is-transparent' : ''} ${this._pressed ? 'is-pressed' : ''}"
+        class="${isCompact ? 'is-compact' : ''} ${isTransparent ? 'is-transparent' : ''}"
+        aria-label=${title}
+        style=${`--tl-pill-h: ${baseHeight}px; --tl-pill-hover-h: ${hoverHeight}px; --tl-pill-selected-h: ${selectedHeight}px;`}
       >
-        <div
-          class="card-header ${clickable ? 'is-clickable' : ''}"
-          role=${clickable ? 'button' : 'presentation'}
-          tabindex=${clickable ? '0' : '-1'}
-          @pointerdown=${() => {
-            if (clickable) this._pressed = true;
-          }}
-          @pointerup=${() => {
-            this._pressed = false;
-          }}
-          @pointerleave=${() => {
-            this._pressed = false;
-          }}
-          @pointercancel=${() => {
-            this._pressed = false;
-          }}
+        <header
+          class="header ${tapAction !== 'none' ? 'is-interactive' : ''}"
+          role=${tapAction !== 'none' ? 'button' : 'presentation'}
+          tabindex=${tapAction !== 'none' ? '0' : '-1'}
           @click=${() => this._handleHeaderTap()}
+          @keydown=${(e: KeyboardEvent) => {
+            if (tapAction !== 'none' && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              this._handleHeaderTap();
+            }
+          }}
         >
-          <span class="icon-badge ${isActive ? 'is-active' : ''}" aria-hidden="true">
-            ${this._config.icon
-              ? html`<ha-icon .icon=${this._config.icon}></ha-icon>`
-              : ent
-                ? html`<ha-state-icon .hass=${this.hass} .stateObj=${ent}></ha-state-icon>`
-                : html`<ha-icon icon="mdi:timeline-clock-outline"></ha-icon>`}
-          </span>
+          <div class="title-group">
+            <div class="icon-badge ${isActive ? 'is-active' : ''}" aria-hidden="true">
+              <ha-icon .icon=${icon}></ha-icon>
+            </div>
+            <h2 class="entity-name">${title}</h2>
+          </div>
+          <span class="entity-state">${stateLabel}</span>
+        </header>
 
-          <div class="title-col">
-            <span class="card-title">${title}</span>
-            ${!compact ? html`<span class="card-sub">${subtitle}</span>` : nothing}
+        <section class="timeline-section" aria-label=${it ? 'Cronologia attività' : 'Activity timeline'}>
+          <div class="track" role="listbox" aria-label=${it ? 'Intervalli di attività' : 'Activity intervals'}>
+            ${this._segments.map((seg) => {
+              const isSelected = seg.id === selected?.id;
+              return html`
+                <button
+                  type="button"
+                  role="option"
+                  class="segment-btn"
+                  style=${`flex: ${seg.weight} 1 0%;`}
+                  aria-selected=${String(isSelected)}
+                  aria-label=${`${seg.startLabel} – ${seg.endLabel}, ${
+                    seg.active ? (it ? 'Attivo' : 'Active') : it ? 'Inattivo' : 'Inactive'
+                  }, ${seg.durationLabel}`}
+                  @click=${() => this._selectSegment(seg.id)}
+                >
+                  <span
+                    class="segment-pill ${seg.active ? 'is-active' : ''} ${isSelected ? 'is-selected' : ''}"
+                  ></span>
+                </button>
+              `;
+            })}
           </div>
 
-          ${compact
-            ? html`<span class="compact-state">${subtitle}</span>`
-            : this._config.show_legend !== false
-              ? html`
-                  <div class="legend-pills" aria-hidden="true">
-                    <span class="legend-item">
-                      <span class="legend-dot is-active"></span>
-                      <span>On</span>
-                    </span>
-                    <span class="legend-item">
-                      <span class="legend-dot is-inactive"></span>
-                      <span>Off</span>
-                    </span>
-                  </div>
-                `
-              : nothing}
-        </div>
+          ${showAxis
+            ? html`
+                <div class="time-axis">
+                  ${axisTicks.map((tick) => html`<span>${tick}</span>`)}
+                </div>
+              `
+            : nothing}
+        </section>
 
-        <div class="track-wrap">
-          <m3e-timeline-track
-            .hass=${this.hass}
-            .entityId=${this._config.entity}
-            .hoursToShow=${Number(this._config.hours_to_show) || 24}
-            .orientation=${'horizontal'}
-            .trackHeight=${trackThickness}
-            .showTimeAxis=${this._config.show_time_axis !== false}
-            .compact=${compact}
-            .activeStates=${this._parseActiveStates()}
-            @m3e-timeline-summary=${this._onSummary}
-            @m3e-timeline-scrub=${this._onScrub}
-          ></m3e-timeline-track>
-        </div>
+        ${selected
+          ? html`
+              <div class="inspector-pill" aria-live="polite">
+                <div class="inspector-left">
+                  <span class="inspector-dot ${selected.active ? 'is-active' : ''}" aria-hidden="true"></span>
+                  <span class="inspector-label">
+                    ${selected.startLabel} – ${selected.endLabel} •
+                    ${selected.active ? (it ? 'Attivo' : 'Active') : it ? 'Inattivo' : 'Inactive'}
+                  </span>
+                </div>
+                <span class="inspector-duration">${selected.durationLabel}</span>
+              </div>
+            `
+          : nothing}
       </ha-card>
     `;
   }
@@ -284,175 +448,206 @@ export class M3ETimelineCard extends LitElement {
     css`
       :host {
         display: block;
-        width: 100%;
-        height: 100%;
       }
 
-      ha-card.timeline-card {
+      ha-card {
+        background: var(--ha-card-background, var(--md-sys-color-surface-container-low));
+        color: var(--md-sys-color-on-surface);
+        border-radius: var(--m3e-shape-xl, 28px);
+        padding: 20px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        padding: 16px 18px;
-        overflow: visible;
-        height: 100%;
-        box-sizing: border-box;
+        gap: 12px;
+        box-shadow: var(--ha-card-box-shadow, none);
+        border: var(--ha-card-border-width, 0px) solid var(--ha-card-border-color, transparent);
       }
 
-      ha-card.timeline-card.is-compact {
-        gap: 9px;
-        padding: 10px 14px 11px;
+      ha-card.is-compact {
+        padding: 14px 16px;
+        gap: 8px;
       }
 
-      ha-card.timeline-card.is-compact .card-header {
-        gap: 9px;
+      ha-card.is-transparent {
+        background: transparent;
+        box-shadow: none;
+        border: 0;
       }
 
-      ha-card.timeline-card.is-compact .icon-badge {
-        width: 30px;
-        height: 30px;
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
       }
 
-      ha-card.timeline-card.is-compact .icon-badge ha-icon,
-      ha-card.timeline-card.is-compact .icon-badge ha-state-icon {
-        --mdc-icon-size: 17px;
+      .header.is-interactive {
+        cursor: pointer;
+        border-radius: 14px;
       }
 
-      ha-card.timeline-card.is-compact .card-title {
-        font-size: 14px;
-        line-height: 18px;
-      }
-
-      .compact-state {
-        flex-shrink: 0;
-        font-size: 12px;
-        font-weight: 500;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-
-      ha-card.timeline-card.is-transparent {
-        --ha-card-background: transparent;
-        --ha-card-box-shadow: none;
-        --ha-card-border-width: 0px;
-        --ha-card-border-color: transparent;
-        background: transparent !important;
-        box-shadow: none !important;
-        border: 0 !important;
-        padding: 6px 2px;
-      }
-
-      .card-header {
+      .title-group {
         display: flex;
         align-items: center;
         gap: 12px;
         min-width: 0;
-        -webkit-tap-highlight-color: transparent;
-      }
-
-      .card-header.is-clickable {
-        cursor: pointer;
       }
 
       .icon-badge {
         width: 40px;
         height: 40px;
-        border-radius: 50%;
-        display: grid;
-        place-items: center;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface-variant);
+        display: flex;
+        align-items: center;
+        justify-content: center;
         flex-shrink: 0;
-        background: var(--md-sys-color-surface-container-highest, #32353d);
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         transition:
-          background-color var(--m3e-spring-effects-default),
-          color var(--m3e-spring-effects-default),
-          border-radius var(--m3e-spring-spatial-fast);
+          background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+          color 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
       .icon-badge.is-active {
-        border-radius: 14px;
-        background: var(--md-sys-color-primary-container, #2d4473);
-        color: var(--md-sys-color-on-primary-container, #d8e2ff);
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
       }
 
-      .icon-badge ha-icon,
-      .icon-badge ha-state-icon {
-        --mdc-icon-size: 21px;
+      .entity-name {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 24px;
+        letter-spacing: 0.15px;
+        color: var(--md-sys-color-on-surface);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
-      .title-col {
-        flex: 1 1 auto;
-        min-width: 0;
+      .entity-state {
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 24px;
+        color: var(--md-sys-color-on-surface);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .timeline-section {
         display: flex;
         flex-direction: column;
-        gap: 1px;
+        gap: 4px;
       }
 
-      .card-title {
-        font-size: 15.5px;
-        font-weight: 600;
-        line-height: 21px;
-        color: var(--md-sys-color-on-surface, #e2e2e9);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .card-sub {
-        font-size: 12.5px;
-        font-weight: 500;
-        line-height: 17px;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .legend-pills {
-        display: inline-flex;
-        align-items: center;
-        gap: 10px;
-        flex-shrink: 0;
-        padding: 4px 10px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-surface-container-low, rgba(128, 128, 128, 0.1));
-        font-size: 11px;
-        font-weight: 500;
-        color: var(--md-sys-color-on-surface-variant, #c4c6d0);
-      }
-
-      .legend-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-      }
-
-      .legend-dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-      }
-
-      .legend-dot.is-active {
-        background: var(--md-sys-color-primary, var(--state-active-color, #a8c7fa));
-      }
-
-      .legend-dot.is-inactive {
-        background: var(--md-sys-color-surface-container-highest, #363942);
-      }
-
-      .track-wrap {
-        width: 100%;
-        flex: 1 1 auto;
+      .track {
         display: flex;
         align-items: center;
+        gap: 4px;
+        width: 100%;
       }
 
-      .is-vertical .track-wrap {
-        justify-content: center;
-        align-items: stretch;
-        min-height: 190px;
+      .segment-btn {
+        min-width: 10px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+      }
+
+      .segment-btn:focus-visible {
+        outline: 2px solid var(--md-sys-color-primary);
+        outline-offset: 2px;
+        border-radius: 9999px;
+      }
+
+      .segment-pill {
+        width: 100%;
+        height: var(--tl-pill-h, 20px);
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-highest);
+        transition:
+          height 350ms cubic-bezier(0.34, 1.45, 0.64, 1),
+          background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .segment-btn:hover .segment-pill {
+        height: var(--tl-pill-hover-h, 24px);
+      }
+
+      .segment-pill.is-active {
+        background: var(--md-sys-color-primary);
+      }
+
+      .segment-pill.is-selected {
+        height: var(--tl-pill-selected-h, 28px);
+      }
+
+      .segment-pill.is-selected:not(.is-active) {
+        background: var(--md-sys-color-surface-variant);
+      }
+
+      .time-axis {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        letter-spacing: 0.2px;
+        color: var(--md-sys-color-on-surface-variant);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .inspector-pill {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        border-radius: 9999px;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .inspector-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .inspector-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-outline);
+        flex-shrink: 0;
+      }
+
+      .inspector-dot.is-active {
+        background: var(--md-sys-color-primary);
+      }
+
+      .inspector-label {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        font-variant-numeric: tabular-nums;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .inspector-duration {
+        font-family: var(--m3e-font-mono, 'Roboto Mono', monospace);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 17px;
+        font-variant-numeric: tabular-nums;
+        flex-shrink: 0;
       }
     `,
   ];
