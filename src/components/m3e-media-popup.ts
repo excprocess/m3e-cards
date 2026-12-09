@@ -581,7 +581,6 @@ export class M3EMediaPopup extends LitElement {
                   <span class="dialog-title">${t(this.hass, 'now_playing')}</span>
 
                   <div class="header-right">
-                    ${this._renderAppBadge(entity)}
                     <button
                       type="button"
                       class="icon-btn"
@@ -841,12 +840,7 @@ export class M3EMediaPopup extends LitElement {
                       }
                     }}
                   >
-                    <svg viewBox="0 0 24 24" class="cast-pill-icon" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
-                      />
-                    </svg>
+                    ${this._renderAppBadge(entity)}
                     <span class="cast-pill-label">
                       ${currentSource || deviceName}
                     </span>
@@ -1822,6 +1816,22 @@ export class M3EMediaPopup extends LitElement {
       .cast-mini-top .app-badge svg {
         width: 18px;
         height: 18px;
+      }
+
+      .cast-pill-btn .app-badge {
+        width: 20px;
+        height: 20px;
+      }
+
+      .cast-pill-btn .app-badge .brand-icon-img,
+      .cast-pill-btn .app-badge svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      .cast-pill-btn .app-badge.is-tonal svg {
+        width: 13px;
+        height: 13px;
       }
 
       .cast-mini-title {

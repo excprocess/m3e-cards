@@ -10,6 +10,7 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 
 ## Decisions
 - Refactor: Refactor calendar and todo card swipe functionality; update initial days configuration [dist/m3e-cards.js]
+- Refactor: refactor: enhance M3E Timeline Card functionality and UI [dist/m3e-cards.js]
 
 ## Notes
 - Add color selector functionality to M3ELightCard
@@ -42,8 +43,8 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - `.agents/skills/material-3-expressive/SKILL.md`
 - `src/cards/m3e-train-card.ts`
 - `src/cards/m3e-plant-card.ts`
-- `src/utils/plant-data.ts`
 - `src/cards/m3e-gallery-card.ts`
+- `src/utils/plant-data.ts`
 
 ## Open questions
 - None logged yet.

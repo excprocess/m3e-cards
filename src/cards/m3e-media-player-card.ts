@@ -476,9 +476,8 @@ export class M3EMediaPlayerCard extends LitElement {
         <div class="bg-scrim" aria-hidden="true"></div>
 
         <div class="card-content">
-          <!-- Top Row: App Badge + Output Device Chip -->
+          <!-- Top Row: Output Device Chip with Integration Badge -->
           <div class="top-row">
-            ${this._renderAppBadge(entity)}
             ${this._config.show_device_chip !== false
               ? html`
                   <button
@@ -486,12 +485,7 @@ export class M3EMediaPlayerCard extends LitElement {
                     class="device-chip"
                     @click=${(e: Event) => this._onDeviceChipClick(e)}
                   >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path
-                        fill="currentColor"
-                        d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
-                      />
-                    </svg>
+                    ${this._renderAppBadge(entity)}
                     <span>${chipLabel}</span>
                   </button>
                 `
@@ -765,7 +759,7 @@ export class M3EMediaPlayerCard extends LitElement {
       .top-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
+        justify-content: flex-end;
         gap: 12px;
       }
 
@@ -843,6 +837,22 @@ export class M3EMediaPlayerCard extends LitElement {
         width: 14px;
         height: 14px;
         flex-shrink: 0;
+      }
+
+      .device-chip .app-badge {
+        width: 18px;
+        height: 18px;
+      }
+
+      .device-chip .app-badge .brand-icon-img,
+      .device-chip .app-badge svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .device-chip .app-badge.is-tonal svg {
+        width: 12px;
+        height: 12px;
       }
 
       .device-chip span {

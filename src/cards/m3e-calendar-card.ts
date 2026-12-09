@@ -1088,7 +1088,7 @@ export class M3ECalendarCard extends LitElement {
         </div>
 
         <div
-          class="swipe-row ${radiusClass}"
+          class="event-row ${radiusClass}"
           style="transform: translate3d(${isSwiped ? openX : 0}px, 0, 0)"
           @pointerdown=${(e: PointerEvent) => this._onRowPointerDown(e, rowKey, openX)}
           @pointermove=${(e: PointerEvent) => this._onRowPointerMove(e)}
@@ -1106,12 +1106,16 @@ export class M3ECalendarCard extends LitElement {
             this._openEditPopup(ev, (e.currentTarget as HTMLElement).getBoundingClientRect());
           }}
         >
-          <span class="row-left">
-            <span class="cal-dot" style="background:${meta?.color || 'var(--md-sys-color-primary)'}"></span>
-            <ha-icon class="row-icon" icon=${ev.allDay ? 'mdi:calendar-today' : 'mdi:calendar-clock'}></ha-icon>
-            <span class="row-title">${ev.title}</span>
-          </span>
-          <span class="row-time">${timeText}</span>
+          <span
+            class="cal-dot"
+            style="background:${meta?.color || 'var(--md-sys-color-primary)'}"
+            aria-hidden="true"
+          ></span>
+          <ha-icon class="event-icon" icon=${ev.allDay ? 'mdi:calendar-today' : 'mdi:calendar-clock'}></ha-icon>
+          <div class="event-content">
+            <span class="event-title">${ev.title}</span>
+            <span class="event-time">${timeText}</span>
+          </div>
         </div>
       </li>
     `;
@@ -1760,25 +1764,28 @@ export class M3ECalendarCard extends LitElement {
         color: var(--md-sys-color-on-error-container, #ffdad6);
       }
 
-      .swipe-row {
+      .event-row {
         position: relative;
         z-index: 1;
-        min-height: 54px;
-        padding: 10px 16px;
+        min-height: 64px;
+        padding: 12px 16px;
         background: var(--md-sys-color-surface-container-high, #292a2e);
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 12px;
         touch-action: pan-y;
-        cursor: pointer;
+        cursor: grab;
         transition:
-          transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.34, 1.45, 0.64, 1)),
-          background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+          transform 350ms cubic-bezier(0.34, 1.45, 0.64, 1),
+          background-color 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .swipe-row:hover {
+      .event-row:hover {
         background: var(--md-sys-color-surface-container-highest, #343438);
+      }
+
+      .event-row:active {
+        cursor: grabbing;
       }
 
       .radius-single {
@@ -1794,32 +1801,39 @@ export class M3ECalendarCard extends LitElement {
         border-radius: 4px 4px 20px 20px;
       }
 
-      .row-left {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-width: 0;
-      }
-
-      .row-icon {
-        --mdc-icon-size: 18px;
+      .event-icon {
+        --mdc-icon-size: 20px;
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
         flex-shrink: 0;
       }
 
-      .row-title {
+      .event-content {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        flex: 1;
+        gap: 4px;
+      }
+
+      .event-title {
         font-size: 14.5px;
         font-weight: 600;
-        white-space: nowrap;
+        line-height: 18px;
+        letter-spacing: 0.1px;
+        color: var(--md-sys-color-on-surface, #e4e2e7);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
         overflow: hidden;
-        text-overflow: ellipsis;
       }
 
-      .row-time {
-        font-size: 13px;
-        font-variant-numeric: tabular-nums;
+      .event-time {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 16px;
+        letter-spacing: 0.2px;
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
-        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
       }
 
       .empty-state {

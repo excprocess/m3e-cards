@@ -6,6 +6,7 @@ import type {
   HomeAssistant,
   M3EMediaBarCardConfig,
 } from '../types/home-assistant';
+import { renderMediaBrandBadge } from '../utils/media-brand';
 import type { M3EMediaPopup } from '../components/m3e-media-popup';
 import '../components/m3e-media-popup';
 import '../components/m3e-loading-indicator';
@@ -422,12 +423,7 @@ export class M3EMediaBarCard extends LitElement {
                           title="Sorgente / Output"
                           @click=${(e: Event) => this._openCastDialog(e)}
                         >
-                          <svg viewBox="0 0 24 24" aria-hidden="true">
-                            <path
-                              fill="currentColor"
-                              d="M1 18v3h3a3 3 0 0 0-3-3Zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7Zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 1 10Zm20-7H3a2 2 0 0 0-2 2v3h2V5h18v14h-7v2h7a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"
-                            />
-                          </svg>
+                          ${renderMediaBrandBadge(this.hass, entity)}
                         </button>
                       `
                     : nothing}
@@ -679,6 +675,33 @@ export class M3EMediaBarCard extends LitElement {
       .cast-btn svg {
         width: 23px;
         height: 23px;
+      }
+
+      .cast-btn .app-badge {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+
+      .cast-btn .app-badge .brand-icon-img,
+      .cast-btn .app-badge svg {
+        width: 22px;
+        height: 22px;
+        object-fit: contain;
+        display: block;
+      }
+
+      .cast-btn .app-badge.is-tonal {
+        background: color-mix(in srgb, currentColor 12%, transparent);
+      }
+
+      .cast-btn .app-badge.is-tonal svg {
+        width: 14px;
+        height: 14px;
       }
 
       .play-btn {
