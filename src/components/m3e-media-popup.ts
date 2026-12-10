@@ -1606,7 +1606,7 @@ export class M3EMediaPopup extends LitElement {
         height: 52px;
         padding: 0 22px;
         border: 0;
-        border-radius: 9999px;
+        border-radius: 26px;
         background: var(--md-sys-color-surface-container-high, #24252d);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         font: inherit;
@@ -1617,6 +1617,7 @@ export class M3EMediaPopup extends LitElement {
         justify-content: center;
         gap: 10px;
         cursor: pointer;
+        user-select: none;
         -webkit-tap-highlight-color: transparent;
         transition:
           background-color var(--m3e-spring-effects-fast),
@@ -1629,7 +1630,7 @@ export class M3EMediaPopup extends LitElement {
       }
 
       .cast-pill-btn:active:not(:disabled) {
-        border-radius: 16px;
+        border-radius: 14px;
         transform: scale(0.97);
       }
 
@@ -1876,7 +1877,7 @@ export class M3EMediaPopup extends LitElement {
       }
 
       .cast-row.is-selected {
-        border-radius: 9999px;
+        border-radius: 33px;
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
       }

@@ -295,12 +295,18 @@ export class M3EHistoryChart extends LitElement {
   @state() private _spec?: WindowSpec;
   @state() private _plotWidth = 340;
   @state() private _scrubIdx: number | null = null;
+  @state() private _pressedRange: HistoryRange | null = null;
+  @state() private _rippleRange: HistoryRange | null = null;
+  @state() private _rippleActive = false;
+  @state() private _rippleX = 50;
+  @state() private _rippleY = 50;
 
   @query('.chart-area') private _chartAreaEl?: HTMLElement;
 
   private _fetchSeq = 0;
   private _lastQueryKey = '';
   private _loadingDelayTimer: number | null = null;
+  private _rippleFadeTimer: number | null = null;
   private _ro?: ResizeObserver;
   private _scrubPointerId: number | null = null;
   private _scrubStartX = 0;
@@ -324,6 +330,10 @@ export class M3EHistoryChart extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this._ro?.disconnect();
+    if (this._rippleFadeTimer !== null) {
+      window.clearTimeout(this._rippleFadeTimer);
+      this._rippleFadeTimer = null;
+    }
   }
 
   protected firstUpdated(): void {
@@ -349,6 +359,51 @@ export class M3EHistoryChart extends LitElement {
         this._lastQueryKey = nextKey;
         void this._fetchData();
       }
+    }
+  }
+
+  private _onRangePointerDown(e: PointerEvent, r: HistoryRange): void {
+    if (e.button !== 0) return;
+    const btn = e.currentTarget as HTMLElement;
+    const rect = btn.getBoundingClientRect();
+    const x = rect.width > 0 ? ((e.clientX - rect.left) / rect.width) * 100 : 50;
+    const y = rect.height > 0 ? ((e.clientY - rect.top) / rect.height) * 100 : 50;
+    if (this._rippleFadeTimer !== null) {
+      window.clearTimeout(this._rippleFadeTimer);
+      this._rippleFadeTimer = null;
+    }
+    this._pressedRange = r;
+    this._rippleRange = r;
+    this._rippleX = Math.max(0, Math.min(100, x));
+    this._rippleY = Math.max(0, Math.min(100, y));
+    this._rippleActive = true;
+  }
+
+  private _fadeRipple(): void {
+    this._pressedRange = null;
+    this._rippleActive = false;
+    if (this._rippleFadeTimer !== null) {
+      window.clearTimeout(this._rippleFadeTimer);
+    }
+    this._rippleFadeTimer = window.setTimeout(() => {
+      this._rippleRange = null;
+      this._rippleFadeTimer = null;
+    }, 210);
+  }
+
+  private _onRangePointerUp(e: PointerEvent, r: HistoryRange): void {
+    const wasPressed = this._pressedRange === r;
+    this._fadeRipple();
+    if (!wasPressed) return;
+    const btn = e.currentTarget as HTMLElement;
+    const rect = btn.getBoundingClientRect();
+    const inside =
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom;
+    if (inside) {
+      this._setRange(r);
     }
   }
 
@@ -1021,19 +1076,43 @@ export class M3EHistoryChart extends LitElement {
         class="m3e-chart-root ${this.compact ? 'is-compact' : ''}"
         style="--chart-accent: ${theme.accent}; --chart-on-accent: ${theme.onAccent};"
       >
-        <!-- 1. Top Segmented Time Selector -->
+        <!-- 1. Top M3 Expressive Connected Button Group -->
         <div class="range-bar" role="tablist" aria-label=${it ? 'Intervallo temporale' : 'Time range'}>
           ${RANGES.map((r) => {
             const active = r === this._range;
+            const pressed = r === this._pressedRange;
+            const showRipple = r === this._rippleRange;
             return html`
               <button
                 type="button"
                 role="tab"
-                class="range-btn ${active ? 'is-selected' : ''}"
+                class="range-btn ${active ? 'is-selected' : ''} ${pressed ? 'is-pressed' : ''}"
                 aria-selected=${String(active)}
-                @click=${() => this._setRange(r)}
+                @pointerdown=${(e: PointerEvent) => this._onRangePointerDown(e, r)}
+                @pointerup=${(e: PointerEvent) => this._onRangePointerUp(e, r)}
+                @pointerleave=${() => {
+                  if (this._pressedRange === r) this._fadeRipple();
+                }}
+                @pointercancel=${() => {
+                  if (this._pressedRange === r) this._fadeRipple();
+                }}
+                @keydown=${(e: KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    this._setRange(r);
+                  }
+                }}
               >
-                ${r}
+                ${showRipple
+                  ? html`
+                      <span
+                        class="range-ripple ${this._rippleActive ? 'is-active' : 'is-fading'}"
+                        style="left: ${this._rippleX.toFixed(1)}%; top: ${this._rippleY.toFixed(1)}%;"
+                        aria-hidden="true"
+                      ></span>
+                    `
+                  : nothing}
+                <span class="range-btn-label">${r}</span>
               </button>
             `;
           })}
@@ -1410,19 +1489,21 @@ export class M3EHistoryChart extends LitElement {
       padding-top: 4px;
     }
 
-    /* 1. Segmented Control */
+    /* 1. M3 Expressive Connected Button Group */
     .range-bar {
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 2px;
       width: 100%;
     }
 
     .range-btn {
-      height: 38px;
+      position: relative;
+      overflow: hidden;
+      height: 40px;
       border: 0;
       padding: 0;
-      border-radius: 12px;
+      border-radius: 8px;
       background: var(--md-sys-color-surface-container-high, #23262a);
       color: var(--md-sys-color-on-surface, #e3e2e6);
       font: inherit;
@@ -1431,27 +1512,91 @@ export class M3EHistoryChart extends LitElement {
       display: grid;
       place-items: center;
       cursor: pointer;
+      user-select: none;
       -webkit-tap-highlight-color: transparent;
       transition:
-        border-radius 320ms cubic-bezier(0.2, 0, 0, 1),
-        background-color 240ms cubic-bezier(0.2, 0, 0, 1),
-        color 200ms cubic-bezier(0.2, 0, 0, 1),
-        transform var(--m3e-spring-spatial-fast, 200ms cubic-bezier(0.2, 0, 0, 1));
+        border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+        background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+        color 200ms cubic-bezier(0.2, 0, 0, 1);
     }
 
-    .range-btn:hover:not(.is-selected) {
-      filter: brightness(1.08);
+    .range-btn:first-child {
+      border-radius: 20px 8px 8px 20px;
+    }
+
+    .range-btn:last-child {
+      border-radius: 8px 20px 20px 8px;
+    }
+
+    .range-btn.is-pressed {
+      border-radius: 4px;
+    }
+
+    .range-btn:first-child.is-pressed {
+      border-radius: 20px 4px 4px 20px;
+    }
+
+    .range-btn:last-child.is-pressed {
+      border-radius: 4px 20px 20px 4px;
     }
 
     .range-btn.is-selected {
-      border-radius: 19px;
-      background: var(--chart-accent);
-      color: var(--chart-on-accent);
+      border-radius: 20px;
+      background: var(--chart-accent, var(--md-sys-color-primary-container));
+      color: var(--chart-on-accent, var(--md-sys-color-on-primary-container));
       font-weight: 600;
     }
 
-    .range-btn:active {
-      transform: scale(0.95);
+    .range-btn.is-selected.is-pressed {
+      border-radius: 4px;
+    }
+
+    .range-btn:first-child.is-selected.is-pressed {
+      border-radius: 20px 4px 4px 20px;
+    }
+
+    .range-btn:last-child.is-selected.is-pressed {
+      border-radius: 4px 20px 20px 4px;
+    }
+
+    .range-btn:hover:not(.is-selected):not(.is-pressed) {
+      filter: brightness(1.08);
+    }
+
+    .range-btn-label {
+      position: relative;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    @keyframes m3e-range-ripple-expand {
+      from {
+        transform: translate(-50%, -50%) scale(0);
+      }
+      to {
+        transform: translate(-50%, -50%) scale(1);
+      }
+    }
+
+    .range-ripple {
+      position: absolute;
+      width: 240%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.1;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(1);
+      animation: m3e-range-ripple-expand 220ms cubic-bezier(0.2, 0, 0, 1) forwards;
+      transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    .range-btn.is-selected .range-ripple {
+      opacity: 0.14;
+    }
+
+    .range-ripple.is-fading {
+      opacity: 0 !important;
     }
 
     /* 2. Contextual Header */
@@ -1834,14 +1979,6 @@ export class M3EHistoryChart extends LitElement {
 
     .m3e-chart-root.is-compact .chart-header {
       min-height: 82px;
-    }
-
-    .m3e-chart-root.is-compact .range-btn {
-      height: 34px;
-    }
-
-    .m3e-chart-root.is-compact .range-btn.is-selected {
-      border-radius: 17px;
     }
 
     .m3e-chart-root.is-compact .hero-val {

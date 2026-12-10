@@ -243,6 +243,11 @@ export class M3EHistoryCard extends LitElement {
   @state() private _plotWidth = 320;
   @state() private _scrubIdx: number | null = null;
   @state() private _prevSlide?: SlideSnapshot;
+  @state() private _pressedTab: BarHistoryRange | null = null;
+  @state() private _rippleTab: BarHistoryRange | null = null;
+  @state() private _rippleActive = false;
+  @state() private _rippleX = 50;
+  @state() private _rippleY = 50;
 
   @query('.chart-stage') private _stageEl?: HTMLElement;
   @query('.chart-layer.outgoing') private _outgoingEl?: HTMLElement;
@@ -254,6 +259,7 @@ export class M3EHistoryCard extends LitElement {
   private _fetchSeq = 0;
   private _lastQueryKey = '';
   private _loadingDelayTimer: number | null = null;
+  private _rippleFadeTimer: number | null = null;
   private _pendingAnimDir: -1 | 0 | 1 = 0;
   private _ro?: ResizeObserver;
   private _outgoingAnim?: Animation;
@@ -633,6 +639,51 @@ export class M3EHistoryCard extends LitElement {
       this._pendingAnimDir = dir;
     } else {
       this._pendingAnimDir = dir;
+    }
+  }
+
+  private _onTabPointerDown(e: PointerEvent, r: BarHistoryRange): void {
+    if (e.button !== 0) return;
+    const btn = e.currentTarget as HTMLElement;
+    const rect = btn.getBoundingClientRect();
+    const x = rect.width > 0 ? ((e.clientX - rect.left) / rect.width) * 100 : 50;
+    const y = rect.height > 0 ? ((e.clientY - rect.top) / rect.height) * 100 : 50;
+    if (this._rippleFadeTimer !== null) {
+      window.clearTimeout(this._rippleFadeTimer);
+      this._rippleFadeTimer = null;
+    }
+    this._pressedTab = r;
+    this._rippleTab = r;
+    this._rippleX = Math.max(0, Math.min(100, x));
+    this._rippleY = Math.max(0, Math.min(100, y));
+    this._rippleActive = true;
+  }
+
+  private _fadeTabRipple(): void {
+    this._pressedTab = null;
+    this._rippleActive = false;
+    if (this._rippleFadeTimer !== null) {
+      window.clearTimeout(this._rippleFadeTimer);
+    }
+    this._rippleFadeTimer = window.setTimeout(() => {
+      this._rippleTab = null;
+      this._rippleFadeTimer = null;
+    }, 210);
+  }
+
+  private _onTabPointerUp(e: PointerEvent, r: BarHistoryRange): void {
+    const wasPressed = this._pressedTab === r;
+    this._fadeTabRipple();
+    if (!wasPressed) return;
+    const btn = e.currentTarget as HTMLElement;
+    const rect = btn.getBoundingClientRect();
+    const inside =
+      e.clientX >= rect.left &&
+      e.clientX <= rect.right &&
+      e.clientY >= rect.top &&
+      e.clientY <= rect.bottom;
+    if (inside) {
+      this._setRange(r);
     }
   }
 
@@ -1461,30 +1512,51 @@ export class M3EHistoryCard extends LitElement {
         class="history-root"
         style="--history-tab-accent: ${tabAccent}; --history-tab-on-accent: ${tabOnAccent}; --history-bar-color: ${barColor};"
       >
-        <!-- 1. Top Dual Segmented Control (Week | Month) -->
+        <!-- 1. Top M3 Expressive Connected Button Group (Week | Month) -->
         <div
           class="dual-tabs"
           role="tablist"
           aria-label=${it ? 'Intervallo temporale' : 'Time range'}
         >
-          <button
-            type="button"
-            role="tab"
-            class="dual-tab ${this._range === 'W' ? 'is-selected' : ''}"
-            aria-selected=${String(this._range === 'W')}
-            @click=${() => this._setRange('W')}
-          >
-            ${weekLabel}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="dual-tab ${this._range === 'M' ? 'is-selected' : ''}"
-            aria-selected=${String(this._range === 'M')}
-            @click=${() => this._setRange('M')}
-          >
-            ${monthLabel}
-          </button>
+          ${(['W', 'M'] as const).map((r) => {
+            const selected = this._range === r;
+            const pressed = this._pressedTab === r;
+            const showRipple = this._rippleTab === r;
+            const label = r === 'W' ? weekLabel : monthLabel;
+            return html`
+              <button
+                type="button"
+                role="tab"
+                class="dual-tab ${selected ? 'is-selected' : ''} ${pressed ? 'is-pressed' : ''}"
+                aria-selected=${String(selected)}
+                @pointerdown=${(e: PointerEvent) => this._onTabPointerDown(e, r)}
+                @pointerup=${(e: PointerEvent) => this._onTabPointerUp(e, r)}
+                @pointerleave=${() => {
+                  if (this._pressedTab === r) this._fadeTabRipple();
+                }}
+                @pointercancel=${() => {
+                  if (this._pressedTab === r) this._fadeTabRipple();
+                }}
+                @keydown=${(e: KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    this._setRange(r);
+                  }
+                }}
+              >
+                ${showRipple
+                  ? html`
+                      <span
+                        class="range-ripple ${this._rippleActive ? 'is-active' : 'is-fading'}"
+                        style="left: ${this._rippleX.toFixed(1)}%; top: ${this._rippleY.toFixed(1)}%;"
+                        aria-hidden="true"
+                      ></span>
+                    `
+                  : nothing}
+                <span class="dual-tab-label">${label}</span>
+              </button>
+            `;
+          })}
         </div>
 
         <!-- 2. Contextual Header (title stays visible; right controls swap to × while scrubbing) -->
@@ -1732,16 +1804,18 @@ export class M3EHistoryCard extends LitElement {
       /* 1. Dual Segmented Control (Week | Month) */
       .dual-tabs {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 2px;
         width: 100%;
       }
 
       .dual-tab {
+        position: relative;
+        overflow: hidden;
         height: 40px;
         border: 0;
         padding: 0 12px;
-        border-radius: 12px;
+        border-radius: 8px;
         background: var(--md-sys-color-surface-container-high, #23262a);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         font: inherit;
@@ -1750,16 +1824,28 @@ export class M3EHistoryCard extends LitElement {
         display: grid;
         place-items: center;
         cursor: pointer;
+        user-select: none;
         -webkit-tap-highlight-color: transparent;
         transition:
-          border-radius 320ms cubic-bezier(0.2, 0, 0, 1),
-          background-color 240ms cubic-bezier(0.2, 0, 0, 1),
-          color 200ms cubic-bezier(0.2, 0, 0, 1),
-          transform var(--m3e-spring-spatial-fast, 200ms cubic-bezier(0.2, 0, 0, 1));
+          border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+          color 200ms cubic-bezier(0.2, 0, 0, 1);
       }
 
-      .dual-tab:hover:not(.is-selected) {
-        filter: brightness(1.08);
+      .dual-tab:first-child {
+        border-radius: 20px 8px 8px 20px;
+      }
+
+      .dual-tab:last-child {
+        border-radius: 8px 20px 20px 8px;
+      }
+
+      .dual-tab:first-child.is-pressed {
+        border-radius: 20px 4px 4px 20px;
+      }
+
+      .dual-tab:last-child.is-pressed {
+        border-radius: 4px 20px 20px 4px;
       }
 
       .dual-tab.is-selected {
@@ -1769,8 +1855,52 @@ export class M3EHistoryCard extends LitElement {
         font-weight: 600;
       }
 
-      .dual-tab:active {
-        transform: scale(0.96);
+      .dual-tab:first-child.is-selected.is-pressed {
+        border-radius: 20px 4px 4px 20px;
+      }
+
+      .dual-tab:last-child.is-selected.is-pressed {
+        border-radius: 4px 20px 20px 4px;
+      }
+
+      .dual-tab:hover:not(.is-selected):not(.is-pressed) {
+        filter: brightness(1.08);
+      }
+
+      .dual-tab-label {
+        position: relative;
+        z-index: 1;
+        pointer-events: none;
+      }
+
+      @keyframes m3e-tab-ripple-expand {
+        from {
+          transform: translate(-50%, -50%) scale(0);
+        }
+        to {
+          transform: translate(-50%, -50%) scale(1);
+        }
+      }
+
+      .range-ripple {
+        position: absolute;
+        width: 240%;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.1;
+        pointer-events: none;
+        transform: translate(-50%, -50%) scale(1);
+        animation: m3e-tab-ripple-expand 220ms cubic-bezier(0.2, 0, 0, 1) forwards;
+        transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .dual-tab.is-selected .range-ripple {
+        opacity: 0.14;
+      }
+
+      .range-ripple.is-fading {
+        opacity: 0 !important;
       }
 
       /* 2. Contextual Header */

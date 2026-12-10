@@ -387,7 +387,12 @@ export class M3ETimelineCard extends LitElement {
             <div class="icon-badge ${isActive ? 'is-active' : ''}" aria-hidden="true">
               <ha-icon .icon=${icon}></ha-icon>
             </div>
-            <h2 class="entity-name">${title}</h2>
+            <div class="title-stack">
+              <h2 class="entity-name">${title}</h2>
+              ${selected
+                ? html`<span class="selected-time" aria-live="polite">${selected.startLabel} – ${selected.endLabel}</span>`
+                : nothing}
+            </div>
           </div>
           <span class="entity-state">${stateLabel}</span>
         </header>
@@ -424,21 +429,6 @@ export class M3ETimelineCard extends LitElement {
               `
             : nothing}
         </section>
-
-        ${selected
-          ? html`
-              <div class="inspector-pill" aria-live="polite">
-                <div class="inspector-left">
-                  <span class="inspector-dot ${selected.active ? 'is-active' : ''}" aria-hidden="true"></span>
-                  <span class="inspector-label">
-                    ${selected.startLabel} – ${selected.endLabel} •
-                    ${selected.active ? (it ? 'Attivo' : 'Active') : it ? 'Inattivo' : 'Inactive'}
-                  </span>
-                </div>
-                <span class="inspector-duration">${selected.durationLabel}</span>
-              </div>
-            `
-          : nothing}
       </ha-card>
     `;
   }
@@ -493,8 +483,8 @@ export class M3ETimelineCard extends LitElement {
       }
 
       .icon-badge {
-        width: 40px;
-        height: 40px;
+        width: 48px;
+        height: 48px;
         border-radius: 9999px;
         background: var(--md-sys-color-surface-container-high);
         color: var(--md-sys-color-on-surface-variant);
@@ -507,16 +497,27 @@ export class M3ETimelineCard extends LitElement {
           color 180ms cubic-bezier(0.2, 0, 0, 1);
       }
 
+      .icon-badge ha-icon {
+        --mdc-icon-size: 28px;
+      }
+
       .icon-badge.is-active {
         background: var(--md-sys-color-primary-container);
         color: var(--md-sys-color-on-primary-container);
+      }
+
+      .title-stack {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        gap: 2px;
       }
 
       .entity-name {
         margin: 0;
         font-size: 16px;
         font-weight: 600;
-        line-height: 24px;
+        line-height: 22px;
         letter-spacing: 0.15px;
         color: var(--md-sys-color-on-surface);
         overflow: hidden;
@@ -524,10 +525,22 @@ export class M3ETimelineCard extends LitElement {
         white-space: nowrap;
       }
 
+      .selected-time {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 18px;
+        letter-spacing: 0.2px;
+        font-variant-numeric: tabular-nums;
+        color: var(--md-sys-color-on-surface-variant);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
       .entity-state {
-        font-size: 16px;
+        font-size: 20px;
         font-weight: 600;
-        line-height: 24px;
+        line-height: 26px;
         color: var(--md-sys-color-on-surface);
         white-space: nowrap;
         flex-shrink: 0;
@@ -599,55 +612,6 @@ export class M3ETimelineCard extends LitElement {
         letter-spacing: 0.2px;
         color: var(--md-sys-color-on-surface-variant);
         font-variant-numeric: tabular-nums;
-      }
-
-      .inspector-pill {
-        background: var(--md-sys-color-secondary-container);
-        color: var(--md-sys-color-on-secondary-container);
-        border-radius: 9999px;
-        padding: 10px 16px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-
-      .inspector-left {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-      }
-
-      .inspector-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-outline);
-        flex-shrink: 0;
-      }
-
-      .inspector-dot.is-active {
-        background: var(--md-sys-color-primary);
-      }
-
-      .inspector-label {
-        font-size: 12px;
-        font-weight: 500;
-        line-height: 16px;
-        font-variant-numeric: tabular-nums;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .inspector-duration {
-        font-family: var(--m3e-font-mono, 'Roboto Mono', monospace);
-        font-size: 13px;
-        font-weight: 500;
-        line-height: 17px;
-        font-variant-numeric: tabular-nums;
-        flex-shrink: 0;
       }
     `,
   ];

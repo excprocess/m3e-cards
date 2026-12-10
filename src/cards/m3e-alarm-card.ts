@@ -1216,11 +1216,12 @@ export class M3EAlarmCard extends LitElement {
         align-items: stretch;
         gap: 10px;
         width: 100%;
-        padding: 4px 2px 10px;
+        padding: 4px 6px 10px;
         box-sizing: border-box;
         overflow-x: auto;
         overflow-y: visible;
         scroll-snap-type: x mandatory;
+        scroll-padding-inline: 6px;
         scrollbar-width: none;
         -webkit-overflow-scrolling: touch;
         touch-action: pan-x pan-y;
