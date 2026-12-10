@@ -12,6 +12,7 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - Refactor: Refactor calendar and todo card swipe functionality; update initial days configuration [dist/m3e-cards.js]
 - Refactor: refactor: enhance M3E Timeline Card functionality and UI [dist/m3e-cards.js]
 - Refactor: refactor: enhance media and calendar card UI components [dist/m3e-cards.js]
+- Refactor: Refactor M3E Transit Card and Styles [dist/m3e-cards.js]
 
 ## Notes
 - Refactor color selector and remote card editor components
@@ -29,23 +30,23 @@ Material Native — Lightweight Material 3 Expressive & Google Home–native Lov
 - `dist/m3e-cards.js`
 - `src/types/home-assistant.ts`
 - `src/cards/m3e-status-card.ts`
-- `src/editors/m3e-status-card-editor.ts`
 - `src/cards/m3e-calendar-card.ts`
 - `src/cards/m3e-transit-card.ts`
+- `src/editors/m3e-status-card-editor.ts`
+- `src/cards/m3e-todo-card.ts`
 - `src/index.ts`
 - `src/cards/m3e-remote-card.ts`
-- `src/cards/m3e-light-card.ts`
-- `src/cards/m3e-todo-card.ts`
 - `src/cards/m3e-timer-card.ts`
-- `src/cards/m3e-distribution-card.ts`
+- `src/cards/m3e-light-card.ts`
 - `src/cards/m3e-alarm-card.ts`
 - `.agents/skills/material-3-expressive/SKILL.md`
+- `src/cards/m3e-distribution-card.ts`
+- `src/cards/m3e-train-card.ts`
 - `src/cards/m3e-history-card.ts`
 - `src/components/m3e-media-popup.ts`
 - `src/editors/m3e-remote-card-editor.ts`
-- `src/cards/m3e-train-card.ts`
-- `src/cards/m3e-plant-card.ts`
 - `src/cards/m3e-gallery-card.ts`
+- `src/cards/m3e-plant-card.ts`
 
 ## Open questions
 - None logged yet.

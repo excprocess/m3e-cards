@@ -4,6 +4,7 @@ import { m3eBaseStyles } from '../styles/m3e-tokens';
 import type { HassEntity, HomeAssistant } from '../types/home-assistant';
 import { resolveEntityName } from '../utils/entity-display';
 import { getLocale } from '../utils/i18n';
+import { m3ePress } from '../utils/m3e-press';
 import './m3e-loading-indicator';
 
 export type BatteryRange = 'D' | 'W' | 'M' | '3M' | 'Y';
@@ -413,18 +414,19 @@ export class M3EBatteryChart extends LitElement {
 
     return html`
       <div class="battery-chart-root ${this.compact ? 'is-compact' : ''}">
-        <div class="range-bar" role="tablist" aria-label=${it ? 'Intervallo storico' : 'History range'}>
+        <div class="range-bar m3e-connected-group" role="tablist" aria-label=${it ? 'Intervallo storico' : 'History range'}>
           ${RANGES.map((r) => {
             const active = this._range === r.key;
             return html`
               <button
                 type="button"
                 role="tab"
-                class="range-pill ${active ? 'is-active' : ''}"
+                class="range-pill m3e-connected-btn ${active ? 'is-active is-selected' : ''}"
                 aria-selected=${String(active)}
+                @pointerdown=${m3ePress}
                 @click=${() => this._selectRange(r.key)}
               >
-                ${it ? r.labelIt : r.labelEn}
+                <span>${it ? r.labelIt : r.labelEn}</span>
               </button>
             `;
           })}
@@ -437,8 +439,9 @@ export class M3EBatteryChart extends LitElement {
                 <div class="nav-group">
                   <button
                     type="button"
-                    class="nav-btn"
+                    class="nav-btn m3e-icon-btn"
                     aria-label=${it ? 'Periodo precedente' : 'Previous period'}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._shiftPeriod(-1)}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -450,9 +453,10 @@ export class M3EBatteryChart extends LitElement {
                   </button>
                   <button
                     type="button"
-                    class="nav-btn"
+                    class="nav-btn m3e-icon-btn"
                     ?disabled=${this._offset >= 0}
                     aria-label=${it ? 'Periodo successivo' : 'Next period'}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._shiftPeriod(1)}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -464,7 +468,7 @@ export class M3EBatteryChart extends LitElement {
                   </button>
                   <button
                     type="button"
-                    class="nav-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
+                    class="nav-btn m3e-icon-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
                     ?disabled=${this._offset === 0 && this._scrubIdx === null}
                     aria-label=${this._scrubIdx !== null
                       ? it
@@ -473,6 +477,7 @@ export class M3EBatteryChart extends LitElement {
                       : it
                         ? 'Torna a oggi'
                         : 'Reset to now'}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._resetPeriod()}
                   >
                     ${this._scrubIdx !== null
@@ -607,34 +612,28 @@ export class M3EBatteryChart extends LitElement {
       }
 
       .range-bar {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 8px;
+        width: 100%;
       }
 
       .range-pill {
-        min-height: 36px;
+        flex: 1 1 0;
+        height: 40px;
+        --m3e-connected-outer-radius: 20px;
         border: 0;
-        border-radius: 9999px;
         background: var(--md-sys-color-surface-container-high, #292a2e);
         color: var(--md-sys-color-on-surface, #e4e2e7);
         font-family: inherit;
         font-size: 14px;
         font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast),
-          color var(--m3e-spring-effects-fast);
       }
 
       .range-pill.is-active {
         background: var(--md-sys-color-primary-container, #4c5c92);
         color: var(--md-sys-color-on-primary-container, #ced7ff);
-      }
-
-      .range-pill:active {
-        transform: scale(0.95);
       }
 
       .chart-header {
@@ -668,16 +667,12 @@ export class M3EBatteryChart extends LitElement {
         height: 36px;
         border: 0;
         padding: 0;
-        border-radius: 9999px;
+        --m3e-icon-btn-pressed-radius: 12px;
         background: var(--md-sys-color-surface-container-high, #292a2e);
         color: var(--md-sys-color-on-surface, #e4e2e7);
         display: grid;
         place-items: center;
         cursor: pointer;
-        transition:
-          opacity 180ms ease,
-          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
-          transform var(--m3e-spring-spatial-fast);
       }
 
       .nav-btn:disabled {
@@ -692,11 +687,6 @@ export class M3EBatteryChart extends LitElement {
           var(--md-sys-color-surface-container-high, #292a2e)
         );
         color: var(--md-sys-color-primary, #a8c7fa);
-      }
-
-      .nav-btn:not(:disabled):active {
-        transform: scale(0.9);
-        border-radius: 12px;
       }
 
       .nav-btn svg {

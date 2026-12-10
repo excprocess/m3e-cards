@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
 import { startSheetDrag } from '../utils/sheet-drag';
+import { m3ePress } from '../utils/m3e-press';
 
 export type ColorSelectorTab = 'color' | 'temp';
 
@@ -383,12 +384,13 @@ export class M3EColorSelector extends LitElement {
 
         ${this.supportsColor && this.supportsTemp
           ? html`
-              <div class="mode-tabs" role="tablist">
+              <div class="mode-tabs m3e-connected-group" role="tablist">
                 <button
                   type="button"
                   role="tab"
-                  class="mode-tab ${this._tab === 'color' ? 'is-active' : ''}"
+                  class="mode-tab m3e-connected-btn ${this._tab === 'color' ? 'is-active is-selected' : ''}"
                   aria-selected=${String(this._tab === 'color')}
+                  @pointerdown=${m3ePress}
                   @click=${() => {
                     this._tab = 'color';
                   }}
@@ -399,8 +401,9 @@ export class M3EColorSelector extends LitElement {
                 <button
                   type="button"
                   role="tab"
-                  class="mode-tab ${this._tab === 'temp' ? 'is-active' : ''}"
+                  class="mode-tab m3e-connected-btn ${this._tab === 'temp' ? 'is-active is-selected' : ''}"
                   aria-selected=${String(this._tab === 'temp')}
+                  @pointerdown=${m3ePress}
                   @click=${() => {
                     this._tab = 'temp';
                   }}
@@ -621,16 +624,15 @@ export class M3EColorSelector extends LitElement {
       }
 
       .mode-tabs {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        width: 100%;
       }
 
       .mode-tab {
+        flex: 1 1 0;
         min-height: 48px;
+        --m3e-connected-outer-radius: 24px;
         padding: 0 16px;
         border: 0;
-        border-radius: 16px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         font-family: inherit;
@@ -641,21 +643,11 @@ export class M3EColorSelector extends LitElement {
         justify-content: center;
         gap: 8px;
         cursor: pointer;
-        transition:
-          border-radius var(--m3e-spring-bouncy),
-          background-color var(--m3e-spring-effects-fast),
-          color var(--m3e-spring-effects-fast),
-          transform var(--m3e-spring-spatial-fast);
       }
 
       .mode-tab.is-active {
-        border-radius: 24px;
         background: var(--md-sys-color-primary-container, #344479);
         color: var(--md-sys-color-on-primary-container, #dbe1ff);
-      }
-
-      .mode-tab:active {
-        transform: scale(0.95);
       }
 
       .mode-tab svg {

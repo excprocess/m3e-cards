@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { HassEntity, HomeAssistant } from '../types/home-assistant';
 import { m3eBaseStyles } from '../styles/m3e-tokens';
+import { m3ePress } from '../utils/m3e-press';
 import './m3e-loading-indicator';
 
 export type TimelineOrientation = 'horizontal' | 'vertical';
@@ -583,8 +584,9 @@ export class M3ETimelineTrack extends LitElement {
                     ? html`
                         <button
                           type="button"
-                          class="nav-btn"
+                          class="nav-btn m3e-icon-btn"
                           aria-label=${isIt ? 'Chiudi selezione' : 'Clear selection'}
+                          @pointerdown=${m3ePress}
                           @click=${() => {
                             navigator.vibrate?.(4);
                             this._setActiveIndex(null);
@@ -601,8 +603,9 @@ export class M3ETimelineTrack extends LitElement {
                     : html`
                         <button
                           type="button"
-                          class="nav-btn"
+                          class="nav-btn m3e-icon-btn"
                           aria-label=${isIt ? 'Periodo precedente' : 'Previous period'}
+                          @pointerdown=${m3ePress}
                           @click=${() => this._stepOffset(-1)}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -614,9 +617,10 @@ export class M3ETimelineTrack extends LitElement {
                         </button>
                         <button
                           type="button"
-                          class="nav-btn"
+                          class="nav-btn m3e-icon-btn"
                           ?disabled=${this._offset === 0}
                           aria-label=${isIt ? 'Periodo successivo' : 'Next period'}
+                          @pointerdown=${m3ePress}
                           @click=${() => this._stepOffset(1)}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -628,9 +632,10 @@ export class M3ETimelineTrack extends LitElement {
                         </button>
                         <button
                           type="button"
-                          class="nav-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
+                          class="nav-btn m3e-icon-btn ${this._offset < 0 ? 'is-highlighted' : ''}"
                           ?disabled=${this._offset === 0}
                           aria-label=${isIt ? 'Torna al presente' : 'Jump to present'}
+                          @pointerdown=${m3ePress}
                           @click=${() => this._resetToPresent()}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -772,19 +777,12 @@ export class M3ETimelineTrack extends LitElement {
         height: 36px;
         border: 0;
         padding: 0;
-        border-radius: 18px;
+        --m3e-icon-btn-pressed-radius: 12px;
         background: var(--md-sys-color-surface-container-high, #23262a);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
         place-items: center;
         cursor: pointer;
-        transition:
-          opacity 180ms ease,
-          background-color 180ms ease,
-          color 180ms ease,
-          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
-          transform var(--m3e-spring-spatial-fast, 200ms cubic-bezier(0.2, 0, 0, 1));
-        -webkit-tap-highlight-color: transparent;
       }
 
       .nav-btn:disabled {
@@ -803,11 +801,6 @@ export class M3ETimelineTrack extends LitElement {
 
       .nav-btn:not(:disabled):hover {
         filter: brightness(1.08);
-      }
-
-      .nav-btn:not(:disabled):active {
-        transform: scale(0.92);
-        border-radius: 12px;
       }
 
       .nav-btn svg {
