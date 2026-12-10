@@ -216,6 +216,27 @@ Use the official M3 Expressive corner scale (referencing `--md-sys-shape-corner-
   - **Active Indicator (bottom line):** `border-bottom: 1px solid var(--md-sys-color-on-surface-variant)` at rest; `2px solid var(--md-sys-color-primary)` on `:focus-within` / `:focus`.
   - **Typography & Sizing:** `min-height: 56px`, floating/top label (`12px`, `var(--md-sys-color-on-surface-variant)` at rest, `var(--md-sys-color-primary)` on focus) + `16px` input text (`var(--md-sys-color-on-surface)`), `caret-color: var(--md-sys-color-primary)`.
 
+### 4.1 Universal M3 Expressive Button Primitives & Tactile Press (MANDATORY)
+
+Every button in the library MUST map to one of the **3 official M3E button families** defined in `src/styles/m3e-tokens.ts` (`m3eBaseStyles`) and paired with `@pointerdown=${m3ePress}` (or `triggerM3EPress`) from `src/utils/m3e-press.ts`. **NEVER** write ad-hoc `:active` `border-radius` or `transform: scale()` overrides on connected groups, FABs, or isolated icon buttons.
+
+- **Universal Tactile Press (`src/utils/m3e-press.ts`):**
+  - Pointer Events (`pointerdown`, `pointerup`, `pointerleave`, `pointercancel`), zero Lit re-renders, Shadow DOM native.
+  - Enforces a **`120ms` minimum press duration** on quick taps (`pointerup`) so corner morphing and ripple expansion stay fluid instead of snapping abruptly; cancels immediately on `pointerleave` / `pointercancel`.
+  - Spawns `.m3e-ripple` anchored at `(e.clientX - rect.left, e.clientY - rect.top)` with diameter `2 * hypot(...)`, expanding in `240ms cubic-bezier(0.2, 0, 0, 1)` (`background: currentColor; opacity: 0.12`), persisting while held, and fading out in `180ms`.
+- **Family 1 — Connected Button Group (`.m3e-connected-group` / `.m3e-connected-btn`):**
+  - For all adjacent horizontal or vertical groups (`D/W/M/3M/Y`, Counter `Decrement/Reset/Increment`, Volume Rocker `.is-vertical`, Remote Nav/Transport, Segmented On/Off).
+  - Container uses `display: flex; gap: 2px;` (`.is-vertical { flex-direction: column; }`). **FORBIDDEN:** fused containers with `border-top` / `border-right` dividers.
+  - **Zero `transform: scale(...)`** on press (preserves the `2px` gap).
+  - 4-corner CSS variables lock outer pill corners (`--_r-outer: var(--m3e-connected-outer-radius, 26px)`) so `.is-pressed` ONLY tightens `--_r-inner` (`8px → 4px`) and `.is-selected:not(.is-pressed)` expands `--_r-inner` to `--_r-outer`.
+  - **CSS Gotcha (Proportional Radius Clamping):** Set `--m3e-connected-outer-radius` to exact half-height (horizontal, e.g. `20px` for `40px`, `26px` for `52px`) or half-width (vertical, e.g. `34px` for `68px`, `56px` for `112px`). Using `9999px` next to `8px` causes browsers to proportionally clamp the `8px` inner corners down to `~0px`!
+- **Family 2 — Square FAB / Tonal Square Button (`.m3e-square-fab`, optional `.is-elevated`):**
+  - Fixed `border-radius` (~28% of side: `14px` for `48px`, `16px` for `56px`) via `--m3e-fab-radius`.
+  - **NEVER** morph to circular (`50%` / `9999px`) and **NEVER** `scale()` on press. Feedback is 100% radial `.m3e-ripple` + persistent state layer.
+  - Floating FABs (Alarm/Timer/Calendar/To-Do `+`) add `.is-elevated` (`var(--md-sys-elevation-level3, 0 4px 12px rgba(0, 0, 0, 0.16))`); inline buttons stay flat.
+- **Family 3 — Isolated Circular Icon Button (`.m3e-icon-btn`):**
+  - Rests at `border-radius: 9999px`; `.is-pressed` morphs to `var(--m3e-icon-btn-pressed-radius, 14px)` with `m3ePress` (`120ms` min press + radial `.m3e-ripple`), no rigid scale jitter.
+
 ---
 
 ## 5. Typography & Layout Hierarchy

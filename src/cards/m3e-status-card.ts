@@ -58,6 +58,7 @@ import '../components/m3e-clock-picker';
 import type { ClockDialMode, ClockPickerChangeDetail } from '../components/m3e-clock-picker';
 import '../components/m3e-option-selector';
 import { startSheetDrag } from '../utils/sheet-drag';
+import { m3ePress } from '../utils/m3e-press';
 import { resolveOptionIcon } from '../features/m3e-selector-feature';
 
 const ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/;
@@ -2105,11 +2106,12 @@ export class M3EStatusCard extends LitElement {
             : nothing}
         </div>
 
-        <div class="counter-btn-group" role="group" aria-label=${isIt ? 'Controlli contatore' : 'Counter controls'}>
+        <div class="counter-btn-group m3e-connected-group" role="group" aria-label=${isIt ? 'Controlli contatore' : 'Counter controls'}>
           <button
             type="button"
-            class="counter-seg-btn is-secondary"
+            class="counter-seg-btn m3e-connected-btn is-secondary"
             ?disabled=${isUnavailable || atMin}
+            @pointerdown=${m3ePress}
             @click=${() => this._callCounterService('decrement')}
           >
             ${this._pending.isPending('counter:decrement')
@@ -2124,8 +2126,9 @@ export class M3EStatusCard extends LitElement {
 
           <button
             type="button"
-            class="counter-seg-btn is-neutral"
+            class="counter-seg-btn m3e-connected-btn is-neutral"
             ?disabled=${isUnavailable}
+            @pointerdown=${m3ePress}
             @click=${() => this._callCounterService('reset')}
           >
             ${this._pending.isPending('counter:reset')
@@ -2143,8 +2146,9 @@ export class M3EStatusCard extends LitElement {
 
           <button
             type="button"
-            class="counter-seg-btn is-primary"
+            class="counter-seg-btn m3e-connected-btn is-primary"
             ?disabled=${isUnavailable || atMax}
+            @pointerdown=${m3ePress}
             @click=${() => this._callCounterService('increment')}
           >
             ${this._pending.isPending('counter:increment')
@@ -7458,22 +7462,16 @@ export class M3EStatusCard extends LitElement {
       }
 
       .counter-btn-group {
-        display: flex;
-        flex-direction: row;
-        align-items: stretch;
         width: 100%;
-        gap: 2px;
       }
 
       .counter-seg-btn {
-        position: relative;
-        overflow: hidden;
         flex: 1 1 0;
         min-width: 0;
         height: 52px;
+        --m3e-connected-outer-radius: 26px;
         padding: 0 12px;
         border: 0;
-        border-radius: 8px;
         font: inherit;
         font-size: 14px;
         font-weight: 500;
@@ -7483,12 +7481,6 @@ export class M3EStatusCard extends LitElement {
         justify-content: center;
         gap: 6px;
         cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          transform var(--m3e-spring-spatial-fast, 200ms ease),
-          border-radius var(--m3e-spring-spatial-fast, 200ms ease),
-          background-color var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1)),
-          opacity var(--m3e-spring-effects-fast, 150ms cubic-bezier(0.2, 0, 0, 1));
       }
 
       .counter-seg-btn::before {
@@ -7503,19 +7495,6 @@ export class M3EStatusCard extends LitElement {
 
       .counter-seg-btn:hover:not(:disabled)::before {
         opacity: 0.08;
-      }
-
-      .counter-seg-btn:active:not(:disabled)::before {
-        opacity: 0.12;
-      }
-
-      /* Exact half-height (26px) prevents CSS proportional radius clamping of the 8px inner corners */
-      .counter-seg-btn:first-child {
-        border-radius: 26px 8px 8px 26px;
-      }
-
-      .counter-seg-btn:last-child {
-        border-radius: 8px 26px 26px 8px;
       }
 
       .counter-seg-btn svg {
@@ -7543,11 +7522,6 @@ export class M3EStatusCard extends LitElement {
       .counter-seg-btn.is-neutral {
         background: var(--md-sys-color-surface-container-highest, #33353b);
         color: var(--md-sys-color-on-surface, #e2e2e9);
-      }
-
-      .counter-seg-btn:active:not(:disabled) {
-        transform: scale(0.97);
-        border-radius: 12px;
       }
 
       .counter-seg-btn:disabled {

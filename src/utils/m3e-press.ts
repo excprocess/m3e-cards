@@ -1,0 +1,149 @@
+/**
+ * Universal Material 3 Expressive tactile press & radial ripple utility.
+ *
+ * Works natively inside Lit Shadow DOM with zero component state or re-renders:
+ * - Adds `.is-pressed` on `pointerdown` (primary button only).
+ * - Enforces a 120ms minimum press duration on quick taps (`pointerup`) so
+ *   corner morphing and ripple expansion are always smooth and visible.
+ * - Immediately cancels on `pointerleave` / `pointercancel`.
+ * - Spawns a `<span class="m3e-ripple">` anchored at the exact pointer coordinates,
+ *   expanding to cover the farthest corner in 240ms, persisting during hold,
+ *   and fading out in 180ms on release/cancel.
+ */
+
+const MIN_PRESS_MS = 120;
+const RIPPLE_FADE_MS = 200;
+
+interface ActivePressState {
+  cleanupListeners: () => void;
+  releaseTimer: number | null;
+}
+
+const activePressMap = new WeakMap<HTMLElement, ActivePressState>();
+
+function fadeAndRemoveRipple(ripple: HTMLSpanElement): void {
+  ripple.classList.add('is-fading');
+  window.setTimeout(() => {
+    ripple.remove();
+  }, RIPPLE_FADE_MS);
+}
+
+/**
+ * Triggers M3E press + radial ripple on a specific target element from a PointerEvent.
+ */
+export function triggerM3EPress(target: HTMLElement | null, e: PointerEvent): void {
+  if (!target || e.button !== 0) return;
+  if ((target as HTMLButtonElement).disabled || target.getAttribute('aria-disabled') === 'true') {
+    return;
+  }
+
+  // Cancel any pending release timer on the same target from a rapid previous tap
+  const prev = activePressMap.get(target);
+  if (prev) {
+    prev.cleanupListeners();
+    if (prev.releaseTimer !== null) {
+      window.clearTimeout(prev.releaseTimer);
+    }
+    activePressMap.delete(target);
+  }
+
+  const startTime = performance.now();
+  target.classList.add('is-pressed');
+
+  // Spawn radial ripple anchored at local pointer coordinates
+  const rect = target.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const maxDist = Math.hypot(
+    Math.max(x, rect.width - x),
+    Math.max(y, rect.height - y),
+  );
+  const size = Math.max(16, Math.ceil(maxDist * 2));
+
+  const ripple = document.createElement('span');
+  ripple.className = 'm3e-ripple';
+  ripple.setAttribute('aria-hidden', 'true');
+  ripple.style.left = `${x.toFixed(1)}px`;
+  ripple.style.top = `${y.toFixed(1)}px`;
+  ripple.style.width = `${size}px`;
+  ripple.style.height = `${size}px`;
+  target.appendChild(ripple);
+
+  let ended = false;
+  const state: ActivePressState = {
+    cleanupListeners: () => {},
+    releaseTimer: null,
+  };
+
+  const finish = (immediate: boolean) => {
+    if (ended) return;
+    ended = true;
+    state.cleanupListeners();
+
+    const doRelease = () => {
+      state.releaseTimer = null;
+      if (activePressMap.get(target) === state) {
+        activePressMap.delete(target);
+        target.classList.remove('is-pressed');
+      }
+      fadeAndRemoveRipple(ripple);
+    };
+
+    if (immediate) {
+      doRelease();
+      return;
+    }
+
+    const elapsed = performance.now() - startTime;
+    const remaining = Math.max(0, MIN_PRESS_MS - elapsed);
+    if (remaining > 0) {
+      state.releaseTimer = window.setTimeout(doRelease, remaining);
+    } else {
+      doRelease();
+    }
+  };
+
+  const onUp = () => finish(false);
+  const onCancel = () => finish(true);
+
+  target.addEventListener('pointerup', onUp, { passive: true });
+  target.addEventListener('pointerleave', onCancel, { passive: true });
+  target.addEventListener('pointercancel', onCancel, { passive: true });
+  window.addEventListener('pointerup', onUp, { passive: true });
+  window.addEventListener('pointercancel', onCancel, { passive: true });
+
+  state.cleanupListeners = () => {
+    target.removeEventListener('pointerup', onUp);
+    target.removeEventListener('pointerleave', onCancel);
+    target.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+  };
+
+  activePressMap.set(target, state);
+}
+
+/**
+ * Direct Lit template event handler: `@pointerdown=${m3ePress}`.
+ */
+export function m3ePress(e: PointerEvent): void {
+  triggerM3EPress(e.currentTarget as HTMLElement | null, e);
+}
+
+/**
+ * Imperative binder for non-Lit or ref-based elements. Returns a cleanup function.
+ */
+export function bindM3EPress(el: HTMLElement): () => void {
+  const handler = (e: PointerEvent) => triggerM3EPress(el, e);
+  el.addEventListener('pointerdown', handler, { passive: true });
+  return () => {
+    el.removeEventListener('pointerdown', handler);
+    const prev = activePressMap.get(el);
+    if (prev) {
+      prev.cleanupListeners();
+      if (prev.releaseTimer !== null) window.clearTimeout(prev.releaseTimer);
+      activePressMap.delete(el);
+    }
+    el.classList.remove('is-pressed');
+  };
+}

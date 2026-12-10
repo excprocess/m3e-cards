@@ -5,6 +5,7 @@ import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
+import { m3ePress } from '../utils/m3e-press';
 import '../editors/m3e-todo-card-editor';
 
 // HA TodoEntityFeature bitmask
@@ -551,8 +552,9 @@ export class M3ETodoCard extends LitElement {
             ? html`
                 <button
                   type="button"
-                  class="add-fab-btn"
+                  class="add-fab-btn m3e-square-fab is-elevated"
                   aria-label=${it ? 'Aggiungi attività' : 'Add task'}
+                  @pointerdown=${m3ePress}
                   @click=${(e: MouseEvent) =>
                     this._openCreatePopup((e.currentTarget as HTMLElement).getBoundingClientRect())}
                 >
@@ -923,21 +925,15 @@ export class M3ETodoCard extends LitElement {
 
       .add-fab-btn {
         appearance: none;
-        border: none;
-        width: 44px;
-        height: 44px;
-        border-radius: 9999px;
-        background: var(--md-sys-color-primary-container, #4c5c92);
-        color: var(--md-sys-color-on-primary-container, #ced7ff);
-        display: grid;
-        place-items: center;
+        width: 48px;
+        height: 48px;
         flex-shrink: 0;
-        cursor: pointer;
-        transition: transform var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.34, 1.45, 0.64, 1));
+        --m3e-fab-radius: 14px;
       }
 
-      .add-fab-btn:active {
-        transform: scale(0.9);
+      .add-fab-btn ha-icon {
+        --mdc-icon-size: 24px;
+        pointer-events: none;
       }
 
       /* Groups */

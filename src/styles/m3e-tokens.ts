@@ -256,6 +256,171 @@ export const m3eBaseStyles = css`
     opacity: 0 !important;
     background-color: transparent !important;
   }
+
+  /* =========================================================================
+     SHARED MATERIAL 3 EXPRESSIVE BUTTON PRIMITIVES & RADIAL RIPPLE
+     3 official families:
+       1. Connected Button Group (.m3e-connected-group / .m3e-connected-btn)
+       2. Square FAB / Tonal Square Button (.m3e-square-fab)
+       3. Isolated Circular Icon Button (.m3e-icon-btn)
+     Pair with m3ePress from src/utils/m3e-press.ts on pointerdown.
+     ========================================================================= */
+  @keyframes m3e-ripple-expand {
+    from {
+      transform: translate(-50%, -50%) scale(0);
+    }
+    to {
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+
+  .m3e-ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+    pointer-events: none;
+    z-index: 0;
+    transform: translate(-50%, -50%) scale(0);
+    animation: m3e-ripple-expand 240ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-ripple.is-fading {
+    opacity: 0 !important;
+  }
+
+  /* 1. M3E Connected Button Group (Horizontal & Vertical) */
+  .m3e-connected-group {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  .m3e-connected-group.is-vertical {
+    flex-direction: column;
+  }
+
+  .m3e-connected-btn {
+    --_r-outer: var(--m3e-connected-outer-radius, 26px);
+    --_r-inner: 8px;
+    --_tl: var(--_r-inner);
+    --_tr: var(--_r-inner);
+    --_br: var(--_r-inner);
+    --_bl: var(--_r-inner);
+
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: var(--_tl) var(--_tr) var(--_br) var(--_bl);
+    transition:
+      border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-connected-btn > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-connected-btn > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  /* Horizontal ends: outer corners locked at --_r-outer even during .is-pressed */
+  .m3e-connected-group:not(.is-vertical) > .m3e-connected-btn:first-child {
+    --_tl: var(--_r-outer);
+    --_bl: var(--_r-outer);
+  }
+
+  .m3e-connected-group:not(.is-vertical) > .m3e-connected-btn:last-child {
+    --_tr: var(--_r-outer);
+    --_br: var(--_r-outer);
+  }
+
+  /* Vertical ends (e.g. Volume Rocker): top & bottom outer corners locked at --_r-outer */
+  .m3e-connected-group.is-vertical > .m3e-connected-btn:first-child {
+    --_tl: var(--_r-outer);
+    --_tr: var(--_r-outer);
+  }
+
+  .m3e-connected-group.is-vertical > .m3e-connected-btn:last-child {
+    --_bl: var(--_r-outer);
+    --_br: var(--_r-outer);
+  }
+
+  /* Press: ONLY --_r-inner tightens (8px -> 4px). Outer pill corners never break! */
+  .m3e-connected-btn.is-pressed {
+    --_r-inner: 4px;
+  }
+
+  /* Selected at rest (for toggle/segmented groups like D/W/M/3M/Y): full pill */
+  .m3e-connected-btn.is-selected:not(.is-pressed) {
+    --_r-inner: var(--_r-outer);
+  }
+
+  /* 2. M3E Square FAB / Tonal Square Button (fixed ~28% radius, zero scale/morph) */
+  .m3e-square-fab {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    border: 0;
+    padding: 0;
+    border-radius: var(--m3e-fab-radius, 16px);
+    background: var(--md-sys-color-primary-container, #4c5c92);
+    color: var(--md-sys-color-on-primary-container, #ced7ff);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition:
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-square-fab.is-elevated {
+    box-shadow: var(--md-sys-elevation-level3, 0 4px 12px rgba(0, 0, 0, 0.16));
+  }
+
+  .m3e-square-fab > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-square-fab > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  /* 3. M3E Isolated Circular Icon Button (circle -> rounded square on .is-pressed + ripple) */
+  .m3e-icon-btn {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: 9999px;
+    transition:
+      border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-icon-btn.is-pressed {
+    border-radius: var(--m3e-icon-btn-pressed-radius, 14px);
+  }
+
+  .m3e-icon-btn > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-icon-btn > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
 `;
 
 /**

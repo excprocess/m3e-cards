@@ -5,6 +5,7 @@ import { m3eBaseStyles, m3eDialogStyles } from '../styles/m3e-tokens';
 import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
+import { m3ePress } from '../utils/m3e-press';
 import '../editors/m3e-calendar-card-editor';
 
 // HA CalendarEntityFeature bitmask
@@ -822,8 +823,9 @@ export class M3ECalendarCard extends LitElement {
               ? html`
                   <button
                     type="button"
-                    class="nav-icon-btn tonal"
+                    class="add-fab-btn m3e-square-fab is-elevated"
                     aria-label=${it ? 'Nuovo evento' : 'New event'}
+                    @pointerdown=${m3ePress}
                     @click=${(e: MouseEvent) =>
                       this._openCreatePopup((e.currentTarget as HTMLElement).getBoundingClientRect())}
                   >
@@ -1336,8 +1338,9 @@ export class M3ECalendarCard extends LitElement {
       /* Header */
       .cal-header {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
+        flex-wrap: wrap;
         gap: 8px;
       }
 
@@ -1403,10 +1406,18 @@ export class M3ECalendarCard extends LitElement {
         transform: scale(0.9);
       }
 
-      .nav-icon-btn.tonal {
-        background: var(--md-sys-color-secondary-container, #40465c);
-        color: var(--md-sys-color-on-secondary-container, #afb4ce);
+      .add-fab-btn {
+        appearance: none;
+        width: 48px;
+        height: 48px;
         margin-left: 2px;
+        flex-shrink: 0;
+        --m3e-fab-radius: 14px;
+      }
+
+      .add-fab-btn ha-icon {
+        --mdc-icon-size: 24px;
+        pointer-events: none;
       }
 
       /* Date Grid */

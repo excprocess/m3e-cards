@@ -20,6 +20,7 @@ import { resolveEntityName } from '../utils/entity-display';
 import { t } from '../utils/i18n';
 import { closeModalDialog, forceCloseDialog, openModalDialog } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
+import { m3ePress } from '../utils/m3e-press';
 import {
   executeRemoteCommand,
   findSiblingEntityId,
@@ -723,11 +724,12 @@ export class M3ERemoteCard extends LitElement {
 
                 ${showVolume
                   ? html`
-                      <div class="volume-rocker" role="group" aria-label="Volume">
+                      <div class="volume-rocker m3e-connected-group is-vertical" role="group" aria-label="Volume">
                         <button
                           type="button"
-                          class="vol-btn"
+                          class="vol-btn m3e-connected-btn"
                           aria-label="Volume up"
+                          @pointerdown=${m3ePress}
                           @click=${() => this._triggerKey('volume_up')}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -736,9 +738,10 @@ export class M3ERemoteCard extends LitElement {
                         </button>
                         <button
                           type="button"
-                          class="vol-btn is-mute ${isMuted ? 'is-muted' : ''}"
+                          class="vol-btn m3e-connected-btn is-mute ${isMuted ? 'is-muted is-selected' : ''}"
                           aria-label=${isMuted ? t(this.hass, 'unmute') : t(this.hass, 'mute')}
                           aria-pressed=${String(isMuted)}
+                          @pointerdown=${m3ePress}
                           @click=${() => {
                             this._pending.start('mute', String(isMuted));
                             this._triggerKey(isMuted ? 'unmute' : 'mute');
@@ -766,8 +769,9 @@ export class M3ERemoteCard extends LitElement {
                         </button>
                         <button
                           type="button"
-                          class="vol-btn"
+                          class="vol-btn m3e-connected-btn"
                           aria-label="Volume down"
+                          @pointerdown=${m3ePress}
                           @click=${() => this._triggerKey('volume_down')}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -784,11 +788,12 @@ export class M3ERemoteCard extends LitElement {
         <!-- 3 Essential Navigation Buttons: Back | Home | Assist -->
         ${showEssentials
           ? html`
-              <div class="essential-row">
+              <div class="essential-row m3e-connected-group">
                 <button
                   type="button"
-                  class="essential-btn"
+                  class="essential-btn m3e-connected-btn"
                   aria-label="Back"
+                  @pointerdown=${m3ePress}
                   @click=${() => this._triggerKey('back')}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -801,8 +806,9 @@ export class M3ERemoteCard extends LitElement {
 
                 <button
                   type="button"
-                  class="essential-btn is-home"
+                  class="essential-btn m3e-connected-btn is-home"
                   aria-label="Home"
+                  @pointerdown=${m3ePress}
                   @click=${() => this._triggerKey('home')}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -817,8 +823,9 @@ export class M3ERemoteCard extends LitElement {
                   ? html`
                       <button
                         type="button"
-                        class="essential-btn is-assist"
+                        class="essential-btn m3e-connected-btn is-assist"
                         aria-label="Assistant"
+                        @pointerdown=${m3ePress}
                         @click=${() => this._triggerKey('assist')}
                       >
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -837,11 +844,12 @@ export class M3ERemoteCard extends LitElement {
         <!-- M3 Expressive Transport Row -->
         ${showTransport
           ? html`
-              <div class="transport-row">
+              <div class="transport-row m3e-connected-group">
                 <button
                   type="button"
-                  class="transport-icon is-prev"
+                  class="transport-icon m3e-connected-btn is-prev"
                   aria-label=${t(this.hass, 'previous')}
+                  @pointerdown=${m3ePress}
                   @click=${() => this._triggerKey('prev')}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -851,9 +859,10 @@ export class M3ERemoteCard extends LitElement {
 
                 <button
                   type="button"
-                  class="transport-circle ${isPlaying ? 'is-active' : ''}"
+                  class="transport-circle m3e-connected-btn ${isPlaying ? 'is-active is-selected' : ''}"
                   aria-label=${t(this.hass, 'play')}
                   aria-pressed=${String(isPlaying)}
+                  @pointerdown=${m3ePress}
                   @click=${() => {
                     this._pending.start('play', String(media?.state ?? ''));
                     this._triggerKey('play');
@@ -873,9 +882,10 @@ export class M3ERemoteCard extends LitElement {
 
                 <button
                   type="button"
-                  class="transport-circle ${isPaused ? 'is-active' : ''}"
+                  class="transport-circle m3e-connected-btn ${isPaused ? 'is-active is-selected' : ''}"
                   aria-label=${t(this.hass, 'pause')}
                   aria-pressed=${String(isPaused)}
+                  @pointerdown=${m3ePress}
                   @click=${() => {
                     this._pending.start('pause', String(media?.state ?? ''));
                     this._triggerKey('pause');
@@ -893,8 +903,9 @@ export class M3ERemoteCard extends LitElement {
 
                 <button
                   type="button"
-                  class="transport-icon is-next"
+                  class="transport-icon m3e-connected-btn is-next"
                   aria-label=${t(this.hass, 'next')}
+                  @pointerdown=${m3ePress}
                   @click=${() => this._triggerKey('next')}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1536,19 +1547,10 @@ export class M3ERemoteCard extends LitElement {
       .hero-grid.is-volume-only .volume-rocker {
         width: 112px;
         height: 224px;
-        border-radius: 9999px;
-        overflow: hidden;
-        gap: 0;
-        background: var(--md-sys-color-surface-container-high, #282930);
       }
 
       .hero-grid.is-volume-only .vol-btn {
-        border-radius: 0;
-        background: transparent;
-      }
-
-      .hero-grid.is-volume-only .vol-btn + .vol-btn {
-        border-top: 1px solid var(--md-sys-color-outline-variant, rgba(142, 144, 153, 0.32));
+        --m3e-connected-outer-radius: 56px;
       }
 
       /* Gesture Touchpad */
@@ -1689,26 +1691,17 @@ export class M3ERemoteCard extends LitElement {
         display: flex;
         flex-direction: column;
         padding: 0;
-        gap: 3px;
       }
 
       .vol-btn {
-        position: relative;
-        overflow: hidden;
         flex: 1 1 0;
         border: 0;
-        border-radius: 10px;
+        --m3e-connected-outer-radius: 34px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
         place-items: center;
         cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          background-color var(--m3e-spring-effects-fast),
-          color var(--m3e-spring-effects-fast),
-          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
-          transform var(--m3e-spring-spatial-fast);
       }
 
       .vol-btn::before {
@@ -1725,37 +1718,9 @@ export class M3ERemoteCard extends LitElement {
         opacity: 0.08;
       }
 
-      .vol-btn:active::before {
-        opacity: 0.14;
-      }
-
-      .vol-btn:first-child {
-        border-radius: 34px 34px 10px 10px;
-      }
-
-      .vol-btn:last-child {
-        border-radius: 10px 10px 34px 34px;
-      }
-
-      .vol-btn:first-child:active {
-        transform: translateY(-2px) scale(0.95);
-        border-radius: 16px;
-      }
-
-      .vol-btn.is-mute:active {
-        transform: scale(0.94);
-        border-radius: 16px;
-      }
-
-      .vol-btn:last-child:active {
-        transform: translateY(2px) scale(0.95);
-        border-radius: 16px;
-      }
-
       .vol-btn.is-muted {
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
-        border-radius: 18px;
       }
 
       .vol-btn svg {
@@ -1767,30 +1732,19 @@ export class M3ERemoteCard extends LitElement {
 
       /* Connected M3 Expressive Navigation Group (Back | Home | Assist) */
       .essential-row {
-        display: flex;
-        align-items: stretch;
-        gap: 3px;
         width: 100%;
       }
 
       .essential-btn {
-        position: relative;
-        overflow: hidden;
         flex: 1 1 0;
         height: 54px;
         border: 0;
         padding: 0;
-        border-radius: 10px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
         place-items: center;
         cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
-          background-color var(--m3e-spring-effects-fast);
-        -webkit-tap-highlight-color: transparent;
       }
 
       .essential-btn::before {
@@ -1807,18 +1761,6 @@ export class M3ERemoteCard extends LitElement {
         opacity: 0.08;
       }
 
-      .essential-btn:active::before {
-        opacity: 0.12;
-      }
-
-      .essential-btn:first-child {
-        border-radius: 27px 10px 10px 27px;
-      }
-
-      .essential-btn:last-child {
-        border-radius: 10px 27px 27px 10px;
-      }
-
       .essential-btn.is-home {
         flex: 1.25 1 0;
         background: var(--md-sys-color-secondary-container, #3b4858);
@@ -1828,11 +1770,6 @@ export class M3ERemoteCard extends LitElement {
       .essential-btn.is-assist {
         background: var(--md-sys-color-tertiary-container, #573e5c);
         color: var(--md-sys-color-on-tertiary-container, #fad8fd);
-      }
-
-      .essential-btn:active {
-        transform: scale(0.96);
-        border-radius: 14px;
       }
 
       .essential-btn svg {
@@ -1849,32 +1786,20 @@ export class M3ERemoteCard extends LitElement {
 
       /* Connected M3 Expressive Transport Group (Prev | Play | Pause | Next) */
       .transport-row {
-        display: flex;
-        align-items: stretch;
-        gap: 3px;
         width: 100%;
       }
 
       .transport-icon,
       .transport-circle {
-        position: relative;
-        overflow: hidden;
         flex: 1 1 0;
         height: 48px;
         border: 0;
         padding: 0;
-        border-radius: 8px;
         background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         cursor: pointer;
         display: grid;
         place-items: center;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
-          background-color var(--m3e-spring-effects-default),
-          color var(--m3e-spring-effects-default);
-        -webkit-tap-highlight-color: transparent;
       }
 
       .transport-icon::before,
@@ -1893,42 +1818,13 @@ export class M3ERemoteCard extends LitElement {
         opacity: 0.08;
       }
 
-      .transport-icon:active::before,
-      .transport-circle:active::before {
-        opacity: 0.12;
-      }
-
-      .transport-row > :first-child {
-        border-radius: 24px 8px 8px 24px;
-      }
-
-      .transport-row > :last-child {
-        border-radius: 8px 24px 24px 8px;
-      }
-
       .transport-icon {
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
       }
 
-      .transport-icon.is-prev:active {
-        transform: translateX(-3px) scale(0.96);
-        border-radius: 12px;
-      }
-
-      .transport-icon.is-next:active {
-        transform: translateX(3px) scale(0.96);
-        border-radius: 12px;
-      }
-
       .transport-circle.is-active {
-        border-radius: 14px;
         background: var(--md-sys-color-primary-container, #364067);
         color: var(--md-sys-color-on-primary-container, #dce2ff);
-      }
-
-      .transport-circle:active {
-        transform: scale(0.96);
-        border-radius: 12px;
       }
 
       .transport-icon svg,

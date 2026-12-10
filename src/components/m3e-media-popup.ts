@@ -17,6 +17,7 @@ import { ArtworkPalette, extractArtworkPalette } from '../utils/artwork-color';
 import { t } from '../utils/i18n';
 import { PendingActionController } from '../utils/pending-action';
 import { startSheetDrag } from '../utils/sheet-drag';
+import { m3ePress } from '../utils/m3e-press';
 import './m3e-loading-indicator';
 import './m3e-option-selector';
 
@@ -680,10 +681,11 @@ export class M3EMediaPopup extends LitElement {
                 <div class="transport-row">
                   <button
                     type="button"
-                    class="ctrl-btn toggle-ctrl ${shuffleOn ? 'is-active' : ''}"
+                    class="ctrl-btn m3e-icon-btn toggle-ctrl ${shuffleOn ? 'is-active' : ''}"
                     aria-label=${t(this.hass, 'shuffle')}
                     aria-pressed=${String(shuffleOn)}
                     title=${shuffleOn ? 'Casuale attivo' : 'Attiva casuale'}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._toggleShuffle()}
                   >
                     ${this._pending.isPending('shuffle')
@@ -700,8 +702,9 @@ export class M3EMediaPopup extends LitElement {
 
                   <button
                     type="button"
-                    class="ctrl-btn skip-ctrl is-prev"
+                    class="ctrl-btn m3e-icon-btn skip-ctrl is-prev"
                     aria-label=${t(this.hass, 'previous')}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._skipTrack('prev')}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -711,8 +714,9 @@ export class M3EMediaPopup extends LitElement {
 
                   <button
                     type="button"
-                    class="play-hero ${isPlaying ? 'is-playing' : 'is-paused'}"
+                    class="play-hero m3e-icon-btn ${isPlaying ? 'is-playing' : 'is-paused'}"
                     aria-label=${isPlaying ? t(this.hass, 'pause') : t(this.hass, 'play')}
+                    @pointerdown=${m3ePress}
                     @click=${() => {
                       this._pending.start('play', String(entity?.state ?? ''));
                       this._call('media_play_pause');
@@ -739,8 +743,9 @@ export class M3EMediaPopup extends LitElement {
 
                   <button
                     type="button"
-                    class="ctrl-btn skip-ctrl is-next"
+                    class="ctrl-btn m3e-icon-btn skip-ctrl is-next"
                     aria-label=${t(this.hass, 'next')}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._skipTrack('next')}
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -750,7 +755,7 @@ export class M3EMediaPopup extends LitElement {
 
                   <button
                     type="button"
-                    class="ctrl-btn toggle-ctrl ${repeatMode !== 'off' ? 'is-active' : ''}"
+                    class="ctrl-btn m3e-icon-btn toggle-ctrl ${repeatMode !== 'off' ? 'is-active' : ''}"
                     aria-label=${t(this.hass, 'repeat')}
                     aria-pressed=${String(repeatMode !== 'off')}
                     title=${repeatMode === 'one'
@@ -758,6 +763,7 @@ export class M3EMediaPopup extends LitElement {
                       : repeatMode === 'all'
                         ? 'Ripeti tutto'
                         : 'Ripetizione spenta'}
+                    @pointerdown=${m3ePress}
                     @click=${() => this._cycleRepeat()}
                   >
                     ${this._pending.isPending('repeat')
@@ -1383,24 +1389,16 @@ export class M3EMediaPopup extends LitElement {
          M3 EXPRESSIVE TRANSPORT ROW (Toggle Squircle + Tonal Skip + Filled Hero)
          ===================================================================== */
       .ctrl-btn {
-        position: relative;
-        overflow: hidden;
         width: 44px;
         height: 44px;
         border: 0;
-        border-radius: 22px;
         background: var(--md-sys-color-surface-container-high, #24252d);
         color: var(--md-sys-color-on-surface-variant, #c4c6d0);
         display: grid;
         place-items: center;
         cursor: pointer;
         padding: 0;
-        transition:
-          border-radius var(--m3e-spring-bouncy),
-          transform var(--m3e-spring-spatial-fast),
-          color var(--m3e-spring-effects-fast),
-          background-color var(--m3e-spring-effects-fast);
-        -webkit-tap-highlight-color: transparent;
+        --m3e-icon-btn-pressed-radius: 12px;
       }
 
       .ctrl-btn::before {
@@ -1417,10 +1415,6 @@ export class M3EMediaPopup extends LitElement {
         opacity: 0.08;
       }
 
-      .ctrl-btn:active::before {
-        opacity: 0.12;
-      }
-
       .ctrl-btn svg {
         position: relative;
         z-index: 1;
@@ -1435,16 +1429,15 @@ export class M3EMediaPopup extends LitElement {
         color: var(--md-sys-color-on-tertiary-container, #fad8fd);
       }
 
-      .ctrl-btn.toggle-ctrl:active {
+      .ctrl-btn.toggle-ctrl.is-pressed {
         border-radius: 10px;
-        transform: scale(0.9);
       }
 
       /* Tonal Medium-Emphasis Skip Buttons (Previous / Next) */
       .ctrl-btn.skip-ctrl {
         width: 52px;
         height: 52px;
-        border-radius: 26px;
+        --m3e-icon-btn-pressed-radius: 14px;
         background: var(--md-sys-color-secondary-container, #3b4858);
         color: var(--md-sys-color-on-secondary-container, #d7e3f7);
       }
@@ -1454,43 +1447,25 @@ export class M3EMediaPopup extends LitElement {
         height: 24px;
       }
 
-      .ctrl-btn.is-prev:active {
-        border-radius: 14px;
-        transform: translateX(-4px) scale(0.92);
-      }
-
-      .ctrl-btn.is-next:active {
-        border-radius: 14px;
-        transform: translateX(4px) scale(0.92);
-      }
-
       /* High-Emphasis Filled Hero Play/Pause (Circle when paused -> Squircle when playing) */
       .play-hero {
-        position: relative;
-        overflow: hidden;
         width: 72px;
         height: 72px;
         border: 0;
-        border-radius: 36px;
+        --m3e-icon-btn-pressed-radius: 16px;
         background: var(--mp-accent, var(--md-sys-color-primary, #a8c7fa));
         color: var(--mp-on-accent, var(--md-sys-color-on-primary, #062e6f));
         display: grid;
         place-items: center;
         cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          border-radius var(--m3e-spring-bouncy),
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-default);
       }
 
       .play-hero.is-playing {
         border-radius: 22px;
       }
 
-      .play-hero:active {
+      .play-hero.is-pressed {
         border-radius: 16px;
-        transform: scale(0.93);
       }
 
       .play-hero svg {

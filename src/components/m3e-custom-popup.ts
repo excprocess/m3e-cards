@@ -8,6 +8,7 @@ import type {
   M3ECustomPopupSelectorItem,
 } from '../types/home-assistant';
 import type { RemoteSelectorRequest } from '../utils/remote-custom-controls';
+import { m3ePress } from '../utils/m3e-press';
 
 const RUNNING_STATES = new Set(['on', 'playing', 'cleaning', 'active', 'open', 'heating', 'cooling']);
 
@@ -671,19 +672,21 @@ export class M3ECustomPopup extends LitElement {
                 ${cfg.show_volume
                   ? volumeMode === 'buttons'
                     ? html`
-                        <div class="volume-rocker" role="group" aria-label=${cfg.volume_name || 'Volume'}>
+                        <div class="volume-rocker m3e-connected-group is-vertical" role="group" aria-label=${cfg.volume_name || 'Volume'}>
                           <button
                             type="button"
-                            class="rocker-btn"
+                            class="rocker-btn m3e-connected-btn"
                             aria-label=${it ? 'Alza volume' : 'Volume up'}
+                            @pointerdown=${m3ePress}
                             @click=${() => void this._stepVolume('up')}
                           >
                             <ha-icon icon=${cfg.volume_icon?.trim() || 'mdi:volume-high'}></ha-icon>
                           </button>
                           <button
                             type="button"
-                            class="rocker-btn"
+                            class="rocker-btn m3e-connected-btn"
                             aria-label=${it ? 'Abbassa volume' : 'Volume down'}
+                            @pointerdown=${m3ePress}
                             @click=${() => void this._stepVolume('down')}
                           >
                             <ha-icon icon="mdi:volume-medium"></ha-icon>
@@ -746,22 +749,24 @@ export class M3ECustomPopup extends LitElement {
 
         ${cfg.show_on_off
           ? html`
-              <div class="segmented-power" role="group" aria-label="On Off">
+              <div class="segmented-power m3e-connected-group" role="group" aria-label="On Off">
                 <button
                   type="button"
-                  class="seg-btn"
+                  class="seg-btn m3e-connected-btn ${powerOn ? 'is-selected' : ''}"
                   aria-pressed=${String(powerOn)}
+                  @pointerdown=${m3ePress}
                   @click=${() => void this._setPower(true)}
                 >
-                  ${onLabel}
+                  <span>${onLabel}</span>
                 </button>
                 <button
                   type="button"
-                  class="seg-btn"
+                  class="seg-btn m3e-connected-btn ${!powerOn ? 'is-selected' : ''}"
                   aria-pressed=${String(!powerOn)}
+                  @pointerdown=${m3ePress}
                   @click=${() => void this._setPower(false)}
                 >
-                  ${offLabel}
+                  <span>${offLabel}</span>
                 </button>
               </div>
             `
@@ -775,34 +780,38 @@ export class M3ECustomPopup extends LitElement {
                       <div class="player-row">
                         <button
                           type="button"
-                          class="player-icon-btn"
+                          class="player-icon-btn m3e-icon-btn"
                           aria-label=${it ? 'Precedente' : 'Previous'}
+                          @pointerdown=${m3ePress}
                           @click=${() => void this._triggerMediaButton('prev')}
                         >
                           <ha-icon icon="mdi:skip-previous"></ha-icon>
                         </button>
                         <button
                           type="button"
-                          class="player-circle-btn"
+                          class="player-circle-btn m3e-icon-btn"
                           aria-label=${it ? 'Riproduci' : 'Play'}
                           aria-pressed=${String(isPlaying)}
+                          @pointerdown=${m3ePress}
                           @click=${() => void this._triggerMediaButton('play')}
                         >
                           <ha-icon icon="mdi:play"></ha-icon>
                         </button>
                         <button
                           type="button"
-                          class="player-circle-btn"
+                          class="player-circle-btn m3e-icon-btn"
                           aria-label=${it ? 'Pausa' : 'Pause'}
                           aria-pressed=${String(!isPlaying && Boolean(mediaObj))}
+                          @pointerdown=${m3ePress}
                           @click=${() => void this._triggerMediaButton('pause')}
                         >
                           <ha-icon icon="mdi:pause"></ha-icon>
                         </button>
                         <button
                           type="button"
-                          class="player-icon-btn"
+                          class="player-icon-btn m3e-icon-btn"
                           aria-label=${it ? 'Successivo' : 'Next'}
+                          @pointerdown=${m3ePress}
                           @click=${() => void this._triggerMediaButton('next')}
                         >
                           <ha-icon icon="mdi:skip-next"></ha-icon>
@@ -995,34 +1004,17 @@ export class M3ECustomPopup extends LitElement {
       .volume-rocker {
         width: 112px;
         height: 224px;
-        border-radius: 9999px;
-        overflow: hidden;
-        background: var(--md-sys-color-surface-container-high, #282930);
-        display: flex;
-        flex-direction: column;
       }
 
       .rocker-btn {
         flex: 1 1 0;
         border: 0;
-        background: transparent;
+        --m3e-connected-outer-radius: 56px;
+        background: var(--md-sys-color-surface-container-high, #282930);
         color: var(--md-sys-color-on-surface, #e3e2e6);
         display: grid;
         place-items: center;
         cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          background-color var(--m3e-spring-effects-fast),
-          transform var(--m3e-spring-spatial-fast);
-      }
-
-      .rocker-btn + .rocker-btn {
-        border-top: 1px solid var(--md-sys-color-outline-variant, rgba(142, 144, 153, 0.32));
-      }
-
-      .rocker-btn:active {
-        transform: scale(0.95);
-        background: color-mix(in srgb, currentColor 8%, transparent);
       }
 
       .rocker-btn ha-icon {
@@ -1075,45 +1067,28 @@ export class M3ECustomPopup extends LitElement {
 
       /* 5. On / Off Segmented Control */
       .segmented-power {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
         width: 100%;
-        border-radius: 9999px;
-        overflow: hidden;
       }
 
       .seg-btn {
+        flex: 1 1 0;
         min-height: 52px;
-        border: 2px solid transparent;
+        --m3e-connected-outer-radius: 26px;
+        border: 0;
         background: var(--md-sys-color-surface-container-high, #292a2e);
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
         font-family: inherit;
         font-size: 14px;
         font-weight: 500;
         cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast),
-          color var(--m3e-spring-effects-fast),
-          border-color var(--m3e-spring-effects-fast);
-      }
-
-      .seg-btn:first-child {
-        border-radius: 9999px 0 0 9999px;
-      }
-
-      .seg-btn:last-child {
-        border-radius: 0 9999px 9999px 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
 
       .seg-btn[aria-pressed='true'] {
         background: var(--md-sys-color-secondary-container, #40465c);
         color: var(--md-sys-color-on-secondary-container, #dbe1ff);
-        border-color: var(--md-sys-color-primary, #b5c4ff);
-      }
-
-      .seg-btn:active {
-        transform: scale(0.98);
       }
 
       /* 6 & 7. Media Player + Single Selector */
@@ -1134,16 +1109,13 @@ export class M3ECustomPopup extends LitElement {
         width: 48px;
         height: 48px;
         border: none;
-        border-radius: 9999px;
+        --m3e-icon-btn-pressed-radius: 14px;
         background: transparent;
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast);
       }
 
       .player-icon-btn:hover {
@@ -1154,27 +1126,18 @@ export class M3ECustomPopup extends LitElement {
         width: 56px;
         height: 56px;
         border: none;
-        border-radius: 9999px;
+        --m3e-icon-btn-pressed-radius: 16px;
         background: var(--md-sys-color-surface-container-high, #292a2e);
         color: var(--md-sys-color-on-surface, #e4e2e7);
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        transition:
-          transform var(--m3e-spring-spatial-fast),
-          background-color var(--m3e-spring-effects-fast),
-          color var(--m3e-spring-effects-fast);
       }
 
       .player-circle-btn[aria-pressed='true'] {
         background: var(--md-sys-color-primary-container, #4c5c92);
         color: var(--md-sys-color-on-primary-container, #ced7ff);
-      }
-
-      .player-icon-btn:active,
-      .player-circle-btn:active {
-        transform: scale(0.9);
       }
 
       /* 7 & 8. Selectors */

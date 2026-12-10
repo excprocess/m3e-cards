@@ -13,6 +13,7 @@ import {
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { PendingActionController, PENDING_PROP } from '../utils/pending-action';
 import { getLocale } from '../utils/i18n';
+import { triggerM3EPress } from '../utils/m3e-press';
 import '../components/m3e-loading-indicator';
 import '../components/m3e-clock-picker';
 import '../components/m3e-option-selector';
@@ -779,6 +780,11 @@ export class M3EAlarmCard extends LitElement {
           class="transparent-add-btn"
           title=${it ? 'Nuova sveglia Alexa' : 'New Alexa alarm'}
           aria-label=${it ? 'Nuova sveglia Alexa' : 'New Alexa alarm'}
+          @pointerdown=${(e: PointerEvent) =>
+            triggerM3EPress(
+              (e.currentTarget as HTMLElement).querySelector('.add-fab-circle'),
+              e,
+            )}
           @click=${(e: MouseEvent) => {
             if (this._dragMoved) {
               this._dragMoved = false;
@@ -788,7 +794,7 @@ export class M3EAlarmCard extends LitElement {
             void this._openPopup('create', null, rect);
           }}
         >
-          <span class="add-fab-circle">
+          <span class="add-fab-circle m3e-square-fab is-elevated">
             <ha-icon icon="mdi:plus"></ha-icon>
           </span>
         </button>
@@ -1281,21 +1287,9 @@ export class M3EAlarmCard extends LitElement {
       }
 
       .add-fab-circle {
-        width: 54px;
-        height: 54px;
-        border-radius: 18px;
-        background: var(--md-sys-color-primary-container);
-        color: var(--md-sys-color-on-primary-container);
-        display: grid;
-        place-items: center;
-        transition:
-          border-radius 220ms cubic-bezier(0.2, 0, 0, 1),
-          transform 220ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .transparent-add-btn:active .add-fab-circle {
-        border-radius: 27px;
-        transform: scale(0.91);
+        width: 56px;
+        height: 56px;
+        --m3e-fab-radius: 16px;
       }
 
       .add-fab-circle ha-icon {

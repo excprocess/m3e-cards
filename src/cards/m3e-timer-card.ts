@@ -7,6 +7,7 @@ import { openModalDialog, closeModalDialog, forceCloseDialog } from '../utils/di
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { PendingActionController, PENDING_PROP } from '../utils/pending-action';
 import { getLocale } from '../utils/i18n';
+import { triggerM3EPress } from '../utils/m3e-press';
 import '../components/m3e-loading-indicator';
 import '../editors/m3e-timer-card-editor';
 
@@ -1552,6 +1553,11 @@ export class M3eTimerCard extends LitElement {
           class="transparent-add-btn"
           title=${it ? 'Crea nuovo timer' : 'Create new timer'}
           aria-label=${it ? 'Crea nuovo timer' : 'Create new timer'}
+          @pointerdown=${(e: PointerEvent) =>
+            triggerM3EPress(
+              (e.currentTarget as HTMLElement).querySelector('.add-fab-circle'),
+              e,
+            )}
           @click=${(e: MouseEvent) => {
             if (this._dragMoved) {
               this._dragMoved = false;
@@ -1561,7 +1567,7 @@ export class M3eTimerCard extends LitElement {
             void this._openPopup('create', null, rect);
           }}
         >
-          <span class="add-fab-circle">
+          <span class="add-fab-circle m3e-square-fab is-elevated">
             <ha-icon icon="mdi:plus"></ha-icon>
           </span>
         </button>
@@ -2012,11 +2018,6 @@ export class M3eTimerCard extends LitElement {
         -webkit-tap-highlight-color: transparent;
       }
 
-      .transparent-add-btn:active .add-fab-circle {
-        border-radius: 28px;
-        transform: scale(0.91);
-      }
-
       @media (max-width: 520px) {
         .carousel-slide.is-half {
           width: calc(78% - 5px);
@@ -2421,19 +2422,7 @@ export class M3eTimerCard extends LitElement {
       .add-fab-circle {
         width: 56px;
         height: 56px;
-        border-radius: 18px;
-        background: var(--md-sys-color-primary-container);
-        color: var(--md-sys-color-on-primary-container);
-        display: grid;
-        place-items: center;
-        transition:
-          border-radius var(--m3e-spring-spatial-fast),
-          transform var(--m3e-spring-spatial-fast);
-      }
-
-      .add-timer-card:active .add-fab-circle {
-        border-radius: 9999px;
-        transform: scale(0.92);
+        --m3e-fab-radius: 16px;
       }
 
       .add-fab-circle ha-icon {
