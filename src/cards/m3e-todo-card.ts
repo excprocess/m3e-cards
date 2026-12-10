@@ -552,7 +552,7 @@ export class M3ETodoCard extends LitElement {
             ? html`
                 <button
                   type="button"
-                  class="add-fab-btn m3e-square-fab is-elevated"
+                  class="add-fab-btn"
                   aria-label=${it ? 'Aggiungi attività' : 'Add task'}
                   @pointerdown=${m3ePress}
                   @click=${(e: MouseEvent) =>
@@ -738,7 +738,7 @@ export class M3ETodoCard extends LitElement {
           <button
             type="button"
             role="checkbox"
-            class="m3-check-btn ${isChecked ? 'is-checked' : ''}"
+            class="m3e-check-btn ${isChecked ? 'is-checked' : ''}"
             aria-checked=${String(isChecked)}
             aria-label=${isCompletedRow
               ? it
@@ -753,10 +753,10 @@ export class M3ETodoCard extends LitElement {
               this._toggleItemStatus(item, !isCompletedRow);
             }}
           >
-            <span class="m3-check-state-layer" aria-hidden="true"></span>
-            <span class="m3-check-box">
-              <svg class="m3-check-svg" viewBox="0 0 18 18" aria-hidden="true">
-                <path class="m3-check-path" d="M3.8 9.2L7.3 12.7L14.2 5.5" />
+            <span class="m3e-check-state-layer" aria-hidden="true"></span>
+            <span class="m3e-check-box">
+              <svg class="m3e-check-svg" viewBox="0 0 18 18" aria-hidden="true">
+                <path class="m3e-check-path" d="M3.8 9.2L7.3 12.7L14.2 5.5" />
               </svg>
             </span>
           </button>
@@ -924,15 +924,47 @@ export class M3ETodoCard extends LitElement {
       }
 
       .add-fab-btn {
+        position: relative;
+        overflow: hidden;
+        user-select: none;
         appearance: none;
-        width: 48px;
+        width: 68px;
         height: 48px;
+        border: 0;
+        padding: 0;
+        border-radius: 24px;
+        background: var(--md-sys-color-primary-container, #4c5c92);
+        color: var(--md-sys-color-on-primary-container, #ced7ff);
+        display: grid;
+        place-items: center;
         flex-shrink: 0;
-        --m3e-fab-radius: 14px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
+          background-color var(--m3e-spring-effects-default),
+          color var(--m3e-spring-effects-default);
+      }
+
+      .add-fab-btn:hover {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-primary-container, #ced7ff) 8%,
+          var(--md-sys-color-primary-container, #4c5c92)
+        );
+      }
+
+      .add-fab-btn.is-pressed,
+      .add-fab-btn:active {
+        transform: scale(0.92);
+        border-radius: 16px;
       }
 
       .add-fab-btn ha-icon {
-        --mdc-icon-size: 24px;
+        position: relative;
+        z-index: 1;
+        --mdc-icon-size: 26px;
         pointer-events: none;
       }
 
@@ -1204,105 +1236,6 @@ export class M3ETodoCard extends LitElement {
         font-weight: 500;
         font-variant-numeric: tabular-nums;
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
-      }
-
-      /* Material 3 Checkbox */
-      @keyframes m3-check-bounce {
-        0% {
-          transform: scale(1);
-        }
-        35% {
-          transform: scale(0.84);
-        }
-        75% {
-          transform: scale(1.08);
-        }
-        100% {
-          transform: scale(1);
-        }
-      }
-
-      .m3-check-btn {
-        appearance: none;
-        border: none;
-        position: relative;
-        width: 44px;
-        height: 44px;
-        border-radius: 9999px;
-        background: transparent;
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        cursor: pointer;
-        padding: 0;
-      }
-
-      .m3-check-state-layer {
-        position: absolute;
-        width: 40px;
-        height: 40px;
-        border-radius: 9999px;
-        background: transparent;
-        pointer-events: none;
-        transition:
-          background-color 180ms cubic-bezier(0.2, 0, 0, 1),
-          transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-check-btn:hover .m3-check-state-layer {
-        background: color-mix(in srgb, var(--md-sys-color-on-surface, #e4e2e7) 8%, transparent);
-      }
-
-      .m3-check-btn.is-checked:hover .m3-check-state-layer {
-        background: color-mix(in srgb, var(--md-sys-color-primary, #b5c4ff) 12%, transparent);
-      }
-
-      .m3-check-btn:active .m3-check-state-layer {
-        background: color-mix(in srgb, var(--md-sys-color-primary, #b5c4ff) 20%, transparent);
-        transform: scale(1.06);
-      }
-
-      .m3-check-box {
-        position: relative;
-        z-index: 1;
-        width: 18px;
-        height: 18px;
-        border-radius: 2px;
-        border: 2px solid var(--md-sys-color-on-surface-variant, #c5c6d1);
-        background: transparent;
-        display: grid;
-        place-items: center;
-        box-sizing: border-box;
-        transition:
-          background-color 160ms cubic-bezier(0.2, 0, 0, 1),
-          border-color 160ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-check-btn.is-checked .m3-check-box {
-        background: var(--md-sys-color-primary, #b5c4ff);
-        border-color: var(--md-sys-color-primary, #b5c4ff);
-        animation: m3-check-bounce 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
-      }
-
-      .m3-check-svg {
-        width: 14px;
-        height: 14px;
-        display: block;
-      }
-
-      .m3-check-path {
-        fill: none;
-        stroke: var(--md-sys-color-on-primary, #1c2d60);
-        stroke-width: 2.2;
-        stroke-linecap: square;
-        stroke-linejoin: miter;
-        stroke-dasharray: 18;
-        stroke-dashoffset: 18;
-        transition: stroke-dashoffset 220ms cubic-bezier(0.2, 0, 0, 1) 40ms;
-      }
-
-      .m3-check-btn.is-checked .m3-check-path {
-        stroke-dashoffset: 0;
       }
 
       .empty-state {

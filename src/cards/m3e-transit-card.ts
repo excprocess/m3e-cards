@@ -17,6 +17,7 @@ import {
 } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
+import { m3ePress } from '../utils/m3e-press';
 import '../components/m3e-loading-indicator';
 import {
   cleanGtfsStr,
@@ -3080,34 +3081,36 @@ export class M3eTransitCard extends LitElement {
 
         <!-- Official M3 Outlined Segmented Button (Linee | Viaggi) -->
         <div
-          class="m3-segmented-btn"
+          class="m3e-segmented-btn"
           role="group"
           aria-label=${it ? 'Modalità visualizzazione' : 'View mode'}
         >
           <button
             type="button"
-            class=${classMap({ 'seg-segment': true, selected: this._viewMode === 'lines' })}
+            class=${classMap({ 'm3e-seg-option': true, selected: this._viewMode === 'lines' })}
             aria-pressed=${String(this._viewMode === 'lines')}
+            @pointerdown=${m3ePress}
             @click=${() => {
               this._viewMode = 'lines';
             }}
           >
-            <span class="seg-check-wrap ${this._viewMode === 'lines' ? 'is-shown' : ''}">
-              <ha-icon class="seg-check" icon="mdi:check"></ha-icon>
+            <span class="m3e-seg-check-wrap ${this._viewMode === 'lines' ? 'is-shown' : ''}">
+              <ha-icon class="m3e-seg-check" icon="mdi:check"></ha-icon>
             </span>
             <span>${it ? 'Linee' : 'Lines'}</span>
           </button>
 
           <button
             type="button"
-            class=${classMap({ 'seg-segment': true, selected: this._viewMode === 'journeys' })}
+            class=${classMap({ 'm3e-seg-option': true, selected: this._viewMode === 'journeys' })}
             aria-pressed=${String(this._viewMode === 'journeys')}
+            @pointerdown=${m3ePress}
             @click=${() => {
               this._viewMode = 'journeys';
             }}
           >
-            <span class="seg-check-wrap ${this._viewMode === 'journeys' ? 'is-shown' : ''}">
-              <ha-icon class="seg-check" icon="mdi:check"></ha-icon>
+            <span class="m3e-seg-check-wrap ${this._viewMode === 'journeys' ? 'is-shown' : ''}">
+              <ha-icon class="m3e-seg-check" icon="mdi:check"></ha-icon>
             </span>
             <span>${it ? 'Viaggi' : 'Journeys'}</span>
           </button>
@@ -3461,75 +3464,6 @@ export class M3eTransitCard extends LitElement {
       }
 
       .m3-tonal-btn ha-icon {
-        --mdc-icon-size: 18px;
-      }
-
-      /* Official M3 Outlined Segmented Button */
-      .m3-segmented-btn {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        height: 40px;
-        border: 1px solid var(--md-sys-color-outline);
-        border-radius: 20px;
-        background-color: transparent;
-        overflow: hidden;
-        box-sizing: border-box;
-      }
-
-      .seg-segment {
-        appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--md-sys-color-on-surface);
-        font-family: inherit;
-        font-size: 14px;
-        font-weight: 500;
-        letter-spacing: 0.1px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        padding: 0 12px;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-          color 180ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .seg-segment + .seg-segment {
-        border-left: 1px solid var(--md-sys-color-outline);
-      }
-
-      .seg-segment.selected {
-        background-color: var(--md-sys-color-secondary-container);
-        color: var(--md-sys-color-on-secondary-container);
-        font-weight: 600;
-      }
-
-      .seg-check-wrap {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 0;
-        opacity: 0;
-        margin-right: 0;
-        overflow: hidden;
-        transform: scale(0.5);
-        transition:
-          width 200ms cubic-bezier(0.2, 0, 0, 1),
-          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
-          opacity 160ms ease,
-          transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .seg-check-wrap.is-shown {
-        width: 18px;
-        margin-right: 8px;
-        opacity: 1;
-        transform: scale(1);
-      }
-
-      .seg-check {
         --mdc-icon-size: 18px;
       }
 

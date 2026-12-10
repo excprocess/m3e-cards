@@ -823,7 +823,7 @@ export class M3ECalendarCard extends LitElement {
               ? html`
                   <button
                     type="button"
-                    class="add-fab-btn m3e-square-fab is-elevated"
+                    class="add-fab-btn"
                     aria-label=${it ? 'Nuovo evento' : 'New event'}
                     @pointerdown=${m3ePress}
                     @click=${(e: MouseEvent) =>
@@ -851,27 +851,33 @@ export class M3ECalendarCard extends LitElement {
           <div class="mode-bar">
             <span class="events-count">${this._loading ? '...' : countLabel}</span>
 
-            <div class="segmented-btn" role="group">
+            <div class="m3e-segmented-btn cal-mode-seg" role="group">
               <button
                 type="button"
-                class="seg-option ${this._groupByCalendar ? 'active' : ''}"
+                class="m3e-seg-option ${this._groupByCalendar ? 'active' : ''}"
                 aria-pressed=${String(this._groupByCalendar)}
+                @pointerdown=${m3ePress}
                 @click=${() => {
                   this._groupByCalendar = true;
                 }}
               >
-                ${this._groupByCalendar ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}
+                <span class="m3e-seg-check-wrap ${this._groupByCalendar ? 'is-shown' : ''}">
+                  <ha-icon class="m3e-seg-check" icon="mdi:check"></ha-icon>
+                </span>
                 <span>${it ? 'Calendari' : 'Calendars'}</span>
               </button>
               <button
                 type="button"
-                class="seg-option ${!this._groupByCalendar ? 'active' : ''}"
+                class="m3e-seg-option ${!this._groupByCalendar ? 'active' : ''}"
                 aria-pressed=${String(!this._groupByCalendar)}
+                @pointerdown=${m3ePress}
                 @click=${() => {
                   this._groupByCalendar = false;
                 }}
               >
-                ${!this._groupByCalendar ? html`<ha-icon icon="mdi:check"></ha-icon>` : nothing}
+                <span class="m3e-seg-check-wrap ${!this._groupByCalendar ? 'is-shown' : ''}">
+                  <ha-icon class="m3e-seg-check" icon="mdi:check"></ha-icon>
+                </span>
                 <span>${it ? 'Cronologico' : 'Timeline'}</span>
               </button>
             </div>
@@ -1407,16 +1413,48 @@ export class M3ECalendarCard extends LitElement {
       }
 
       .add-fab-btn {
+        position: relative;
+        overflow: hidden;
+        user-select: none;
         appearance: none;
-        width: 48px;
+        width: 68px;
         height: 48px;
+        border: 0;
+        padding: 0;
         margin-left: 2px;
+        border-radius: 24px;
+        background: var(--md-sys-color-primary-container, #4c5c92);
+        color: var(--md-sys-color-on-primary-container, #ced7ff);
+        display: grid;
+        place-items: center;
         flex-shrink: 0;
-        --m3e-fab-radius: 14px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          transform var(--m3e-spring-spatial-fast),
+          border-radius 160ms cubic-bezier(0.2, 0, 0, 1),
+          background-color var(--m3e-spring-effects-default),
+          color var(--m3e-spring-effects-default);
+      }
+
+      .add-fab-btn:hover {
+        background: color-mix(
+          in srgb,
+          var(--md-sys-color-on-primary-container, #ced7ff) 8%,
+          var(--md-sys-color-primary-container, #4c5c92)
+        );
+      }
+
+      .add-fab-btn.is-pressed,
+      .add-fab-btn:active {
+        transform: scale(0.92);
+        border-radius: 16px;
       }
 
       .add-fab-btn ha-icon {
-        --mdc-icon-size: 24px;
+        position: relative;
+        z-index: 1;
+        --mdc-icon-size: 26px;
         pointer-events: none;
       }
 
@@ -1571,44 +1609,13 @@ export class M3ECalendarCard extends LitElement {
         color: var(--md-sys-color-on-surface-variant, #c5c6d1);
       }
 
-      .segmented-btn {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        border-radius: 9999px;
-        border: 1px solid var(--md-sys-color-outline, #8f909a);
-        overflow: hidden;
+      .cal-mode-seg {
         flex: 1;
         max-width: 250px;
       }
 
-      .seg-option {
-        appearance: none;
-        border: none;
-        min-height: 38px;
-        padding: 0 12px;
-        background: transparent;
-        color: var(--md-sys-color-on-surface, #e4e2e7);
-        font-size: 12.5px;
-        font-weight: 500;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 4px;
-        cursor: pointer;
-        transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .seg-option:first-child {
-        border-right: 1px solid var(--md-sys-color-outline, #8f909a);
-      }
-
-      .seg-option.active {
-        background: var(--md-sys-color-secondary-container, #40465c);
-        color: var(--md-sys-color-on-secondary-container, #afb4ce);
-      }
-
-      .seg-option ha-icon {
-        --mdc-icon-size: 16px;
+      .cal-mode-seg .m3e-seg-option {
+        font-size: 13px;
       }
 
       /* Expandable Calendar Groups (smooth CSS Grid collapse + spring chevron) */

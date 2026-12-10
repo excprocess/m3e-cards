@@ -1,0 +1,723 @@
+import { css } from 'lit';
+
+/**
+ * Universal Material 3 Expressive Component Primitives.
+ *
+ * Single source of truth for all recurring official M3 / M3E UI components across
+ * cards and popups. Composed into `m3eBaseStyles` in `src/styles/m3e-tokens.ts`
+ * so every card inherits these primitives automatically.
+ *
+ * Pair interactive controls with `m3ePress` / `triggerM3EPress` from `src/utils/m3e-press.ts`.
+ */
+export const m3ePrimitivesStyles = css`
+  /* =========================================================================
+     0. UNIVERSAL RADIAL RIPPLE (spawned by m3ePress / triggerM3EPress)
+     ========================================================================= */
+  @keyframes m3e-ripple-expand {
+    from {
+      transform: translate(-50%, -50%) scale(0);
+    }
+    to {
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+
+  .m3e-ripple {
+    position: absolute;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+    pointer-events: none;
+    z-index: 0;
+    transform: translate(-50%, -50%) scale(0);
+    animation: m3e-ripple-expand 240ms cubic-bezier(0.2, 0, 0, 1) forwards;
+    transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-ripple.is-fading {
+    opacity: 0 !important;
+  }
+
+  /* =========================================================================
+     1. M3E CONNECTED BUTTON GROUP (Horizontal & Vertical)
+     ========================================================================= */
+  .m3e-connected-group {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+  }
+
+  .m3e-connected-group.is-vertical {
+    flex-direction: column;
+  }
+
+  .m3e-connected-btn {
+    --_r-outer: var(--m3e-connected-outer-radius, 26px);
+    --_r-inner: 8px;
+    --_tl: var(--_r-inner);
+    --_tr: var(--_r-inner);
+    --_br: var(--_r-inner);
+    --_bl: var(--_r-inner);
+
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: var(--_tl) var(--_tr) var(--_br) var(--_bl);
+    transition:
+      border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-connected-btn > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-connected-btn > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  .m3e-connected-group:not(.is-vertical) > .m3e-connected-btn:first-child {
+    --_tl: var(--_r-outer);
+    --_bl: var(--_r-outer);
+  }
+
+  .m3e-connected-group:not(.is-vertical) > .m3e-connected-btn:last-child {
+    --_tr: var(--_r-outer);
+    --_br: var(--_r-outer);
+  }
+
+  .m3e-connected-group.is-vertical > .m3e-connected-btn:first-child {
+    --_tl: var(--_r-outer);
+    --_tr: var(--_r-outer);
+  }
+
+  .m3e-connected-group.is-vertical > .m3e-connected-btn:last-child {
+    --_bl: var(--_r-outer);
+    --_br: var(--_r-outer);
+  }
+
+  .m3e-connected-btn.is-pressed {
+    --_r-inner: 4px;
+  }
+
+  .m3e-connected-btn.is-selected:not(.is-pressed) {
+    --_r-inner: var(--_r-outer);
+  }
+
+  /* =========================================================================
+     2. M3E SQUARE FAB / TONAL SQUARE BUTTON (fixed ~28% radius, zero scale)
+     ========================================================================= */
+  .m3e-square-fab {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    border: 0;
+    padding: 0;
+    border-radius: var(--m3e-fab-radius, 16px);
+    background: var(--md-sys-color-primary-container, #4c5c92);
+    color: var(--md-sys-color-on-primary-container, #ced7ff);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition:
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-square-fab.is-elevated {
+    box-shadow: var(--md-sys-elevation-level3, 0 4px 12px rgba(0, 0, 0, 0.16));
+  }
+
+  .m3e-square-fab > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-square-fab > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  /* =========================================================================
+     3. M3E ISOLATED CIRCULAR ICON BUTTON (50% -> squircle on .is-pressed)
+     ========================================================================= */
+  .m3e-icon-btn {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: var(--m3e-icon-btn-radius, 50%);
+    transition:
+      border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-icon-btn.is-pressed {
+    border-radius: var(--m3e-icon-btn-pressed-radius, 14px);
+  }
+
+  .m3e-icon-btn > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-icon-btn > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  /* =========================================================================
+     4. M3 FILLED / TONAL / OUTLINED / TEXT PILL BUTTONS
+     ========================================================================= */
+  .m3e-btn-filled,
+  .m3e-btn-tonal,
+  .m3e-btn-outlined,
+  .m3e-btn-text {
+    position: relative;
+    overflow: hidden;
+    appearance: none;
+    height: var(--m3e-btn-height, 44px);
+    padding: 0 20px;
+    border: 0;
+    border-radius: 22px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.1px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      border-radius var(--m3e-spring-spatial-fast, 350ms cubic-bezier(0.2, 0, 0, 1)),
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1),
+      opacity 150ms ease;
+  }
+
+  .m3e-btn-filled > *,
+  .m3e-btn-tonal > *,
+  .m3e-btn-outlined > *,
+  .m3e-btn-text > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-btn-filled > .m3e-ripple,
+  .m3e-btn-tonal > .m3e-ripple,
+  .m3e-btn-outlined > .m3e-ripple,
+  .m3e-btn-text > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  .m3e-btn-filled {
+    background: var(--md-sys-color-primary, #b5c4ff);
+    color: var(--md-sys-color-on-primary, #1c2d60);
+  }
+
+  .m3e-btn-tonal {
+    background: var(--md-sys-color-secondary-container, #40465c);
+    color: var(--md-sys-color-on-secondary-container, #dbe1ff);
+  }
+
+  .m3e-btn-outlined {
+    background: transparent;
+    color: var(--md-sys-color-primary, #b5c4ff);
+    border: 1px solid var(--md-sys-color-outline, #8f909a);
+  }
+
+  .m3e-btn-text {
+    background: transparent;
+    color: var(--md-sys-color-primary, #b5c4ff);
+    padding: 0 12px;
+  }
+
+  .m3e-btn-filled.is-pressed:not(:disabled),
+  .m3e-btn-tonal.is-pressed:not(:disabled),
+  .m3e-btn-outlined.is-pressed:not(:disabled),
+  .m3e-btn-text.is-pressed:not(:disabled) {
+    border-radius: 12px;
+  }
+
+  .m3e-btn-filled:disabled,
+  .m3e-btn-tonal:disabled,
+  .m3e-btn-outlined:disabled,
+  .m3e-btn-text:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  /* =========================================================================
+     5. M3 OUTLINED SEGMENTED BUTTON (with animated checkmark)
+     ========================================================================= */
+  .m3e-segmented-btn {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 40px;
+    border: 1px solid var(--md-sys-color-outline, #8f909a);
+    border-radius: 20px;
+    background-color: transparent;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+
+  .m3e-seg-option {
+    position: relative;
+    overflow: hidden;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--md-sys-color-on-surface, #e4e2e7);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.1px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0 12px;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-seg-option > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-seg-option > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  .m3e-seg-option + .m3e-seg-option {
+    border-left: 1px solid var(--md-sys-color-outline, #8f909a);
+  }
+
+  .m3e-seg-option.selected,
+  .m3e-seg-option.active {
+    background-color: var(--md-sys-color-secondary-container, #40465c);
+    color: var(--md-sys-color-on-secondary-container, #dbe1ff);
+    font-weight: 600;
+  }
+
+  .m3e-seg-check-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0;
+    opacity: 0;
+    margin-right: 0;
+    overflow: hidden;
+    transform: scale(0.5);
+    transition:
+      width 200ms cubic-bezier(0.2, 0, 0, 1),
+      margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
+      opacity 160ms ease,
+      transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-seg-check-wrap.is-shown {
+    width: 18px;
+    margin-right: 6px;
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .m3e-seg-check {
+    --mdc-icon-size: 18px;
+  }
+
+  /* =========================================================================
+     6. M3 FILTER & ASSIST CHIPS (8px fixed radius + animated checkmark)
+     ========================================================================= */
+  .m3e-chips-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .m3e-filter-chip,
+  .m3e-assist-chip {
+    position: relative;
+    overflow: hidden;
+    appearance: none;
+    border: 1px solid var(--md-sys-color-outline, #8f909a);
+    background: transparent;
+    color: var(--md-sys-color-on-surface-variant, #c5c6d1);
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 200ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      color 180ms cubic-bezier(0.2, 0, 0, 1),
+      padding 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-filter-chip > *,
+  .m3e-assist-chip > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .m3e-filter-chip > .m3e-ripple,
+  .m3e-assist-chip > .m3e-ripple {
+    position: absolute;
+    z-index: 0;
+  }
+
+  .m3e-filter-chip:hover,
+  .m3e-assist-chip:hover {
+    background-color: color-mix(in srgb, var(--md-sys-color-on-surface, #e4e2e7) 8%, transparent);
+  }
+
+  .m3e-filter-chip.selected {
+    border-color: transparent;
+    padding: 0 16px 0 8px;
+    background-color: var(--md-sys-color-secondary-container, #40465c);
+    color: var(--md-sys-color-on-secondary-container, #dbe1ff);
+    font-weight: 600;
+  }
+
+  .m3e-chip-check-wrap {
+    display: inline-flex;
+    align-items: center;
+    width: 0;
+    opacity: 0;
+    margin-right: 0;
+    overflow: hidden;
+    transform: scale(0.5);
+    transition:
+      width 200ms cubic-bezier(0.2, 0, 0, 1),
+      margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
+      opacity 160ms ease,
+      transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-chip-check-wrap.is-shown {
+    width: 18px;
+    margin-right: 2px;
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .m3e-chip-icon {
+    --mdc-icon-size: 18px;
+  }
+
+  /* =========================================================================
+     7. M3 EXPRESSIVE SWITCH (52x32 track, 16px -> 24px -> 28px thumb)
+     ========================================================================= */
+  .m3e-switch {
+    position: relative;
+    appearance: none;
+    width: 52px;
+    height: 32px;
+    border-radius: 9999px;
+    border: 2px solid var(--md-sys-color-outline, #8f909a);
+    background: var(--md-sys-color-surface-container-highest, #343438);
+    padding: 0;
+    cursor: pointer;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-switch.is-on,
+  .m3e-switch[aria-checked='true'] {
+    border-color: var(--md-sys-color-primary, #b5c4ff);
+    background: var(--md-sys-color-primary, #b5c4ff);
+  }
+
+  .m3e-switch-thumb {
+    position: absolute;
+    top: 50%;
+    left: 6px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--md-sys-color-outline, #8f909a);
+    transform: translateY(-50%);
+    transition:
+      transform 220ms cubic-bezier(0.2, 0, 0, 1),
+      width 180ms cubic-bezier(0.2, 0, 0, 1),
+      height 180ms cubic-bezier(0.2, 0, 0, 1),
+      background-color 180ms ease;
+  }
+
+  .m3e-switch.is-on .m3e-switch-thumb,
+  .m3e-switch[aria-checked='true'] .m3e-switch-thumb {
+    width: 24px;
+    height: 24px;
+    background: var(--md-sys-color-on-primary, #1c2d60);
+    transform: translate(18px, -50%);
+  }
+
+  .m3e-switch:active .m3e-switch-thumb {
+    width: 28px;
+    height: 28px;
+  }
+
+  .m3e-switch.is-on:active .m3e-switch-thumb,
+  .m3e-switch[aria-checked='true']:active .m3e-switch-thumb {
+    transform: translate(16px, -50%);
+  }
+
+  /* =========================================================================
+     8. M3 FILLED TEXT FIELD (4px top corners, bottom active indicator)
+     ========================================================================= */
+  .m3e-text-field {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: 8px 16px;
+    border-radius: 4px 4px 0 0;
+    background-color: var(--md-sys-color-surface-container-highest, #343438);
+    border-bottom: 1px solid var(--md-sys-color-on-surface-variant, #c5c6d1);
+    box-sizing: border-box;
+    transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-text-field:focus-within {
+    border-bottom: 2px solid var(--md-sys-color-primary, #b5c4ff);
+    padding-bottom: 7px;
+  }
+
+  .m3e-tf-label {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    color: var(--md-sys-color-on-surface-variant, #c5c6d1);
+  }
+
+  .m3e-text-field:focus-within .m3e-tf-label {
+    color: var(--md-sys-color-primary, #b5c4ff);
+  }
+
+  .m3e-tf-input {
+    width: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--md-sys-color-on-surface, #e4e2e7);
+    caret-color: var(--md-sys-color-primary, #b5c4ff);
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 24px;
+    outline: none;
+  }
+
+  .m3e-tf-input::placeholder {
+    color: var(--md-sys-color-on-surface-variant, #c5c6d1);
+    opacity: 0.7;
+  }
+
+  /* =========================================================================
+     9. M3 BOTTOM SHEET / DIALOG CHROME (Handle, Header, Static Close X)
+     ========================================================================= */
+  .m3e-sheet-handle-zone {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0 6px;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .m3e-sheet-handle {
+    width: 36px;
+    height: 4px;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--md-sys-color-on-surface-variant, #c5c6d1) 42%, transparent);
+  }
+
+  .m3e-dialog-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* Close X is intentionally static (zero transform/border-radius animation) */
+  .m3e-close-btn {
+    appearance: none;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--md-sys-color-on-surface, #e4e2e7);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-close-btn:hover {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+  }
+
+  /* =========================================================================
+     10. M3 EXPRESSIVE SEGMENTED LIST (2px gap, 16px outer / 4px inner)
+     ========================================================================= */
+  .m3e-segmented-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .m3e-seg-item {
+    position: relative;
+    overflow: hidden;
+    appearance: none;
+    border: none;
+    width: 100%;
+    text-align: left;
+    background-color: var(--md-sys-color-surface-container-high, #292a2e);
+    color: var(--md-sys-color-on-surface, #e4e2e7);
+    border-radius: 4px;
+    transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-seg-item:first-child {
+    border-top-left-radius: var(--m3e-seg-list-outer-radius, 16px);
+    border-top-right-radius: var(--m3e-seg-list-outer-radius, 16px);
+  }
+
+  .m3e-seg-item:last-child {
+    border-bottom-left-radius: var(--m3e-seg-list-outer-radius, 16px);
+    border-bottom-right-radius: var(--m3e-seg-list-outer-radius, 16px);
+  }
+
+  /* =========================================================================
+     11. M3 CHECKBOX (18x18 box, 40px state layer, SVG tick draw + bounce)
+     ========================================================================= */
+  @keyframes m3e-check-bounce {
+    0% {
+      transform: scale(1);
+    }
+    35% {
+      transform: scale(0.84);
+    }
+    75% {
+      transform: scale(1.08);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  .m3e-check-btn {
+    appearance: none;
+    border: none;
+    position: relative;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .m3e-check-state-layer {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: transparent;
+    pointer-events: none;
+    transition:
+      background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+      transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-check-btn:hover .m3e-check-state-layer {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface, #e4e2e7) 8%, transparent);
+  }
+
+  .m3e-check-btn.is-checked:hover .m3e-check-state-layer {
+    background: color-mix(in srgb, var(--md-sys-color-primary, #b5c4ff) 12%, transparent);
+  }
+
+  .m3e-check-btn:active .m3e-check-state-layer {
+    background: color-mix(in srgb, var(--md-sys-color-primary, #b5c4ff) 20%, transparent);
+    transform: scale(1.06);
+  }
+
+  .m3e-check-box {
+    position: relative;
+    z-index: 1;
+    width: 18px;
+    height: 18px;
+    border-radius: 2px;
+    border: 2px solid var(--md-sys-color-on-surface-variant, #c5c6d1);
+    background: transparent;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    transition:
+      background-color 160ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 160ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .m3e-check-btn.is-checked .m3e-check-box {
+    background: var(--md-sys-color-primary, #b5c4ff);
+    border-color: var(--md-sys-color-primary, #b5c4ff);
+    animation: m3e-check-bounce 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .m3e-check-svg {
+    width: 14px;
+    height: 14px;
+    display: block;
+  }
+
+  .m3e-check-path {
+    fill: none;
+    stroke: var(--md-sys-color-on-primary, #1c2d60);
+    stroke-width: 2.2;
+    stroke-linecap: square;
+    stroke-linejoin: miter;
+    stroke-dasharray: 18;
+    stroke-dashoffset: 18;
+    transition: stroke-dashoffset 220ms cubic-bezier(0.2, 0, 0, 1) 40ms;
+  }
+
+  .m3e-check-btn.is-checked .m3e-check-path {
+    stroke-dashoffset: 0;
+  }
+`;

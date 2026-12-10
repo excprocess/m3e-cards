@@ -216,26 +216,40 @@ Use the official M3 Expressive corner scale (referencing `--md-sys-shape-corner-
   - **Active Indicator (bottom line):** `border-bottom: 1px solid var(--md-sys-color-on-surface-variant)` at rest; `2px solid var(--md-sys-color-primary)` on `:focus-within` / `:focus`.
   - **Typography & Sizing:** `min-height: 56px`, floating/top label (`12px`, `var(--md-sys-color-on-surface-variant)` at rest, `var(--md-sys-color-primary)` on focus) + `16px` input text (`var(--md-sys-color-on-surface)`), `caret-color: var(--md-sys-color-primary)`.
 
-### 4.1 Universal M3 Expressive Button Primitives & Tactile Press (MANDATORY)
+### 4.1 Universal M3 Expressive Component Primitives & Tactile Press (MANDATORY)
 
-Every button in the library MUST map to one of the **3 official M3E button families** defined in `src/styles/m3e-tokens.ts` (`m3eBaseStyles`) and paired with `@pointerdown=${m3ePress}` (or `triggerM3EPress`) from `src/utils/m3e-press.ts`. **NEVER** write ad-hoc `:active` `border-radius` or `transform: scale()` overrides on connected groups, FABs, or isolated icon buttons.
+All recurring official M3 / M3E UI components live in **`src/styles/m3e-primitives.ts`** (composed automatically into `m3eBaseStyles` in `src/styles/m3e-tokens.ts`). **ALWAYS** reuse these shared classes instead of writing per-card CSS copies, so future visual or animation fixes apply repo-wide from one file. Pair interactive controls with `@pointerdown=${m3ePress}` (or `triggerM3EPress`) from `src/utils/m3e-press.ts`.
 
 - **Universal Tactile Press (`src/utils/m3e-press.ts`):**
   - Pointer Events (`pointerdown`, `pointerup`, `pointerleave`, `pointercancel`), zero Lit re-renders, Shadow DOM native.
   - Enforces a **`120ms` minimum press duration** on quick taps (`pointerup`) so corner morphing and ripple expansion stay fluid instead of snapping abruptly; cancels immediately on `pointerleave` / `pointercancel`.
   - Spawns `.m3e-ripple` anchored at `(e.clientX - rect.left, e.clientY - rect.top)` with diameter `2 * hypot(...)`, expanding in `240ms cubic-bezier(0.2, 0, 0, 1)` (`background: currentColor; opacity: 0.12`), persisting while held, and fading out in `180ms`.
-- **Family 1 — Connected Button Group (`.m3e-connected-group` / `.m3e-connected-btn`):**
-  - For all adjacent horizontal or vertical groups (`D/W/M/3M/Y`, Counter `Decrement/Reset/Increment`, Volume Rocker `.is-vertical`, Remote Nav/Transport, Segmented On/Off).
-  - Container uses `display: flex; gap: 2px;` (`.is-vertical { flex-direction: column; }`). **FORBIDDEN:** fused containers with `border-top` / `border-right` dividers.
-  - **Zero `transform: scale(...)`** on press (preserves the `2px` gap).
-  - 4-corner CSS variables lock outer pill corners (`--_r-outer: var(--m3e-connected-outer-radius, 26px)`) so `.is-pressed` ONLY tightens `--_r-inner` (`8px → 4px`) and `.is-selected:not(.is-pressed)` expands `--_r-inner` to `--_r-outer`.
-  - **CSS Gotcha (Proportional Radius Clamping):** Set `--m3e-connected-outer-radius` to exact half-height (horizontal, e.g. `20px` for `40px`, `26px` for `52px`) or half-width (vertical, e.g. `34px` for `68px`, `56px` for `112px`). Using `9999px` next to `8px` causes browsers to proportionally clamp the `8px` inner corners down to `~0px`!
-- **Family 2 — Square FAB / Tonal Square Button (`.m3e-square-fab`, optional `.is-elevated`):**
-  - Fixed `border-radius` (~28% of side: `14px` for `48px`, `16px` for `56px`) via `--m3e-fab-radius`.
-  - **NEVER** morph to circular (`50%` / `9999px`) and **NEVER** `scale()` on press. Feedback is 100% radial `.m3e-ripple` + persistent state layer.
-  - Floating FABs (Alarm/Timer/Calendar/To-Do `+`) add `.is-elevated` (`var(--md-sys-elevation-level3, 0 4px 12px rgba(0, 0, 0, 0.16))`); inline buttons stay flat.
-- **Family 3 — Isolated Circular Icon Button (`.m3e-icon-btn`):**
-  - Rests at `border-radius: 9999px`; `.is-pressed` morphs to `var(--m3e-icon-btn-pressed-radius, 14px)` with `m3ePress` (`120ms` min press + radial `.m3e-ripple`), no rigid scale jitter.
+
+**Official Primitive Families (`src/styles/m3e-primitives.ts`):**
+1. **Connected Button Group (`.m3e-connected-group` / `.m3e-connected-btn`, optional `.is-vertical`):**
+   - For all adjacent horizontal or vertical groups (`D/W/M/3M/Y`, Counter `Decrement/Reset/Increment`, Volume Rocker `.is-vertical`, Remote Nav/Transport, Segmented On/Off).
+   - `display: flex; gap: 2px;`, **zero `transform: scale(...)`**, **FORBIDDEN** fused containers with `border-top` / `border-right` dividers.
+   - Outer corners locked via `--m3e-connected-outer-radius` (set to exact half-height horizontal / half-width vertical — never `9999px` next to `8px`, to avoid CSS proportional radius clamping); `.is-pressed` tightens only `--_r-inner` (`8px → 4px`); `.is-selected:not(.is-pressed)` expands `--_r-inner` to `--_r-outer`.
+2. **Square FAB / Tonal Square Button (`.m3e-square-fab`, optional `.is-elevated`):**
+   - Fixed `border-radius` (~28% of side via `--m3e-fab-radius`, e.g. `14px` for `48px`, `16px` for `56px`). **NEVER** morph to circular (`50%` / `9999px`) and **NEVER** `scale()` on press; feedback is 100% `.m3e-ripple` + persistent state layer.
+3. **Isolated Circular Icon Button (`.m3e-icon-btn`):**
+   - Rests at `border-radius: var(--m3e-icon-btn-radius, 50%)` (**NEVER** `9999px` — transitioning `9999px → 14px` wastes 99% of the duration above half-size and snaps visually at the end); `.is-pressed` morphs smoothly to `var(--m3e-icon-btn-pressed-radius, 14px)` with `m3ePress`.
+4. **Filled / Tonal / Outlined / Text Pill Buttons (`.m3e-btn-filled`, `.m3e-btn-tonal`, `.m3e-btn-outlined`, `.m3e-btn-text`):**
+   - Pill actions (`height: var(--m3e-btn-height, 44px)`, `border-radius: 22px → 12px` on `.is-pressed`, `:disabled` `opacity: 0.38`, `m3ePress` ripple).
+5. **Outlined Segmented Button (`.m3e-segmented-btn`, `.m3e-seg-option`, `.m3e-seg-check-wrap`, `.m3e-seg-check`):**
+   - `height: 40px`, `border-radius: 20px`, animated checkmark (`.m3e-seg-check-wrap.is-shown` smoothly transitions `width: 0 → 18px`, `opacity`, `scale`), `m3ePress` ripple. Used in Train, Transit, Calendar.
+6. **Filter & Assist Chips (`.m3e-chips-row`, `.m3e-filter-chip`, `.m3e-assist-chip`, `.m3e-chip-check-wrap`, `.m3e-chip-icon`):**
+   - Fixed `border-radius: 8px`, `height: 32px`, animated checkmark on `.selected`, `secondary-container` fill, `m3ePress` ripple.
+7. **Switch M3 Expressive (`.m3e-switch`, `.m3e-switch-thumb`, `.is-on` / `[aria-checked='true']`):**
+   - Track `52×32px`, thumb `16px → 24px` (on) → `28px` (press).
+8. **Filled Text Field (`.m3e-text-field`, `.m3e-tf-label`, `.m3e-tf-input`):**
+   - `min-height: 56px`, `border-radius: 4px 4px 0 0`, bottom indicator `1px → 2px` primary on `:focus-within`.
+9. **Bottom Sheet / Dialog Chrome (`.m3e-sheet-handle-zone`, `.m3e-sheet-handle`, `.m3e-dialog-header`, `.m3e-close-btn`):**
+   - Standardized drag handle (`36×4px`), header layout, and **static** `.m3e-close-btn` (zero transform/morph animation on the `X`).
+10. **Expressive Segmented List (`.m3e-segmented-list`, `.m3e-seg-item`):**
+    - `gap: 2px`, outer corners `var(--m3e-seg-list-outer-radius, 16px)` on `:first-child` / `:last-child`, inner corners `4px`.
+11. **Checkbox M3 (`.m3e-check-btn`, `.m3e-check-state-layer`, `.m3e-check-box`, `.m3e-check-svg`, `.m3e-check-path`):**
+    - `44×44px` touch target, `40px` state layer, `18×18px` box (`2px` radius), SVG stroke-draw + spring bounce on `.is-checked`.
 
 ---
 

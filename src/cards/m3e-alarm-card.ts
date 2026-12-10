@@ -1031,11 +1031,11 @@ export class M3EAlarmCard extends LitElement {
                     ${this._createAlarmType === 'music'
                       ? html`
                           <div class="music-fields">
-                            <label class="m3-text-field">
-                              <span class="m3-tf-label">${it ? 'Provider' : 'Provider'}</span>
+                            <label class="m3e-text-field">
+                              <span class="m3e-tf-label">${it ? 'Provider' : 'Provider'}</span>
                               <input
                                 type="text"
-                                class="m3-tf-input"
+                                class="m3e-tf-input"
                                 .value=${this._createMusicProvider}
                                 placeholder="Spotify, TuneIn..."
                                 @input=${(e: InputEvent) => {
@@ -1043,11 +1043,11 @@ export class M3EAlarmCard extends LitElement {
                                 }}
                               />
                             </label>
-                            <label class="m3-text-field">
-                              <span class="m3-tf-label">${it ? 'Stazione o playlist' : 'Station or playlist'}</span>
+                            <label class="m3e-text-field">
+                              <span class="m3e-tf-label">${it ? 'Stazione o playlist' : 'Station or playlist'}</span>
                               <input
                                 type="text"
-                                class="m3-tf-input"
+                                class="m3e-tf-input"
                                 .value=${this._createMusicEntity}
                                 placeholder=${it ? 'Es. Radio Deejay' : 'e.g. Chill Hits'}
                                 @input=${(e: InputEvent) => {
@@ -1071,11 +1071,11 @@ export class M3EAlarmCard extends LitElement {
                             type="button"
                             role="switch"
                             aria-checked=${String(ascendingOn)}
-                            class="amp-switch ${ascendingOn ? 'is-on' : ''}"
+                            class="m3e-switch ${ascendingOn ? 'is-on' : ''}"
                             @click=${() =>
                               void this._toggleAscendingAlarm(ascendingEntity.entity_id, !ascendingOn)}
                           >
-                            <span class="amp-switch-thumb"></span>
+                            <span class="m3e-switch-thumb"></span>
                           </button>
                         </div>
                       `
@@ -1773,100 +1773,11 @@ export class M3EAlarmCard extends LitElement {
         color: var(--md-sys-color-on-surface-variant);
       }
 
-      .amp-switch {
-        position: relative;
-        width: 52px;
-        height: 32px;
-        border-radius: 9999px;
-        border: 2px solid var(--md-sys-color-outline);
-        background: var(--md-sys-color-surface-container-highest);
-        padding: 0;
-        cursor: pointer;
-        flex-shrink: 0;
-        transition: background-color 180ms ease, border-color 180ms ease;
-      }
-
-      .amp-switch.is-on {
-        border-color: var(--md-sys-color-primary);
-        background: var(--md-sys-color-primary);
-      }
-
-      .amp-switch-thumb {
-        position: absolute;
-        top: 50%;
-        left: 6px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: var(--md-sys-color-outline);
-        transform: translateY(-50%);
-        transition:
-          transform 200ms cubic-bezier(0.2, 0, 0, 1),
-          width 200ms ease,
-          height 200ms ease,
-          background-color 180ms ease;
-      }
-
-      .amp-switch.is-on .amp-switch-thumb {
-        width: 24px;
-        height: 24px;
-        background: var(--md-sys-color-on-primary);
-        transform: translate(18px, -50%);
-      }
-
       .music-fields {
         display: flex;
         flex-direction: column;
         gap: 10px;
         margin-top: 6px;
-      }
-
-      .m3-text-field {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 2px;
-        min-height: 56px;
-        padding: 8px 16px;
-        border-radius: 4px 4px 0 0;
-        background: var(--md-sys-color-surface-container-highest);
-        border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
-        box-sizing: border-box;
-        transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-text-field:focus-within {
-        border-bottom: 2px solid var(--md-sys-color-primary);
-        padding-bottom: 7px;
-      }
-
-      .m3-tf-label {
-        font-size: 12px;
-        font-weight: 500;
-        line-height: 16px;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .m3-text-field:focus-within .m3-tf-label {
-        color: var(--md-sys-color-primary);
-      }
-
-      .m3-tf-input {
-        width: 100%;
-        border: 0;
-        padding: 0;
-        background: transparent;
-        color: var(--md-sys-color-on-surface);
-        caret-color: var(--md-sys-color-primary);
-        font-family: inherit;
-        font-size: 16px;
-        line-height: 24px;
-        outline: none;
-      }
-
-      .m3-tf-input::placeholder {
-        color: var(--md-sys-color-on-surface-variant);
-        opacity: 0.7;
       }
 
       .detail-hero {

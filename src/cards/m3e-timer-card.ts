@@ -1788,11 +1788,11 @@ export class M3eTimerCard extends LitElement {
           <!-- Redesigned Borderless M3E Settings Stack -->
           <div class="m3-settings-stack">
             <div class="m3-group">
-              <label class="m3-text-field">
-                <span class="m3-tf-label">${it ? 'Nome timer' : 'Timer name'}</span>
+              <label class="m3e-text-field">
+                <span class="m3e-tf-label">${it ? 'Nome timer' : 'Timer name'}</span>
                 <input
                   type="text"
-                  class="m3-tf-input"
+                  class="m3e-tf-input"
                   .value=${this._editName}
                   placeholder=${it ? 'Es. Pasta, Lavatrice...' : 'e.g. Pasta, Laundry...'}
                   @input=${(e: InputEvent) => {
@@ -2735,54 +2735,6 @@ export class M3eTimerCard extends LitElement {
         letter-spacing: 0.02em;
         color: var(--md-sys-color-on-surface-variant);
         padding-left: 4px;
-      }
-
-      .m3-text-field {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        gap: 2px;
-        min-height: 56px;
-        padding: 8px 16px;
-        border-radius: 4px 4px 0 0;
-        background-color: var(--md-sys-color-surface-container-highest);
-        border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
-        box-sizing: border-box;
-        transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-text-field:focus-within {
-        border-bottom: 2px solid var(--md-sys-color-primary);
-        padding-bottom: 7px;
-      }
-
-      .m3-tf-label {
-        font-size: 12px;
-        font-weight: 500;
-        line-height: 16px;
-        color: var(--md-sys-color-on-surface-variant);
-      }
-
-      .m3-text-field:focus-within .m3-tf-label {
-        color: var(--md-sys-color-primary);
-      }
-
-      .m3-tf-input {
-        width: 100%;
-        border: 0;
-        padding: 0;
-        background: transparent;
-        color: var(--md-sys-color-on-surface);
-        caret-color: var(--md-sys-color-primary);
-        font-family: inherit;
-        font-size: 16px;
-        line-height: 24px;
-        outline: none;
-      }
-
-      .m3-tf-input::placeholder {
-        color: var(--md-sys-color-on-surface-variant);
-        opacity: 0.7;
       }
 
       .icon-grid {

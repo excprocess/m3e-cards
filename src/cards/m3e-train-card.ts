@@ -11,6 +11,7 @@ import {
 } from '../utils/dialog-motion';
 import { guardDialogTouchMove } from '../utils/scroll-lock';
 import { getLocale } from '../utils/i18n';
+import { m3ePress } from '../utils/m3e-press';
 import '../components/m3e-loading-indicator';
 import '../editors/m3e-train-card-editor';
 
@@ -1112,21 +1113,22 @@ export class M3eTrainCard extends LitElement {
         ${hasArrivalsSource
           ? html`
               <div
-                class="m3-segmented-btn"
+                class="m3e-segmented-btn"
                 role="group"
                 aria-label=${it ? 'Direzione treni' : 'Train direction'}
               >
                 <button
                   type="button"
                   class=${classMap({
-                    'seg-segment': true,
+                    'm3e-seg-option': true,
                     selected: this._direction === 'departures',
                   })}
                   aria-pressed=${String(this._direction === 'departures')}
+                  @pointerdown=${m3ePress}
                   @click=${() => this._setDirection('departures')}
                 >
-                  <span class="seg-check-wrap ${this._direction === 'departures' ? 'is-shown' : ''}">
-                    <ha-icon class="seg-check" icon="mdi:check"></ha-icon>
+                  <span class="m3e-seg-check-wrap ${this._direction === 'departures' ? 'is-shown' : ''}">
+                    <ha-icon class="m3e-seg-check" icon="mdi:check"></ha-icon>
                   </span>
                   <span>${it ? 'Partenze' : 'Departures'}</span>
                 </button>
@@ -1134,14 +1136,15 @@ export class M3eTrainCard extends LitElement {
                 <button
                   type="button"
                   class=${classMap({
-                    'seg-segment': true,
+                    'm3e-seg-option': true,
                     selected: this._direction === 'arrivals',
                   })}
                   aria-pressed=${String(this._direction === 'arrivals')}
+                  @pointerdown=${m3ePress}
                   @click=${() => this._setDirection('arrivals')}
                 >
-                  <span class="seg-check-wrap ${this._direction === 'arrivals' ? 'is-shown' : ''}">
-                    <ha-icon class="seg-check" icon="mdi:check"></ha-icon>
+                  <span class="m3e-seg-check-wrap ${this._direction === 'arrivals' ? 'is-shown' : ''}">
+                    <ha-icon class="m3e-seg-check" icon="mdi:check"></ha-icon>
                   </span>
                   <span>${it ? 'Arrivi' : 'Arrivals'}</span>
                 </button>
@@ -1153,19 +1156,20 @@ export class M3eTrainCard extends LitElement {
         ${(this._config?.show_filters !== false && topEndpoints.length > 1) ||
         passedList.length > 0
           ? html`
-              <div class="chips-row">
+              <div class="m3e-chips-row">
                 ${this._config?.show_filters !== false && topEndpoints.length > 1
                   ? topEndpoints.map((label) => {
                       const selected = this._selectedEndpoint === label;
                       return html`
                         <button
                           type="button"
-                          class=${classMap({ 'm3-filter-chip': true, selected })}
+                          class=${classMap({ 'm3e-filter-chip': true, selected })}
                           aria-pressed=${String(selected)}
+                          @pointerdown=${m3ePress}
                           @click=${() => this._toggleEndpoint(label)}
                         >
-                          <span class="chip-check-wrap ${selected ? 'is-shown' : ''}">
-                            <ha-icon class="chip-icon" icon="mdi:check"></ha-icon>
+                          <span class="m3e-chip-check-wrap ${selected ? 'is-shown' : ''}">
+                            <ha-icon class="m3e-chip-icon" icon="mdi:check"></ha-icon>
                           </span>
                           <span>${label}</span>
                         </button>
@@ -1397,143 +1401,6 @@ export class M3eTrainCard extends LitElement {
       .station-sub {
         font-size: 12.5px;
         color: var(--md-sys-color-on-surface-variant);
-      }
-
-      /* Official M3 Outlined Segmented Button */
-      .m3-segmented-btn {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        height: 40px;
-        border: 1px solid var(--md-sys-color-outline);
-        border-radius: 20px;
-        background-color: transparent;
-        overflow: hidden;
-        box-sizing: border-box;
-      }
-
-      .seg-segment {
-        appearance: none;
-        border: none;
-        background: transparent;
-        color: var(--md-sys-color-on-surface);
-        font-family: inherit;
-        font-size: 14px;
-        font-weight: 500;
-        letter-spacing: 0.1px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        padding: 0 12px;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-          color 180ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .seg-segment + .seg-segment {
-        border-left: 1px solid var(--md-sys-color-outline);
-      }
-
-      .seg-segment.selected {
-        background-color: var(--md-sys-color-secondary-container);
-        color: var(--md-sys-color-on-secondary-container);
-        font-weight: 600;
-      }
-
-      .seg-check-wrap {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 0;
-        opacity: 0;
-        margin-right: 0;
-        overflow: hidden;
-        transform: scale(0.5);
-        transition:
-          width 200ms cubic-bezier(0.2, 0, 0, 1),
-          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
-          opacity 160ms ease,
-          transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .seg-check-wrap.is-shown {
-        width: 18px;
-        margin-right: 8px;
-        opacity: 1;
-        transform: scale(1);
-      }
-
-      .seg-check {
-        --mdc-icon-size: 18px;
-      }
-
-      /* Official M3 Filter Chips (8px fixed radius, smooth container & checkmark animation) */
-      .chips-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .m3-filter-chip {
-        appearance: none;
-        border: 1px solid var(--md-sys-color-outline);
-        background: transparent;
-        color: var(--md-sys-color-on-surface-variant);
-        height: 32px;
-        padding: 0 16px;
-        border-radius: 8px;
-        display: inline-flex;
-        align-items: center;
-        font-family: inherit;
-        font-size: 13px;
-        font-weight: 500;
-        cursor: pointer;
-        -webkit-tap-highlight-color: transparent;
-        transition:
-          background-color 200ms cubic-bezier(0.2, 0, 0, 1),
-          border-color 180ms cubic-bezier(0.2, 0, 0, 1),
-          color 180ms cubic-bezier(0.2, 0, 0, 1),
-          padding 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .m3-filter-chip:hover {
-        background-color: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
-      }
-
-      .m3-filter-chip.selected {
-        border-color: transparent;
-        padding: 0 16px 0 8px;
-        background-color: var(--md-sys-color-secondary-container);
-        color: var(--md-sys-color-on-secondary-container);
-        font-weight: 600;
-      }
-
-      .chip-check-wrap {
-        display: inline-flex;
-        align-items: center;
-        width: 0;
-        opacity: 0;
-        margin-right: 0;
-        overflow: hidden;
-        transform: scale(0.5);
-        transition:
-          width 200ms cubic-bezier(0.2, 0, 0, 1),
-          margin-right 200ms cubic-bezier(0.2, 0, 0, 1),
-          opacity 160ms ease,
-          transform 200ms cubic-bezier(0.2, 0, 0, 1);
-      }
-
-      .chip-check-wrap.is-shown {
-        width: 18px;
-        margin-right: 6px;
-        opacity: 1;
-        transform: scale(1);
-      }
-
-      .chip-icon {
-        --mdc-icon-size: 18px;
       }
 
       .m3-text-btn {
